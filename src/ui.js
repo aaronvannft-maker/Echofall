@@ -5,7 +5,7 @@ import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER
 import { hexCorners } from './world.js';
 import { shipPos } from './world.js';
 import { esc, fmtTime, clamp } from './util.js';
-import { BIND_LABELS, DEFAULT_BINDS, PALETTES, isTouch, IS_MOBILE } from './settings.js';
+import { BIND_LABELS, DEFAULT_BINDS, DEFAULTS, BIND_GROUPS, bindsClash, PALETTES, isTouch, IS_MOBILE } from './settings.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 
@@ -31,9 +31,10 @@ const SCHEMA = [
     { k: 'leftFire', label: 'Bouton de tir à gauche', type: 'toggle' },
     { k: 'buttonSize', label: 'Taille des boutons', type: 'range', min: 0.7, max: 1.5, step: 0.05 },
     { k: 'touchOpacity', label: 'Opacité des boutons', type: 'range', min: 0.2, max: 1, step: 0.05 },
+    { type: 'action', act: 'touchedit', label: 'Disposition des boutons', btn: 'Modifier la disposition', note: 'Déplace, agrandis, rapetisse ou masque chaque bouton' },
   ] },
   { tab: 'Graphismes', items: [
-    { k: 'quality', label: 'Qualité (ombres, détails)', type: 'select', opts: [['low', 'Basse (mobile)'], ['med', 'Moyenne'], ['high', 'Haute']], note: 'Appliqué à la prochaine manche' },
+    { k: 'quality', label: 'Qualité graphique', type: 'select', opts: [['ultra', 'Ultra (max)'], ['high', 'Haute'], ['med', 'Moyenne'], ['low', 'Basse (vieux téléphones)']], note: 'Ultra : ombres douces, halos lumineux, herbe dense, eau animée. Baisse si ça rame. Appliqué à la prochaine manche.' },
     { k: 'renderScale', label: 'Résolution de rendu', type: 'range', min: 0.4, max: 1, step: 0.05 },
     { k: 'fov', label: 'Champ de vision (FOV)', type: 'range', min: 60, max: 110, step: 1 },
     { k: 'viewDist', label: "Distance d'affichage", type: 'range', min: 250, max: 1000, step: 10 },
@@ -189,7 +190,7 @@ export class UI {
     </section>
     <section id="scr-profile" class="screen"><div class="panel wide scroll" id="profile-body"></div></section>
     <section id="scr-settings" class="screen"><div class="panel wide"><h2>Paramètres</h2><div class="tabs" id="set-tabs"></div><div class="set-body" id="set-body"></div>
-      <div class="row"><button class="btn" data-act="resetset">Réinitialiser</button><button class="btn primary" data-act="back">Terminé</button></div></div></section>
+      <div class="row"><button class="btn" data-act="resetset" id="btn-resetset">Réinitialiser l'onglet</button><button class="btn primary" data-act="back">Terminé</button></div></div></section>
     <section id="scr-howto" class="screen"><div class="panel wide scroll"><h2>Comment jouer</h2>${HOWTO}<div id="ctrl-help"></div><div class="row"><button class="btn primary" data-act="back">Compris !</button></div></div></section>
     <section id="scr-arsenal" class="screen"><div class="panel wide scroll"><h2>Arsenal</h2><div id="arsenal"></div><div class="row"><button class="btn primary" data-act="back">Retour</button></div></div></section>
     <section id="scr-loading" class="screen"><div class="loading"><div class="spinner"></div><p id="load-txt">Chargement…</p></div></section>
@@ -360,7 +361,12 @@ export class UI {
     tabs.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { this.setTab = +b.dataset.i; this.click(); this.renderSettings(); }));
     const s = this.settings;
     body.innerHTML = SCHEMA[this.setTab].items.map((it) => {
-      if (it.type === 'binds') return `<h4>Touches</h4><div class="binds">${Object.keys(DEFAULT_BINDS).map((a) => `<div class="bind"><span>${BIND_LABELS[a]}</span><button data-bind="${a}">${this.app.input.keyLabel(s.binds[a])}</button></div>`).join('')}</div><p class="muted">Clique sur une touche puis appuie sur la nouvelle. Les touches suivent la position physique (AZERTY/QWERTY gérés automatiquement). Échap = annuler.</p>`;
+      if (it.type === 'binds') return `<p class="muted">Clique sur une action puis appuie sur la nouvelle touche (ou un bouton de souris). Échap = annuler · Retour arrière = aucune touche. Si la touche est déjà prise, les deux actions échangent leurs touches. AZERTY / QWERTY gérés automatiquement.</p><p class="bind-msg" id="bind-msg"></p>`
+        + BIND_GROUPS.map(([g, acts]) => `<h4>${g}</h4><div class="binds">${acts.map((a) => `<div class="bind"><span>${BIND_LABELS[a]}</span><button data-bind="${a}" class="${s.binds[a] ? '' : 'none'}">${this.app.input.keyLabel(s.binds[a])}</button></div>`).join('')}</div>`).join('');
+      if (it.type === 'action') {
+        const off = it.act === 'touchedit' && !this.app.input.touch;
+        return `<div class="set-row"><label>${it.label}${it.note ? `<small>${off ? 'Disponible quand les contrôles tactiles sont actifs (onglet Tactile → Toujours)' : it.note}</small>` : ''}</label><div class="ctl"><button class="btn small blue" data-sact="${it.act}" ${off ? 'disabled' : ''}>${it.btn}</button></div></div>`;
+      }
       if (it.type === 'info') return `<p class="info">${it.html}</p>`;
       const v = s[it.k];
       let ctl = '';
@@ -375,19 +381,38 @@ export class UI {
     body.querySelectorAll('.toggle').forEach((el) => el.addEventListener('click', () => { s[el.dataset.k] = !s[el.dataset.k]; el.classList.toggle('on', s[el.dataset.k]); this.click(); this.app.settingsChanged(); }));
     body.querySelectorAll('select').forEach((el) => el.addEventListener('change', () => { s[el.dataset.k] = el.value; this.app.settingsChanged(); }));
     body.querySelectorAll('input[type=color],input[type=text]').forEach((el) => el.addEventListener('change', () => { s[el.dataset.k] = el.value.trim(); this.app.settingsChanged(); }));
+    body.querySelectorAll('[data-sact]').forEach((el) => el.addEventListener('click', () => { this.click(); this.app.settingAction(el.dataset.sact); }));
     body.querySelectorAll('[data-bind]').forEach((el) => el.addEventListener('click', () => {
-      el.textContent = '…'; el.classList.add('wait');
+      el.textContent = 'Appuie…'; el.classList.add('wait');
       this.app.input.rebinding = (code) => {
         this.app.input.rebinding = null;
-        if (code !== 'Escape') { for (const k in s.binds) if (s.binds[k] === code) s.binds[k] = s.binds[el.dataset.bind]; s.binds[el.dataset.bind] = code; this.app.saveSettings(); }
-        this.renderSettings();
+        const a = el.dataset.bind, K = (c) => this.app.input.keyLabel(c);
+        let msg = '';
+        if (code === 'Backspace' || code === 'Delete') { s.binds[a] = ''; msg = `${BIND_LABELS[a]} : aucune touche`; }
+        else if (code !== 'Escape') {
+          const old = s.binds[a];
+          for (const k in s.binds) if (s.binds[k] === code && bindsClash(a, k)) { s.binds[k] = old; msg = `« ${BIND_LABELS[k]} » passe sur ${K(old)}`; }
+          s.binds[a] = code;
+        }
+        this.app.saveSettings(); this.renderSettings();
+        if (msg) { const m = $('#bind-msg'); if (m) m.textContent = msg; }
       };
     }));
+  }
+  // Réinitialise seulement l'onglet affiché (le pseudo, la couleur et le skin ne bougent jamais)
+  resetTab() {
+    const s = this.settings, t = SCHEMA[this.setTab || 0];
+    for (const it of t.items) {
+      if (it.k) s[it.k] = JSON.parse(JSON.stringify(DEFAULTS[it.k]));
+      if (it.type === 'binds') s.binds = { ...DEFAULT_BINDS };
+      if (it.act === 'touchedit') s.touchLayout = {};
+    }
+    this.app.settingsChanged(); this.renderSettings();
   }
   renderControlsHelp() {
     const s = this.settings, L = (a) => `<kbd>${this.app.input.keyLabel(s.binds[a])}</kbd>`;
     $('#ctrl-help').innerHTML = `<h3>Contrôles</h3><div class="cards">
-      <div class="card"><b>Clavier / souris</b><p>${L('forward')}${L('left')}${L('back')}${L('right')} bouger · ${L('jump')} sauter/planer · ${L('sprint')} courir · ${L('crouch')} accroupi/glissade · ${L('fire')} tirer · ${L('ads')} viser · ${L('reload')} recharger · ${L('interact')} ramasser/ouvrir · ${L('grapple')} Ancre · ${L('pulse')} Résonance · ${L('slot1')}${L('slot2')}${L('slot3')} armes · ${L('heal1')}–${L('shield2')} soins · ${L('grenade')}/${L('smoke')} grenades · ${L('ping')} marquer · ${L('map')} carte · ${L('inventory')} inventaire</p></div>
+      <div class="card"><b>Clavier / souris</b><p>${L('forward')}${L('left')}${L('back')}${L('right')} bouger · ${L('jump')} sauter/planer · ${L('sprint')} courir · ${L('crouch')} accroupi/glissade · ${L('fire')} tirer · ${L('ads')} viser · ${L('reload')} recharger · ${L('interact')} ramasser/ouvrir · ${L('grapple')} Ancre · ${L('pulse')} Résonance · ${L('slot1')}${L('slot2')}${L('slot3')} armes · ${L('heal1')}–${L('shield2')} soins · ${L('grenade')}/${L('smoke')} grenades · ${L('ping')} marquer · ${L('map')} carte · ${L('inventory')} inventaire · ${L('pause')} pause · Mode Écho : ${L('echoUp')} monter, ${L('echoDown')} descendre</p></div>
       <div class="card"><b>Tactile</b><p>Joystick à gauche (pousse à fond pour courir), glisse à droite pour viser. Le bouton de tir sert aussi à viser en glissant. Assistance à la visée et tir automatique réglables.</p></div>
       <div class="card"><b>Manette</b><p>Sticks : bouger / viser · RT tirer · LT viser · A sauter · B accroupi · X recharger/ramasser · Y changer d'arme · LB Ancre · RB grenade · R3 Résonance · Croix : soins, ping, inventaire · Start : pause</p></div></div>`;
   }

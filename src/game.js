@@ -1,4 +1,5 @@
 // Client de jeu : rendu, joueur local, armes, objets, interpolation réseau
+import { Post } from './post.js';
 import * as THREE from 'three';
 import { World, makeSchedule, shipPath, shipPos } from './world.js';
 import { makeBody, stepBody, startGrapple } from './physics.js';
@@ -40,10 +41,11 @@ export class Game {
     this.scene.add(new THREE.HemisphereLight('#d7c8ff', '#ffa58a', 2.1));
     this.sun = new THREE.DirectionalLight('#ffd9b5', 2.4);
     this.sun.position.copy(SUN_DIR).multiplyScalar(120);
-    if (q === 'high') {
-      app.renderer.shadowMap.enabled = true; app.renderer.shadowMap.type = THREE.PCFShadowMap;
-      this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048);
-      const c = this.sun.shadow.camera; c.left = -70; c.right = 70; c.top = 70; c.bottom = -70; c.near = 1; c.far = 400;
+    if (q === 'high' || q === 'ultra') {
+      const U = q === 'ultra', S = U ? 90 : 70;
+      app.renderer.shadowMap.enabled = true; app.renderer.shadowMap.type = THREE.PCFShadowMap; if (U) this.sun.shadow.radius = 2.5;
+      this.sun.castShadow = true; this.sun.shadow.mapSize.set(U ? 4096 : 2048, U ? 4096 : 2048);
+      const c = this.sun.shadow.camera; c.left = -S; c.right = S; c.top = S; c.bottom = -S; c.near = 1; c.far = 400;
       this.sun.shadow.bias = -0.0008; this.sun.shadow.normalBias = 0.05;
     } else app.renderer.shadowMap.enabled = false;
     this.scene.add(this.sun); this.scene.add(this.sun.target);
@@ -445,6 +447,7 @@ export class Game {
       this.body.mode = 'echo'; this.body.vy = 3;
       this.audio.play('echo');
       this.ui.notify('MODE ÉCHO — récupère 3 éclats pour revenir !', 'echo', 4);
+      this.ui.tip(this.input.lastDevice === 'touch' ? 'Mode Écho : Saut pour monter, Accroupi pour descendre.' : `Mode Écho : ${this.keyName('echoUp')} pour monter, ${this.keyName('echoDown')} pour descendre (modifiable dans Paramètres).`, 6);
     } else if (st === 'dead') {
       this.dead = true; this.body.mode = 'walk';
       this.use = null; this.ws.reload = 0;
@@ -647,7 +650,7 @@ export class Game {
     const canAct = alive && !uiBlock && (b.mode === 'walk' || b.mode === 'grapple');
     const adsOn = canAct && adsWanted && ws.reload <= 0 && ws.swap <= 0 && !W.melee && !this.use;
     if (adsOn || ws.reload > 0 || this.use) sprint = sprint && !adsOn && !this.use;
-    const inp = { mx: uiBlock ? 0 : mv.x, mz: uiBlock ? 0 : mv.y, sprint: sprint && !adsOn, crouch: !uiBlock && crouch, jump: !uiBlock && I.hit('jump'), jumpHeld: !uiBlock && I.down('jump'), speedMul: W.move * (adsOn ? 0.62 : 1) * (this.use ? 0.5 : 1) };
+    const inp = { mx: uiBlock ? 0 : mv.x, mz: uiBlock ? 0 : mv.y, sprint: sprint && !adsOn, crouch: !uiBlock && (echo ? I.down('echoDown') : crouch), jump: !uiBlock && I.hit('jump'), jumpHeld: !uiBlock && (echo ? I.down('echoUp') : I.down('jump')), speedMul: W.move * (adsOn ? 0.62 : 1) * (this.use ? 0.5 : 1) };
     if (echo && b.mode !== 'echo') b.mode = 'echo';
     else if (!echo && b.mode === 'echo') { b.mode = 'walk'; b.vy = Math.max(b.vy, 0); }
     const wasGround = b.onGround;
@@ -1132,16 +1135,22 @@ export class Game {
   render() {
     const R = this.app.renderer;
     R.autoClear = true;
+    if (this.settings.quality === 'ultra' && !this.post && !this.postFailed) {
+      try { this.post = new Post(R, this.scene, this.camera, { overlay: this.vmScene, overlayCam: this.vmCam }); } catch (e) { this.postFailed = true; console.warn('post', e); }
+    }
+    if (this.post) { this.post.render(this.vm.visible); return; }
     R.render(this.scene, this.camera);
     if (this.vm.visible) { R.autoClear = false; R.clearDepth(); R.render(this.vmScene, this.vmCam); R.autoClear = true; }
   }
   resize() {
+    if (this.post) this.post.resize();
     this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
     this.vmCam.aspect = this.camera.aspect; this.vmCam.updateProjectionMatrix();
   }
   dispose() {
     if (!this.awarded) { try { const r = this.finishMatch(null); if (r) this.app.pendingAward = r; } catch (e) { console.error(e); } }
     this.fx.dispose();
+    if (this.post) { this.post.dispose(); this.post = null; }
     this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     this.audio.onSpatial = null;
   }

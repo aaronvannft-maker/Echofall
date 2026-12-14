@@ -94,6 +94,7 @@ class App {
   constructor() {
     this.settings = loadSettings();
     this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.quality !== 'low', powerPreference: 'high-performance' });
+    this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.setSize(innerWidth, innerHeight);
     this.applyPixelRatio();
     document.getElementById('app').appendChild(this.renderer.domElement);
@@ -130,8 +131,22 @@ class App {
     this.last = performance.now(); this.fpsAcc = 0; this.fpsN = 0;
     requestAnimationFrame((t) => this.loop(t));
   }
-  applyPixelRatio() { this.renderer.setPixelRatio(Math.min(devicePixelRatio, IS_MOBILE ? 2 : 1.75) * this.settings.renderScale); }
+  applyPixelRatio() {
+    const cap = this.settings.quality === 'ultra' ? 2 : IS_MOBILE ? 2 : 1.75;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, cap) * this.settings.renderScale);
+    if (this.game && this.game.post) this.game.post.resize();
+    if (this.menuPost) this.menuPost.resize();
+  }
   saveSettings() { saveSettings(this.settings); }
+  settingAction(act) {
+    const T = this.input.touch;
+    if (act === 'touchedit' && T) {
+      const wasHidden = T.el.style.display === 'none';
+      this.ui.menus.classList.add('te-hide');
+      T.onChange = () => this.saveSettings();
+      T.edit(() => { this.saveSettings(); this.ui.menus.classList.remove('te-hide'); T.onChange = null; if (wasHidden) T.setVisible(false); this.ui.renderSettings(); });
+    }
+  }
   settingsChanged() {
     this.saveSettings(); this.audio.applyVolumes(); this.ui.applyStyle(); this.applyPixelRatio();
     if (this.game) this.game.scene.fog.far = this.settings.viewDist;
@@ -206,7 +221,12 @@ class App {
       case 'quit': this.quit(); break;
       case 'fs': this.toggleFS(); break;
       case 'fshelp-close': this.ui.showIosFsHelp(false); this.settings.iosFsHelpSeen = true; this.saveSettings(); break;
-      case 'resetset': { const keep = { name: this.settings.name, color: this.settings.color, tutorialDone: this.settings.tutorialDone }; Object.assign(this.settings, JSON.parse(JSON.stringify(DEFAULTS)), keep, { binds: { ...DEFAULT_BINDS } }); this.settingsChanged(); this.ui.renderSettings(); break; }
+      case 'resetset': { // double appui pour confirmer
+        const b = document.getElementById('btn-resetset');
+        if (b && !b.classList.contains('danger')) { b.classList.add('danger'); b.textContent = 'Sûr ? Appuie encore'; clearTimeout(this.rsT); this.rsT = setTimeout(() => { b.classList.remove('danger'); b.textContent = "Réinitialiser l'onglet"; }, 3000); break; }
+        if (b) { b.classList.remove('danger'); b.textContent = "Réinitialiser l'onglet"; }
+        this.ui.resetTab(); break;
+      }
     }
   }
   // Plein écran automatique sur mobile (réglage « Plein écran automatique »)

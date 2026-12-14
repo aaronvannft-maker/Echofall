@@ -1,6 +1,9 @@
 // Entrées : clavier/souris, manette, tactile
 import { isTouch } from './settings.js';
 
+// En mode Écho, les boutons tactiles / manette Saut et Accroupi servent à monter / descendre
+const ALIAS = { echoUp: 'jump', echoDown: 'crouch' };
+
 export class Input {
   constructor(app) {
     this.app = app; this.settings = app.settings;
@@ -60,14 +63,16 @@ export class Input {
   b(action) { return this.settings.binds[action]; }
   down(action) {
     if (this.keys.has(this.b(action))) return true;
-    if (this.touch && this.touch.state[action]) return true;
-    if (this.pad.connected && this.padDown(action)) return true;
+    const t = ALIAS[action] || action;
+    if (this.touch && this.touch.state[t]) return true;
+    if (this.pad.connected && this.padDown(t)) return true;
     return false;
   }
   hit(action) {
     if (this.edges.has(this.b(action))) return true;
-    if (this.touch && this.touch.edge.has(action)) return true;
-    if (this.pad.connected && this.padHit(action)) return true;
+    const t = ALIAS[action] || action;
+    if (this.touch && this.touch.edge.has(t)) return true;
+    if (this.pad.connected && this.padHit(t)) return true;
     return false;
   }
   // mapping manette standard
@@ -101,21 +106,22 @@ export class Input {
 
 // ---------- Contrôles tactiles ----------
 const BTNS = [
-  { a: 'fire', label: '', cls: 'big fire', icon: '◎' },
-  { a: 'fire', label: '', cls: 'fireL', icon: '◎', left: true },
-  { a: 'ads', label: 'Viser', cls: 'ads', icon: '⌖' },
-  { a: 'jump', label: 'Saut', cls: 'jump', icon: '⤒' },
-  { a: 'crouch', label: 'Accr.', cls: 'crouch', icon: '⤓' },
-  { a: 'reload', label: 'Rech.', cls: 'reload', icon: '↻' },
-  { a: 'grapple', label: 'Ancre', cls: 'grapple', icon: '⚓' },
-  { a: 'interact', label: 'Prendre', cls: 'interact', icon: '✋' },
-  { a: 'pulse', label: 'Pulse', cls: 'pulse', icon: '◉' },
-  { a: 'tray', label: 'Soins', cls: 'heal', icon: '✚' },
-  { a: 'swap', label: 'Arme', cls: 'swap', icon: '⇄' },
-  { a: 'ping', label: 'Ping', cls: 'ping', icon: '◆' },
-  { a: 'map', label: 'Carte', cls: 'map', icon: '▦' },
-  { a: 'pause', label: 'Menu', cls: 'pause', icon: '☰' },
+  { k: 'fire', a: 'fire', label: '', cls: 'big fire', icon: '◎', name: 'Tir' },
+  { k: 'fireL', a: 'fire', label: '', cls: 'fireL', icon: '◎', left: true, name: 'Tir (gauche)' },
+  { k: 'ads', a: 'ads', label: 'Viser', cls: 'ads', icon: '⌖' },
+  { k: 'jump', a: 'jump', label: 'Saut', cls: 'jump', icon: '⤒' },
+  { k: 'crouch', a: 'crouch', label: 'Accr.', cls: 'crouch', icon: '⤓', name: 'Accroupi' },
+  { k: 'reload', a: 'reload', label: 'Rech.', cls: 'reload', icon: '↻', name: 'Recharger' },
+  { k: 'grapple', a: 'grapple', label: 'Ancre', cls: 'grapple', icon: '⚓' },
+  { k: 'interact', a: 'interact', label: 'Prendre', cls: 'interact', icon: '✋', must: true },
+  { k: 'pulse', a: 'pulse', label: 'Pulse', cls: 'pulse', icon: '◉', name: 'Pulsation' },
+  { k: 'heal', a: 'tray', label: 'Soins', cls: 'heal', icon: '✚' },
+  { k: 'swap', a: 'swap', label: 'Arme', cls: 'swap', icon: '⇄', name: "Changer d'arme" },
+  { k: 'ping', a: 'ping', label: 'Ping', cls: 'ping', icon: '◆' },
+  { k: 'map', a: 'map', label: 'Carte', cls: 'map', icon: '▦' },
+  { k: 'pause', a: 'pause', label: 'Menu', cls: 'pause', icon: '☰', must: true },
 ];
+export const TOUCH_BUTTONS = BTNS;
 export class TouchControls {
   constructor(root, settings) {
     this.settings = settings;
@@ -129,7 +135,7 @@ export class TouchControls {
     const left = this.el.querySelector('.tleft'), right = this.el.querySelector('.tright');
     left.addEventListener('pointerdown', (e) => this.stickStart(e));
     right.addEventListener('pointerdown', (e) => this.lookStart(e));
-    this.el.querySelectorAll('.tbtn').forEach((b) => b.addEventListener('pointerdown', (e) => this.btnStart(e, BTNS[+b.dataset.i], b)));
+    this.el.querySelectorAll('.tbtn').forEach((b) => b.addEventListener('pointerdown', (e) => (this.editing ? this.editStart(e, BTNS[+b.dataset.i], b) : this.btnStart(e, BTNS[+b.dataset.i], b))));
     window.addEventListener('pointermove', (e) => this.pmove(e), { passive: false });
     window.addEventListener('pointerup', (e) => this.pend(e));
     window.addEventListener('pointercancel', (e) => this.pend(e));
@@ -138,19 +144,83 @@ export class TouchControls {
   applyStyle() {
     // Boutons proportionnels à la hauteur de l'écran (pleine taille à partir de ~520 px de haut)
     const fit = Math.max(0.62, Math.min(1, innerHeight / 520));
-    this.el.style.setProperty('--tsize', (this.settings.buttonSize * fit).toFixed(3));
+    this.tsize = this.settings.buttonSize * fit;
+    this.el.style.setProperty('--tsize', this.tsize.toFixed(3));
     this.el.style.setProperty('--topa', this.settings.touchOpacity);
-    this.el.querySelector('.fireL').style.display = this.settings.leftFire ? '' : 'none';
+    this.applyLayout();
+  }
+  // Disposition perso (Paramètres > Tactile > Modifier la disposition)
+  applyLayout() {
+    const L = this.settings.touchLayout || {};
+    this.el.querySelectorAll('.tbtn').forEach((el) => {
+      const b = BTNS[+el.dataset.i], c = L[b.k] || {};
+      const custom = c.x != null;
+      el.classList.toggle('custom', custom);
+      el.style.left = custom ? (c.x * 100).toFixed(2) + '%' : '';
+      el.style.top = custom ? (c.y * 100).toFixed(2) + '%' : '';
+      el.style.right = custom ? 'auto' : ''; el.style.bottom = custom ? 'auto' : '';
+      el.style.setProperty('--tsize', c.s ? (this.tsize * c.s).toFixed(3) : '');
+      if (!c.s) el.style.removeProperty('--tsize');
+      const hidden = b.k === 'fireL' ? !this.settings.leftFire : !!c.hide;
+      el.classList.toggle('hid', hidden);
+    });
+  }
+  // ---- Éditeur ----
+  edit(onDone) {
+    this.editing = true; this.reset(); this.sel = null; this.onEditDone = onDone;
+    this.el.classList.add('editing'); this.el.style.display = '';
+    const bar = document.createElement('div'); bar.className = 'te-bar';
+    bar.innerHTML = `<b>Disposition des boutons</b><small class="te-name">Glisse un bouton pour le déplacer · touche-le pour le choisir</small>
+      <div class="te-tools"><button class="btn small" data-te="minus" disabled>Taille −</button><button class="btn small" data-te="plus" disabled>Taille +</button><button class="btn small pink" data-te="hide" disabled>Masquer</button><button class="btn small danger" data-te="reset">Tout réinitialiser</button><button class="btn small" data-te="move" title="Déplacer cette barre">⇅</button><button class="btn small green" data-te="done">Terminé</button></div>`;
+    this.el.appendChild(bar); this.teBar = bar;
+    bar.addEventListener('pointerdown', (e) => e.stopPropagation());
+    bar.querySelectorAll('[data-te]').forEach((x) => x.addEventListener('click', () => this.editAct(x.dataset.te)));
+  }
+  editLayout(k) { const L = this.settings.touchLayout || (this.settings.touchLayout = {}); return L[k] || (L[k] = {}); }
+  editSelect(i) {
+    this.sel = i;
+    this.el.querySelectorAll('.tbtn').forEach((el) => el.classList.toggle('sel', +el.dataset.i === i));
+    const b = BTNS[i], bar = this.teBar, c = (this.settings.touchLayout || {})[b.k] || {};
+    const hidden = this.el.querySelector(`.tbtn[data-i="${i}"]`).classList.contains('hid');
+    bar.querySelector('.te-name').textContent = `${b.name || b.label} · taille ×${(c.s || 1).toFixed(2)}${b.must && !hidden ? ' · indispensable' : ''}`;
+    bar.querySelectorAll('[data-te=minus],[data-te=plus]').forEach((x) => { x.disabled = false; });
+    const h = bar.querySelector('[data-te=hide]'); h.disabled = !!b.must && !hidden; h.textContent = hidden ? 'Afficher' : 'Masquer';
+  }
+  editAct(act) {
+    const i = this.sel, b = i != null ? BTNS[i] : null;
+    if (act === 'done') { this.editing = false; this.el.classList.remove('editing'); this.teBar.remove(); this.el.querySelectorAll('.tbtn.sel').forEach((e) => e.classList.remove('sel')); if (this.onEditDone) this.onEditDone(); return; }
+    if (act === 'move') { this.teBar.classList.toggle('low'); return; }
+    if (act === 'reset') { this.settings.touchLayout = {}; this.sel = null; this.applyLayout(); this.onChange && this.onChange(); this.el.querySelectorAll('.tbtn.sel').forEach((e) => e.classList.remove('sel')); return; }
+    if (!b) return;
+    const c = this.editLayout(b.k);
+    if (act === 'plus') c.s = Math.min(2, +((c.s || 1) + 0.1).toFixed(2));
+    if (act === 'minus') c.s = Math.max(0.5, +((c.s || 1) - 0.1).toFixed(2));
+    if (act === 'hide') {
+      const show = this.el.querySelector(`.tbtn[data-i="${i}"]`).classList.contains('hid');
+      if (b.k === 'fireL') this.settings.leftFire = show; else c.hide = !show;
+    }
+    this.applyLayout(); this.editSelect(i); this.onChange && this.onChange();
+  }
+  editStart(e, b, el) {
+    e.preventDefault(); e.stopPropagation();
+    const i = +el.dataset.i; this.editSelect(i);
+    const r = el.getBoundingClientRect();
+    this.ptr.set(e.pointerId, { kind: 'drag', el, b, dx: e.clientX - (r.left + r.width / 2), dy: e.clientY - (r.top + r.height / 2), sx: e.clientX, sy: e.clientY, moved: false });
   }
   setVisible(v) { this.el.style.display = v ? '' : 'none'; if (!v) this.reset(); }
   reset() { this.state = {}; this.move.x = 0; this.move.y = 0; this.ptr.clear(); this.stick.style.opacity = 0; }
   stickStart(e) {
     e.preventDefault();
+    if (this.editing) { this.deselect(); return; }
     this.ptr.set(e.pointerId, { kind: 'stick', ox: e.clientX, oy: e.clientY });
     this.stick.style.left = e.clientX + 'px'; this.stick.style.top = e.clientY + 'px'; this.stick.style.opacity = 1;
     this.knob.style.transform = 'translate(-50%,-50%)';
   }
-  lookStart(e) { e.preventDefault(); this.ptr.set(e.pointerId, { kind: 'look', x: e.clientX, y: e.clientY }); }
+  deselect() {
+    this.sel = null; this.el.querySelectorAll('.tbtn.sel').forEach((x) => x.classList.remove('sel'));
+    if (this.teBar) { this.teBar.querySelector('.te-name').textContent = 'Glisse un bouton pour le déplacer · touche-le pour le choisir'; this.teBar.querySelectorAll('[data-te=minus],[data-te=plus],[data-te=hide]').forEach((x) => { x.disabled = true; }); }
+  }
+  lookStart(e) { e.preventDefault(); if (this.editing) { this.deselect(); return; } this.ptr.set(e.pointerId, { kind: 'look', x: e.clientX, y: e.clientY }); }
   btnStart(e, b, el) {
     e.preventDefault(); e.stopPropagation();
     if (b.a === 'tray') { this.tray.classList.toggle('hidden'); this.edge.add('tray'); return; }
@@ -161,6 +231,15 @@ export class TouchControls {
   pmove(e) {
     const p = this.ptr.get(e.pointerId); if (!p) return;
     e.preventDefault();
+    if (p.kind === 'drag') {
+      if (!p.moved && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) < 6) return;
+      p.moved = true;
+      const W = innerWidth, H = innerHeight, half = p.el.offsetWidth / 2;
+      const x = Math.min(W - half, Math.max(half, e.clientX - p.dx)), y = Math.min(H - half, Math.max(half, e.clientY - p.dy));
+      const c = this.editLayout(p.b.k); c.x = +(x / W).toFixed(4); c.y = +(y / H).toFixed(4);
+      this.applyLayout();
+      return;
+    }
     if (p.kind === 'stick') {
       const R = 60 * this.settings.buttonSize;
       let dx = e.clientX - p.ox, dy = e.clientY - p.oy; const l = Math.hypot(dx, dy);
@@ -178,6 +257,7 @@ export class TouchControls {
   pend(e) {
     const p = this.ptr.get(e.pointerId); if (!p) return;
     this.ptr.delete(e.pointerId);
+    if (p.kind === 'drag') { if (p.moved && this.onChange) this.onChange(); return; }
     if (p.kind === 'stick') { this.move.x = 0; this.move.y = 0; this.state.sprint = false; this.stick.style.opacity = 0; }
     if (p.kind === 'btn') {
       if (![...this.ptr.values()].some((q) => q.kind === 'btn' && q.a === p.a)) this.state[p.a] = false;

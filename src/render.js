@@ -48,7 +48,7 @@ export function createSky() {
         vec2 g = floor(vDir.xz / (vDir.y + 1.2) * 260.0);
         float st = step(0.996, h(g)) * smoothstep(0.35, 0.8, y) * (0.6 + 0.4 * sin(time * 2.0 + h(g + 3.0) * 30.0));
         c += vec3(st);
-        gl_FragColor = vec4(c, 1.0);
+        gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(c, 1.0)).rgb, 1.0));
       }`,
   });
   const m = new THREE.Mesh(geo, mat); m.renderOrder = -10; m.frustumCulled = false;
@@ -74,10 +74,11 @@ export function createClouds(quality) {
         vec3 c = mix(lo, hi, smoothstep(0.3, 0.8, f));
         float d = length(vW.xz - camPos.xz);
         c = mix(c, fogCol, smoothstep(300.0, 1600.0, d));
-        gl_FragColor = vec4(c, 0.97);
+        gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(c, 1.0)).rgb, 0.97));
       }`,
   });
   const m = new THREE.Mesh(geo, mat); m.position.y = -75; m.renderOrder = -5;
+  // (couleurs écrites en sRGB : converties en linéaire puis vers la sortie, juste à l'écran comme en post-traitement)
   return m;
 }
 
@@ -283,7 +284,7 @@ export function buildWorldMeshes(world, quality) {
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
       uniforms: { time: { value: 0 } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader: `varying vec2 vUv; uniform float time; void main(){ float s = fract(vUv.y*6. - time*1.2 + vUv.x*2.); float a = smoothstep(0.0,0.5,s)*smoothstep(1.0,0.5,s); a *= (1.-vUv.y) * 0.5; gl_FragColor = vec4(0.55,0.95,1.0, a); }`,
+      fragmentShader: `varying vec2 vUv; uniform float time; void main(){ float s = fract(vUv.y*6. - time*1.2 + vUv.x*2.); float a = smoothstep(0.0,0.5,s)*smoothstep(1.0,0.5,s); a *= (1.-vUv.y) * 0.5; gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(0.55,0.95,1.0,1.0)).rgb, a)); }`,
     });
     const m = new THREE.Mesh(g, mat); m.position.set(u.x, y + u.h / 2, u.z);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(u.r, 0.15, 6, 24), new THREE.MeshBasicMaterial({ color: '#8ff4ff' }));
@@ -365,7 +366,7 @@ function addDecor(world, h, B, solid, glow, quality) {
     return null;
   };
   const D = DECOR[h.biome] || {};
-  const q = quality === 'low' ? 0.5 : quality === 'medium' ? 0.75 : 1;
+  const q = quality === 'low' ? 0.5 : quality === 'med' ? 0.75 : quality === 'ultra' ? 1.35 : 1;
   const leafOf = () => B.leaf[rng.int(0, B.leaf.length - 1)];
   for (let k = 0; k < Math.round((D.bush || 0) * q); k++) {
     const p = spot(0.6); if (!p) continue;
