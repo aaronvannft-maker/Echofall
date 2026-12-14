@@ -93,7 +93,12 @@ export class UI {
   }
   applyStyle() {
     const s = this.settings, r = document.documentElement.style;
-    r.setProperty('--ui-scale', s.uiScale);
+    // Sur écran tactile, le HUD est réduit automatiquement selon la taille de l'écran
+    // (un téléphone en paysage fait ~360-430 px de haut) ; le réglage « Taille de l'interface » s'applique par-dessus.
+    const touch = document.body.classList.contains('touch');
+    const fit = touch ? Math.max(0.5, Math.min(1, innerHeight / 640, innerWidth / 1180)) : 1;
+    r.setProperty('--fit', fit.toFixed(3));
+    r.setProperty('--ui-scale', (s.uiScale * fit).toFixed(3));
     r.setProperty('--hud-op', s.hudOpacity);
     r.setProperty('--cross', s.crossColor);
     r.setProperty('--cross-size', s.crossSize);

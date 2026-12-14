@@ -346,63 +346,50 @@ body.hc .feed div, body.hc .timer { color: #fff; }
 #touch .knob { position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; border-radius: 50%; background: rgba(255,255,255,.55); transform: translate(-50%,-50%); }
 .tbtn { position: absolute; pointer-events: auto; touch-action: none; width: calc(56px * var(--tsize)); height: calc(56px * var(--tsize)); border-radius: 50%; background: rgba(30,16,60,calc(var(--topa) * 0.9)); border: 2px solid rgba(255,255,255,calc(var(--topa) * 0.8)); display: flex; flex-direction: column; align-items: center; justify-content: center; color: rgba(255,255,255,calc(.4 + var(--topa))); opacity: 1; transition: transform .08s; }
 .tbtn span { font-size: calc(20px * var(--tsize)); line-height: 1; }
-.tbtn small { font-size: calc(8px * var(--tsize)); font-weight: 700; letter-spacing: .03em; margin-top: 1px; }
+.tbtn small { font-size: max(7px, calc(9px * var(--tsize))); font-weight: 700; letter-spacing: .02em; margin-top: 1px; white-space: nowrap; }
 .tbtn.on { transform: scale(.9); background: rgba(255,122,224,.5); }
 .tbtn.big { width: calc(84px * var(--tsize)); height: calc(84px * var(--tsize)); }
-.tbtn.fire { right: calc(110px * var(--tsize) + var(--safe-r)); bottom: calc(110px * var(--tsize)); background: rgba(255,90,140,calc(var(--topa) * .8)); }
+.tbtn.fire { right: calc(104px * var(--tsize) + var(--safe-r)); bottom: calc(96px * var(--tsize)); background: rgba(255,90,140,calc(var(--topa) * .8)); }
 .tbtn.fire span { font-size: calc(34px * var(--tsize)); }
-.tbtn.fireL { left: calc(40px + var(--safe-l)); top: calc(34% ); width: calc(60px * var(--tsize)); height: calc(60px * var(--tsize)); background: rgba(255,90,140,calc(var(--topa) * .6)); }
-.tbtn.ads { right: calc(200px * var(--tsize) + var(--safe-r)); bottom: calc(150px * var(--tsize)); }
-.tbtn.jump { right: calc(28px + var(--safe-r)); bottom: calc(80px * var(--tsize)); width: calc(70px * var(--tsize)); height: calc(70px * var(--tsize)); }
-.tbtn.crouch { right: calc(28px + var(--safe-r)); bottom: calc(168px * var(--tsize)); }
-.tbtn.reload { right: calc(100px * var(--tsize) + var(--safe-r)); bottom: calc(210px * var(--tsize)); }
-.tbtn.grapple { right: calc(190px * var(--tsize) + var(--safe-r)); bottom: calc(60px * var(--tsize)); }
-.tbtn.pulse { right: calc(28px + var(--safe-r)); bottom: calc(250px * var(--tsize)); }
-.tbtn.swap { right: calc(260px * var(--tsize) + var(--safe-r)); bottom: calc(220px * var(--tsize)); }
-.tbtn.interact { right: calc(240px * var(--tsize) + var(--safe-r)); bottom: calc(110px * var(--tsize)); display: none; background: rgba(94,242,255,.45); width: calc(66px * var(--tsize)); height: calc(66px * var(--tsize)); }
+.tbtn.fireL { left: calc(30px * var(--tsize) + var(--safe-l)); top: 52%; width: calc(60px * var(--tsize)); height: calc(60px * var(--tsize)); background: rgba(255,90,140,calc(var(--topa) * .6)); }
+.tbtn.jump { right: calc(24px * var(--tsize) + var(--safe-r)); bottom: calc(24px * var(--tsize)); width: calc(70px * var(--tsize)); height: calc(70px * var(--tsize)); }
+.tbtn.crouch { right: calc(24px * var(--tsize) + var(--safe-r)); bottom: calc(108px * var(--tsize)); }
+.tbtn.pulse { right: calc(24px * var(--tsize) + var(--safe-r)); bottom: calc(176px * var(--tsize)); }
+.tbtn.reload { right: calc(96px * var(--tsize) + var(--safe-r)); bottom: calc(192px * var(--tsize)); }
+.tbtn.grapple { right: calc(112px * var(--tsize) + var(--safe-r)); bottom: calc(22px * var(--tsize)); }
+.tbtn.ads { right: calc(198px * var(--tsize) + var(--safe-r)); bottom: calc(150px * var(--tsize)); }
+.tbtn.swap { right: calc(170px * var(--tsize) + var(--safe-r)); bottom: calc(224px * var(--tsize)); }
+.tbtn.interact { right: calc(198px * var(--tsize) + var(--safe-r)); bottom: calc(62px * var(--tsize)); display: none; background: rgba(94,242,255,.45); width: calc(66px * var(--tsize)); height: calc(66px * var(--tsize)); }
 .tbtn.interact.show { display: flex; animation: pop .2s; }
-.tbtn.heal { left: calc(50% + 190px); bottom: 14px; width: 48px; height: 48px; }
-.tbtn.ping { left: calc(50% - 240px); bottom: 14px; width: 44px; height: 44px; }
-.tbtn.map { left: calc(240px + var(--safe-l)); top: 12px; width: 44px; height: 44px; }
-.tbtn.pause { left: calc(50% - 22px); top: 50px; width: 44px; height: 44px; }
-#touch .tray { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: auto; background: var(--bg); padding: 8px; border-radius: 14px; border: 1px solid var(--line); }
+.tbtn.heal { left: calc(50% + 136px * var(--ui-scale) + 8px); bottom: 6px; width: calc(46px * var(--tsize)); height: calc(46px * var(--tsize)); }
+.tbtn.ping { right: calc(50% + 136px * var(--ui-scale) + 8px); bottom: 6px; width: calc(44px * var(--tsize)); height: calc(44px * var(--tsize)); }
+.tbtn.map { left: calc(14px + 200px * var(--ui-scale) + var(--safe-l)); top: 6px; width: calc(44px * var(--tsize)); height: calc(44px * var(--tsize)); }
+.tbtn.pause { right: calc(18px + 160px * var(--ui-scale) + var(--safe-r)); top: 6px; width: calc(44px * var(--tsize)); height: calc(44px * var(--tsize)); }
+#touch .tray { position: absolute; left: 50%; bottom: calc(20px + 100px * var(--ui-scale)); transform: translateX(-50%); display: flex; gap: 6px; pointer-events: auto; background: var(--bg); padding: 8px; border-radius: 14px; border: 1px solid var(--line); }
 #touch .tray.hidden { display: none; }
-#touch .tray button { width: 76px; height: 76px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.06); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+#touch .tray button { width: calc(70px * var(--tsize)); height: calc(70px * var(--tsize)); border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.06); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 #touch .tray button span { font-size: 22px; } #touch .tray button small { font-size: 9px; text-align: center; line-height: 1.1; } #touch .tray button.zero { opacity: .35; }
-body.touch .tl { top: 8px; }
 @media (max-width: 900px), (max-height: 500px) {
   .menu-grid { grid-template-columns: 1fr 1.2fr; gap: 10px; }
   .panel { padding: 14px; border-radius: 14px; }
   .logo h1 { font-size: clamp(36px, 8vw, 70px); }
   .btn.big { padding: 10px 14px; } .btn.big b { font-size: 15px; } .btn.big small { font-size: 11px; }
   .lobby-body { grid-template-columns: 1fr 1fr; gap: 12px; }
-  .minimap { width: 120px; height: 120px; }
-  .feed { max-width: 260px; } .feed div { font-size: 11px; }
-  .vitals { width: 220px; padding: 7px 9px; }
-  .wep { min-width: 84px; padding: 5px 7px; } .wep b { font-size: 12px; }
-  .ammo b { font-size: 28px; }
-  .it { width: 42px; height: 42px; }
-  .res, .grap { width: 44px; height: 44px; }
-  .compass { width: 260px; margin-left: -130px; }
-  .timer { min-width: 110px; } .timer b { font-size: 17px; }
-  .tl .info span, .timer { padding: 4px 9px; font-size: 13px; }
-  .notify .n { font-size: 18px; }
+  body:not(.touch) .minimap { width: 120px; height: 120px; }
+  body:not(.touch) .feed { max-width: 260px; } body:not(.touch) .feed div { font-size: 11px; }
+  body:not(.touch) .vitals { width: 220px; padding: 7px 9px; }
+  body:not(.touch) .wep { min-width: 84px; padding: 5px 7px; } body:not(.touch) .wep b { font-size: 12px; }
+  body:not(.touch) .ammo b { font-size: 28px; }
+  body:not(.touch) .it { width: 42px; height: 42px; }
+  body:not(.touch) .res, body:not(.touch) .grap { width: 44px; height: 44px; }
+  body:not(.touch) .compass { width: 260px; margin-left: -130px; }
+  body:not(.touch) .timer { min-width: 110px; } body:not(.touch) .timer b { font-size: 17px; }
+  body:not(.touch) .tl .info span, body:not(.touch) .timer { padding: 4px 9px; font-size: 13px; }
+  body:not(.touch) .notify .n { font-size: 18px; }
   .stats3 b { font-size: 20px; }
   .inv-grid { grid-template-columns: 1fr; }
   .bm-wrap { flex-direction: column; } .bm-side { width: auto; max-height: 30vh; }
 }
-/* En mode tactile : le HUD bas est réorganisé pour laisser la place aux boutons */
-body.touch .br { bottom: auto; top: 200px; }
-body.touch .items { display: none; }
-body.touch .bl { bottom: 10px; left: calc(50% - 160px); transform: scale(var(--ui-scale)); }
-body.touch .bl .abil { display: none; }
-body.touch .selffeed { bottom: auto; top: 40%; }
-body.touch .prompt { top: calc(50% + 50px); }
-@media (max-height: 500px) {
-  body.touch .br { top: 140px; }
-  body.touch .tr .feed { display: none; }
-}
-
 .tbtn.pulse.ready { background: rgba(255,122,224,.6); box-shadow: 0 0 16px #ff7ae0; }
 
 /* ===== Écrans courts (téléphone en paysage) ===== */
@@ -424,33 +411,32 @@ body.touch .prompt { top: calc(50% + 50px); }
   .panel.wide { max-height: 96vh; }
 }
 
-/* ===== HUD tactile : armes + munitions au centre bas, au-dessus des vitals ===== */
-body.touch .br { top: auto; right: auto; left: 50%; bottom: 62px; transform: translateX(-50%) scale(var(--ui-scale)); --to: bottom center; flex-direction: row; align-items: center; gap: 8px; }
-body.touch .wep { min-width: 64px; padding: 5px 8px; }
-body.touch .wep small { display: none; }
-body.touch .wep.fists { min-width: 50px; }
-body.touch .ammo b { font-size: 24px; } body.touch .ammo small { display: none; }
-body.touch .tip { bottom: auto; top: 84px; font-size: 12px; padding: 6px 12px; max-width: 44vw; }
-body.touch .hexname { top: 46px; font-size: 15px; }
-.tbtn.pause { left: auto; right: calc(180px + var(--safe-r)); top: 10px; }
-@media (max-height: 500px) {
-  body.touch .br { top: auto; bottom: 56px; }
-  body.touch .minimap { width: 96px; height: 96px; }
-  .tbtn.pause { right: calc(116px + var(--safe-r)); }
-  .tbtn.map { left: calc(190px + var(--safe-l)); top: 8px; }
-  .tbtn.fire { right: calc(104px * var(--tsize) + var(--safe-r)); bottom: calc(96px * var(--tsize)); }
-  .tbtn.jump { right: calc(24px + var(--safe-r)); bottom: calc(24px * var(--tsize)); }
-  .tbtn.crouch { right: calc(24px + var(--safe-r)); bottom: calc(104px * var(--tsize)); }
-  .tbtn.pulse { right: calc(24px + var(--safe-r)); bottom: calc(170px * var(--tsize)); }
-  .tbtn.reload { right: calc(96px * var(--tsize) + var(--safe-r)); bottom: calc(190px * var(--tsize)); }
-  .tbtn.grapple { right: calc(112px * var(--tsize) + var(--safe-r)); bottom: calc(22px * var(--tsize)); }
-  .tbtn.ads { right: calc(196px * var(--tsize) + var(--safe-r)); bottom: calc(150px * var(--tsize)); }
-  .tbtn.swap { right: calc(168px * var(--tsize) + var(--safe-r)); bottom: calc(222px * var(--tsize)); }
-  .tbtn.interact { right: calc(196px * var(--tsize) + var(--safe-r)); bottom: calc(62px * var(--tsize)); }
-  .tbtn.heal { left: calc(50% + 175px); bottom: 8px; }
-  .tbtn.ping { left: calc(50% - 225px); bottom: 8px; }
-  .tbtn.fireL { top: 52%; }
-}
+/* ===== HUD tactile : tailles proportionnelles à l'écran (--ui-scale inclut le facteur --fit) ===== */
+body.touch .tl { top: 6px; left: calc(8px + var(--safe-l)); }
+body.touch .tr { top: 6px; right: calc(8px + var(--safe-r)); }
+body.touch .tr .feed { display: none; }
+body.touch .minimap { width: 150px; height: 150px; }
+body.touch .compass { top: 4px; }
+body.touch .hexname { top: calc(10px + 38px * var(--ui-scale)); font-size: max(11px, calc(18px * var(--ui-scale))); }
+body.touch .items { display: none; }
+body.touch .bl { left: 50%; bottom: 6px; transform: translateX(-50%) scale(var(--ui-scale)); --to: bottom center; }
+body.touch .bl .abil { display: none; }
+body.touch .vitals { width: 260px; }
+body.touch .br { top: auto; right: auto; left: 50%; bottom: calc(12px + 58px * var(--ui-scale)); transform: translateX(-50%) scale(var(--ui-scale)); --to: bottom center; flex-direction: row; align-items: center; gap: 8px; }
+body.touch .wep { min-width: 70px; padding: 5px 8px; } body.touch .wep small { display: none; } body.touch .wep.fists { min-width: 54px; }
+body.touch .ammo b { font-size: 28px; } body.touch .ammo small { display: none; }
+body.touch .tip { bottom: auto; top: calc(14px + 64px * var(--ui-scale)); font-size: max(10px, calc(15px * var(--ui-scale))); padding: 4px 9px; max-width: 40vw; }
+body.touch .notify { top: 21%; }
+body.touch .notify .n { font-size: max(14px, calc(30px * var(--ui-scale))); }
+body.touch .notify .n.small { font-size: max(11px, calc(16px * var(--ui-scale))); padding: 4px 10px; }
+body.touch .prompt { top: calc(50% + 36px); font-size: max(11px, calc(15px * var(--ui-scale))); padding: 4px 10px; gap: 6px; }
+body.touch .usebar { top: calc(50% + 66px); width: calc(220px * var(--ui-scale)); font-size: max(10px, calc(13px * var(--ui-scale))); }
+body.touch .selffeed { bottom: auto; top: 36%; font-size: max(10px, calc(14px * var(--ui-scale))); }
+body.touch .aimname { top: calc(50% + 22px); font-size: 11px; }
+body.touch .echo-box { top: calc(10px + 74px * var(--ui-scale)); transform: translateX(-50%) scale(var(--ui-scale)); transform-origin: top center; }
+body.touch .spect { bottom: calc(24px + 110px * var(--ui-scale)); font-size: max(11px, calc(14px * var(--ui-scale))); }
+body.touch .mk span { font-size: 15px; } body.touch .mk small { font-size: 9px; }
+body.touch .num { font-size: 14px; } body.touch .num.head, body.touch .num.sb { font-size: 17px; }
 
 /* iOS zoome automatiquement sur un champ < 16px : on l'interdit partout */
 body.touch input, body.touch select, body.touch textarea { font-size: max(16px, 1em) !important; }

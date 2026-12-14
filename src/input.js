@@ -130,7 +130,9 @@ export class TouchControls {
     this.applyStyle();
   }
   applyStyle() {
-    this.el.style.setProperty('--tsize', this.settings.buttonSize);
+    // Boutons proportionnels à la hauteur de l'écran (pleine taille à partir de ~520 px de haut)
+    const fit = Math.max(0.62, Math.min(1, innerHeight / 520));
+    this.el.style.setProperty('--tsize', (this.settings.buttonSize * fit).toFixed(3));
     this.el.style.setProperty('--topa', this.settings.touchOpacity);
     this.el.querySelector('.fireL').style.display = this.settings.leftFire ? '' : 'none';
   }

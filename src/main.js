@@ -43,6 +43,7 @@ class App {
     if (this.useTouch) { this.input.touch = new TouchControls(document.getElementById('ui'), this.settings); this.input.touch.setVisible(false); this.input.lastDevice = 'touch'; }
     this.input.onUnlock = () => this.onUnlock();
     document.body.classList.toggle('touch', this.useTouch);
+    this.ui.applyStyle(); // recalcule la taille du HUD maintenant que le mode tactile est connu
     this.game = null; this.server = null; this.net = null; this.host = null; this.paused = false; this.stack = [];
     this.assetPct = 0;
     this.assetsP = loadAssets((k) => { this.assetPct = k; if (this.waitingAssets) this.ui.loading(`Chargement des modèles… ${Math.round(k * 100)} %`); });
@@ -247,6 +248,8 @@ class App {
   }
   onResize() {
     this.renderer.setSize(innerWidth, innerHeight);
+    this.ui.applyStyle();
+    if (this.input.touch) this.input.touch.applyStyle();
     if (this.menu) { this.menu.cam.aspect = innerWidth / innerHeight; this.menu.cam.updateProjectionMatrix(); }
     if (this.game) this.game.resize();
   }
