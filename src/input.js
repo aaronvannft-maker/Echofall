@@ -75,19 +75,44 @@ export class Input {
     if (this.pad.connected && this.padHit(t)) return true;
     return false;
   }
-  // mapping manette standard
-  static PAD = { jump: 0, crouch: 1, reload: 2, interact: 2, swap: 3, grapple: 4, grenade: 5, ads: 6, fire: 7, map: 8, pause: 9, sprint: 10, pulse: 11, healBest: 12, shieldBest: 13, ping: 14, inventory: 15 };
-  padDown(a) { const i = Input.PAD[a]; return i != null && this.pad.btn[i]; }
-  padHit(a) { const i = Input.PAD[a]; return i != null && this.pad.btn[i] && !this.pad.prev[i]; }
+  // ---- manette (boutons configurables : settings.padBinds) ----
+  padIdx(a) { const i = (this.settings.padBinds || {})[a]; return i == null ? -1 : i; }
+  padDown(a) { const i = this.padIdx(a); return i >= 0 && !!this.pad.btn[i]; }
+  padHit(a) { const i = this.padIdx(a); return i >= 0 && !!this.pad.btn[i] && !this.pad.prev[i]; }
+  padPressed(i) { return !!this.pad.btn[i] && !this.pad.prev[i]; }
+  getPad() {
+    const list = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+    return list.find((g) => g && g.connected && g.mapping === 'standard') || list.find((g) => g && g.connected) || null;
+  }
+  // appelée une fois par image par la boucle principale (menus et partie)
   poll() {
-    if (!this.pad.connected) return;
-    const gp = (navigator.getGamepads ? navigator.getGamepads() : [])[0] || [...(navigator.getGamepads() || [])].find((g) => g);
-    if (!gp) return;
+    const gp = this.getPad();
+    this.pad.connected = !!gp;
+    if (!gp) { this.pad.btn = []; this.pad.prev = []; this.pad.lx = this.pad.ly = this.pad.rx = this.pad.ry = 0; return; }
+    this.pad.id = gp.id; this.pad.gp = gp;
     this.pad.prev = this.pad.btn;
     this.pad.btn = gp.buttons.map((b) => b.pressed || b.value > 0.5);
-    const dz = (v) => (Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85);
-    this.pad.lx = dz(gp.axes[0] || 0); this.pad.ly = dz(gp.axes[1] || 0); this.pad.rx = dz(gp.axes[2] || 0); this.pad.ry = dz(gp.axes[3] || 0);
-    if (this.pad.btn.some((b) => b) || Math.abs(this.pad.lx) + Math.abs(this.pad.rx) > 0.2) this.lastDevice = 'pad';
+    const D = Math.min(0.5, Math.max(0.02, this.settings.padDeadzone ?? 0.15));
+    const dz = (v) => (Math.abs(v) < D ? 0 : (v - Math.sign(v) * D) / (1 - D));
+    let lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0), rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0);
+    if (this.settings.padSwapSticks) [lx, ly, rx, ry] = [rx, ry, lx, ly];
+    Object.assign(this.pad, { lx, ly, rx, ry });
+    if (this.pad.btn.some((b) => b) || Math.abs(lx) + Math.abs(rx) > 0.2) this.lastDevice = 'pad';
+    if (this.padRebinding) { const i = this.pad.btn.findIndex((b, k) => b && !this.pad.prev[k]); if (i >= 0) { const f = this.padRebinding; this.padRebinding = null; f(i); } }
+  }
+  padKind() { const id = (this.pad.id || '').toLowerCase(); return /054c|sony|dualsense|dualshock|playstation/.test(id) ? 'ps' : /057e|nintendo|switch|pro controller/.test(id) ? 'nin' : 'xbox'; }
+  padLabel(i) {
+    if (i == null || i < 0) return '—';
+    const X = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '↑', '↓', '←', '→', 'Guide'];
+    const P = ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3', '↑', '↓', '←', '→', 'PS'];
+    const N = ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+', 'L3', 'R3', '↑', '↓', '←', '→', 'Home'];
+    const t = { ps: P, nin: N }[this.padKind()] || X;
+    return t[i] || 'B' + i;
+  }
+  rumble(strong = 0.5, weak = 0.5, ms = 120) {
+    if (!this.settings.padVibration || !this.pad.gp) return;
+    const v = this.pad.gp.vibrationActuator;
+    try { if (v && v.playEffect) v.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {}); } catch (e) { /* ignore */ }
   }
   move() {
     let x = 0, y = 0;

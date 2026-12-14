@@ -328,6 +328,7 @@ export class Game {
     const w = this.activeW(); const key = w ? w.key : 'fists'; const W = WEAPONS[key];
     const ws = this.ws;
     ws.cd = 60 / W.rpm; this.use = null;
+    if (this.input.lastDevice === 'pad') this.input.rumble(0.15, 0.35, 60);
     const o = this.camera.position.clone();
     const fwd = this.forward(new THREE.Vector3());
     if (W.melee) {
@@ -539,6 +540,7 @@ export class Game {
   onDamaged(m) {
     if (m.w === 'storm') { this.ui.flash('rgba(140,60,255,0.25)'); return; }
     this.audio.play(m.sb ? 'shieldbreak' : 'hurt');
+    this.input.rumble(0.7, 0.4, 180);
     if (m.a) this.ui.damageDir(this.dirAngle(m.x, m.z), 'hit');
     this.ui.flash(m.sb ? 'rgba(80,180,255,0.25)' : 'rgba(255,40,60,0.22)');
     if (!this.settings.reduceMotion) this.shake = Math.min(0.6, this.shake + m.amt / 60);
@@ -591,7 +593,6 @@ export class Game {
     const I = this.input, S = this.settings, now = performance.now() / 1000;
     const t = this.time();
     this.world.updateHexes(t);
-    I.poll();
     const me = this.meA, b = this.body;
     const uiBlock = this.ui.modalOpen();
     if (I.hit('map') && !this.ui.invOpen) this.ui.toggleMap(this);
@@ -741,7 +742,7 @@ export class Game {
     }
     this.sendState(dt, t);
   }
-  keyName(a) { return this.input.lastDevice === 'touch' ? '' : `[${this.input.keyLabel(this.settings.binds[a])}]`; }
+  keyName(a) { const I = this.input; return I.lastDevice === 'touch' ? '' : I.lastDevice === 'pad' ? `[${I.padLabel(I.padIdx(a))}]` : `[${I.keyLabel(this.settings.binds[a])}]`; }
 
   updateInteract(I) {
     const b = this.body;
@@ -769,7 +770,7 @@ export class Game {
     if (best) {
       const label = bkind === 'crate' ? (best.relic ? '<b class="r3">Ouvrir le Reliquaire</b>' : 'Ouvrir la capsule') : this.lootLabel(best.d);
       const full = bkind === 'loot' && !this.canTake(best.d);
-      this.ui.setPrompt(full ? `${label} <small>— inventaire plein</small>` : label, this.input.lastDevice === 'touch' ? '' : this.input.lastDevice === 'pad' ? 'X' : this.input.keyLabel(this.settings.binds.interact));
+      this.ui.setPrompt(full ? `${label} <small>— inventaire plein</small>` : label, this.input.lastDevice === 'touch' ? '' : this.input.lastDevice === 'pad' ? this.input.padLabel(this.input.padIdx('interact')) : this.input.keyLabel(this.settings.binds.interact));
       if (I.touch) I.touch.showInteract(!full);
       if (I.hit('interact') && !full) {
         if (bkind === 'crate') { const cr = this.crates.get(best.d.id); if (cr && cr.relic && !cr.counted) { cr.counted = true; this.ms.relics++; } this.net.send({ t: 'open', id: best.d.id }); }

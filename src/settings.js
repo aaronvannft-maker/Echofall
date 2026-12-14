@@ -18,7 +18,27 @@ export const BIND_LABELS = {
   heal1: 'Pansement', heal2: 'Kit de soin', shield1: 'Cellule de bouclier', shield2: 'Batterie de bouclier', grenade: 'Grenade à onde', smoke: 'Grenade brume',
   ping: 'Marquer (ping)', map: 'Carte', inventory: 'Inventaire', pause: 'Pause / Menu (+ Échap)',
   echoUp: 'Monter', echoDown: 'Descendre',
+  healBest: 'Meilleur soin dispo', shieldBest: 'Meilleur bouclier dispo',
 };
+// Manette (disposition standard) : numéro du bouton, -1 = aucun
+export const DEFAULT_PAD = {
+  jump: 0, crouch: 1, reload: 2, interact: 2, swap: 3, grapple: 4, grenade: 5, ads: 6, fire: 7, map: 8, pause: 9,
+  sprint: 10, pulse: 11, healBest: 12, shieldBest: 13, ping: 14, inventory: 15, echoUp: 0, echoDown: 1,
+  smoke: -1, slot1: -1, slot2: -1, slot3: -1, heal1: -1, heal2: -1, shield1: -1, shield2: -1,
+};
+export const PAD_GROUPS = [
+  ['Déplacements (stick gauche pour marcher)', ['jump', 'crouch', 'sprint']],
+  ['Combat (stick droit pour viser)', ['fire', 'ads', 'reload', 'swap', 'slot1', 'slot2', 'slot3', 'grenade', 'smoke']],
+  ['Actions', ['interact', 'grapple', 'pulse', 'ping']],
+  ['Soins & bouclier', ['healBest', 'shieldBest', 'heal1', 'heal2', 'shield1', 'shield2']],
+  ['Mode Écho (fantôme)', ['echoUp', 'echoDown']],
+  ['Interface', ['map', 'inventory', 'pause']],
+];
+// Sur manette, Ramasser et Recharger partagent X par défaut (ramasser si un objet est visé)
+export function padClash(a, b) {
+  if ((a === 'interact' && b === 'reload') || (a === 'reload' && b === 'interact')) return false;
+  return bindsClash(a, b);
+}
 // Groupes affichés dans Paramètres > Contrôles
 export const BIND_GROUPS = [
   ['Déplacements', ['forward', 'back', 'left', 'right', 'jump', 'crouch', 'sprint']],
@@ -50,6 +70,7 @@ export const DEFAULTS = {
   touchMode: 'auto', touchOpacity: 0.55, buttonSize: 1, leftFire: true, autoFullscreen: true, iosFsHelpSeen: false,
   turnUrl: '', turnUser: '', turnPass: '',
   binds: { ...DEFAULT_BINDS },
+  padBinds: { ...DEFAULT_PAD }, padDeadzone: 0.15, padSwapSticks: false, padVibration: true,
   touchLayout: {}, // disposition tactile perso : { bouton: { x, y (fractions de l'écran), s (taille), hide } }
   glider: 0, gloves: 0,
   tutorialDone: false,
@@ -68,7 +89,7 @@ function sanitize(raw) {
   const out = JSON.parse(JSON.stringify(DEFAULTS));
   out.name = DEFAULTS.name; out.color = DEFAULTS.color; out.skin = DEFAULTS.skin;
   for (const k in DEFAULTS) {
-    if (k === 'binds' || k === 'touchLayout' || !(k in raw)) continue;
+    if (k === 'binds' || k === 'padBinds' || k === 'touchLayout' || !(k in raw)) continue;
     const d = DEFAULTS[k], v = raw[k];
     if (typeof v === typeof d && (typeof v !== 'number' || Number.isFinite(v))) out[k] = v;
   }
@@ -76,6 +97,8 @@ function sanitize(raw) {
   if (!QUALITIES.includes(out.quality)) out.quality = DEFAULTS.quality;
   out.binds = { ...DEFAULT_BINDS };
   if (raw.binds && typeof raw.binds === 'object') for (const a in DEFAULT_BINDS) if (typeof raw.binds[a] === 'string') out.binds[a] = raw.binds[a];
+  out.padBinds = { ...DEFAULT_PAD };
+  if (raw.padBinds && typeof raw.padBinds === 'object') for (const a in DEFAULT_PAD) { const v = raw.padBinds[a]; if (Number.isInteger(v) && v >= -1 && v < 32) out.padBinds[a] = v; }
   out.touchLayout = {};
   if (raw.touchLayout && typeof raw.touchLayout === 'object') for (const b in raw.touchLayout) {
     const L = raw.touchLayout[b]; if (!L || typeof L !== 'object') continue;

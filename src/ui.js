@@ -6,7 +6,7 @@ import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER
 import { hexCorners } from './world.js';
 import { shipPos } from './world.js';
 import { esc, fmtTime, clamp } from './util.js';
-import { BIND_LABELS, DEFAULT_BINDS, DEFAULTS, BIND_GROUPS, bindsClash, PALETTES, isTouch, IS_MOBILE } from './settings.js';
+import { BIND_LABELS, DEFAULT_BINDS, DEFAULT_PAD, PAD_GROUPS, padClash, DEFAULTS, BIND_GROUPS, bindsClash, PALETTES, isTouch, IS_MOBILE } from './settings.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 
@@ -14,7 +14,6 @@ const SCHEMA = [
   { tab: 'Contrôles', items: [
     { k: 'sens', label: 'Sensibilité souris', type: 'range', min: 0.1, max: 4, step: 0.05 },
     { k: 'adsSens', label: 'Multiplicateur en visée', type: 'range', min: 0.2, max: 1.5, step: 0.05 },
-    { k: 'padSens', label: 'Sensibilité manette', type: 'range', min: 0.2, max: 3, step: 0.05 },
     { k: 'invertY', label: "Inverser l'axe vertical", type: 'toggle' },
     { k: 'adsHold', label: 'Visée : maintenir (désactivé = basculer)', type: 'toggle' },
     { k: 'crouchToggle', label: 'Accroupi : basculer', type: 'toggle' },
@@ -23,6 +22,16 @@ const SCHEMA = [
     { k: 'autoPickup', label: 'Ramassage auto. (munitions & soins)', type: 'toggle' },
     { k: 'aimAssist', label: 'Assistance à la visée (tactile / manette)', type: 'toggle' },
     { type: 'binds' },
+  ] },
+  { tab: 'Manette', items: [
+    { type: 'padstatus' },
+    { k: 'padSens', label: 'Sensibilité de visée', type: 'range', min: 0.2, max: 3, step: 0.05 },
+    { k: 'padDeadzone', label: 'Zone morte des sticks', type: 'range', min: 0.05, max: 0.4, step: 0.01, note: 'Augmente si le personnage bouge tout seul' },
+    { k: 'padSwapSticks', label: 'Inverser les sticks (gaucher)', type: 'toggle' },
+    { k: 'invertY', label: "Inverser l'axe vertical", type: 'toggle' },
+    { k: 'aimAssist', label: 'Assistance à la visée', type: 'toggle' },
+    { k: 'padVibration', label: 'Vibrations', type: 'toggle' },
+    { type: 'padbinds' },
   ] },
   { tab: 'Tactile', items: [
     { k: 'touchMode', label: 'Contrôles tactiles', type: 'select', opts: [['auto', 'Automatique'], ['on', 'Toujours'], ['off', 'Jamais']] },
@@ -382,6 +391,12 @@ export class UI {
     body.innerHTML = SCHEMA[this.setTab].items.map((it) => {
       if (it.type === 'binds') return `<p class="muted">Clique sur une action puis appuie sur la nouvelle touche (ou un bouton de souris). Échap = annuler · Retour arrière = aucune touche. Si la touche est déjà prise, les deux actions échangent leurs touches. AZERTY / QWERTY gérés automatiquement.</p><p class="bind-msg" id="bind-msg"></p>`
         + BIND_GROUPS.map(([g, acts]) => `<h4>${g}</h4><div class="binds">${acts.map((a) => `<div class="bind"><span>${BIND_LABELS[a]}</span><button data-bind="${a}" class="${s.binds[a] ? '' : 'none'}">${this.app.input.keyLabel(s.binds[a])}</button></div>`).join('')}</div>`).join('');
+      if (it.type === 'padstatus') {
+        const I = this.app.input;
+        return `<p class="info pad-status ${I.pad.connected ? 'on' : ''}">${I.pad.connected ? `🎮 Manette détectée : <b>${esc((I.pad.id || '').replace(/\(.*?\)/g, '').trim().slice(0, 48) || 'manette')}</b> · menus : croix pour bouger, ${I.padLabel(0)} valider, ${I.padLabel(1)} retour, ${I.padLabel(4)} / ${I.padLabel(5)} onglets` : '🎮 Branche une manette (USB ou Bluetooth) puis appuie sur un de ses boutons pour la réveiller.'}</p>`;
+      }
+      if (it.type === 'padbinds') return `<p class="muted">Choisis une action puis appuie sur le bouton de la manette. Échap = annuler · Retour arrière = aucun bouton. Si le bouton est déjà pris, les deux actions échangent.</p><p class="bind-msg" id="pbind-msg"></p>`
+        + PAD_GROUPS.map(([g, acts]) => `<h4>${g}</h4><div class="binds">${acts.map((a) => `<div class="bind"><span>${BIND_LABELS[a]}</span><button data-pbind="${a}" class="${s.padBinds[a] >= 0 ? '' : 'none'}">${this.app.input.padLabel(s.padBinds[a])}</button></div>`).join('')}</div>`).join('');
       if (it.type === 'action') {
         const off = it.act === 'touchedit' && !this.app.input.touch;
         return `<div class="set-row"><label>${it.label}${it.note ? `<small>${off ? 'Disponible quand les contrôles tactiles sont actifs (onglet Tactile → Toujours)' : it.note}</small>` : ''}</label><div class="ctl"><button class="btn small blue" data-sact="${it.act}" ${off ? 'disabled' : ''}>${it.btn}</button></div></div>`;
@@ -400,6 +415,24 @@ export class UI {
     body.querySelectorAll('.toggle').forEach((el) => el.addEventListener('click', () => { s[el.dataset.k] = !s[el.dataset.k]; el.classList.toggle('on', s[el.dataset.k]); this.click(); this.app.settingsChanged(); }));
     body.querySelectorAll('select').forEach((el) => el.addEventListener('change', () => { s[el.dataset.k] = el.value; this.app.settingsChanged(); }));
     body.querySelectorAll('input[type=color],input[type=text]').forEach((el) => el.addEventListener('change', () => { s[el.dataset.k] = el.value.trim(); this.app.settingsChanged(); }));
+    body.querySelectorAll('[data-pbind]').forEach((el) => el.addEventListener('click', () => {
+      const I = this.app.input, a = el.dataset.pbind;
+      el.textContent = 'Appuie…'; el.classList.add('wait');
+      const done = (i) => {
+        I.padRebinding = null; I.rebinding = null;
+        let msg = '';
+        if (i === 'clear') { s.padBinds[a] = -1; msg = `${BIND_LABELS[a]} : aucun bouton`; }
+        else if (i != null) {
+          const old = s.padBinds[a];
+          for (const k in s.padBinds) if (s.padBinds[k] === i && padClash(a, k)) { s.padBinds[k] = old; msg = `« ${BIND_LABELS[k]} » passe sur ${I.padLabel(old)}`; }
+          s.padBinds[a] = i;
+        }
+        this.app.saveSettings(); this.renderSettings();
+        if (msg) { const m = $('#pbind-msg'); if (m) m.textContent = msg; }
+      };
+      I.padRebinding = (i) => done(i);
+      I.rebinding = (code) => done(code === 'Backspace' || code === 'Delete' ? 'clear' : null); // clavier : annuler / effacer
+    }));
     body.querySelectorAll('[data-sact]').forEach((el) => el.addEventListener('click', () => { this.click(); this.app.settingAction(el.dataset.sact); }));
     body.querySelectorAll('[data-bind]').forEach((el) => el.addEventListener('click', () => {
       el.textContent = 'Appuie…'; el.classList.add('wait');
@@ -424,6 +457,7 @@ export class UI {
     for (const it of t.items) {
       if (it.k) s[it.k] = JSON.parse(JSON.stringify(DEFAULTS[it.k]));
       if (it.type === 'binds') s.binds = { ...DEFAULT_BINDS };
+      if (it.type === 'padbinds') s.padBinds = { ...DEFAULT_PAD };
       if (it.act === 'touchedit') s.touchLayout = {};
     }
     this.app.settingsChanged(); this.renderSettings();
@@ -433,7 +467,7 @@ export class UI {
     $('#ctrl-help').innerHTML = `<h3>Contrôles</h3><div class="cards">
       <div class="card"><b>Clavier / souris</b><p>${L('forward')}${L('left')}${L('back')}${L('right')} bouger · ${L('jump')} sauter/planer · ${L('sprint')} courir · ${L('crouch')} accroupi/glissade · ${L('fire')} tirer · ${L('ads')} viser · ${L('reload')} recharger · ${L('interact')} ramasser/ouvrir · ${L('grapple')} Ancre · ${L('pulse')} Résonance · ${L('slot1')}${L('slot2')}${L('slot3')} armes · ${L('heal1')}–${L('shield2')} soins · ${L('grenade')}/${L('smoke')} grenades · ${L('ping')} marquer · ${L('map')} carte · ${L('inventory')} inventaire · ${L('pause')} pause · Mode Écho : ${L('echoUp')} monter, ${L('echoDown')} descendre</p></div>
       <div class="card"><b>Tactile</b><p>Joystick à gauche (pousse à fond pour courir), glisse à droite pour viser. Le bouton de tir sert aussi à viser en glissant. Assistance à la visée et tir automatique réglables.</p></div>
-      <div class="card"><b>Manette</b><p>Sticks : bouger / viser · RT tirer · LT viser · A sauter · B accroupi · X recharger/ramasser · Y changer d'arme · LB Ancre · RB grenade · R3 Résonance · Croix : soins, ping, inventaire · Start : pause</p></div></div>`;
+      <div class="card"><b>Manette</b><p>${(() => { const I = this.app.input, P = (a) => `<kbd>${I.padLabel(s.padBinds[a])}</kbd>`; return `Stick gauche bouger · stick droit viser · ${P('fire')} tirer · ${P('ads')} viser · ${P('jump')} sauter · ${P('crouch')} accroupi · ${P('reload')} recharger / ramasser · ${P('swap')} changer d'arme · ${P('grapple')} Ancre · ${P('grenade')} grenade · ${P('pulse')} Résonance · ${P('healBest')} soin · ${P('shieldBest')} bouclier · ${P('ping')} ping · ${P('inventory')} inventaire · ${P('map')} carte · ${P('pause')} pause. Tout se change dans Paramètres → Manette.`; })()}</p></div></div>`;
   }
   buildArsenal() {
     const bar = (v, max) => `<span class="bar"><i style="width:${clamp(v / max * 100, 3, 100)}%"></i></span>`;

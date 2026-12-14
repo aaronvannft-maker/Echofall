@@ -7,6 +7,7 @@ import './styles.css';
 import './blocky.css';
 import * as THREE from 'three';
 import { makeGliderModel, makeHands, gliderById, gloveById, GLIDERS, GLOVES } from './gear.js';
+import { PadNav } from './padnav.js';
 import { loadSettings, saveSettings, DEFAULTS, DEFAULT_BINDS, isTouch, IS_MOBILE } from './settings.js';
 import { Audio } from './audio.js';
 import { Input, TouchControls } from './input.js';
@@ -131,6 +132,8 @@ class App {
     else if (IS_IOS && this.useTouch && !fsAvailable() && !this.settings.iosFsHelpSeen) this.ui.showIosFsHelp(true);
     this.renderer.domElement.addEventListener('click', () => { if (this.game && !this.paused && !this.input.locked && !this.useTouch && !this.ui.modalOpen() && !this.ui.ov.classList.contains('on')) this.input.lock(); });
     this.input.enabled = true;
+    this.padNav = new PadNav(this);
+    this.input.onPad = (on) => { this.ui.notify(on ? '🎮 Manette connectée' : 'Manette déconnectée', 'small', 2); if (this.ui.current === 'settings') this.ui.renderSettings(); };
     this.last = performance.now(); this.fpsAcc = 0; this.fpsN = 0;
     requestAnimationFrame((t) => this.loop(t));
   }
@@ -452,10 +455,13 @@ class App {
   loop(now) {
     requestAnimationFrame((t) => this.loop(t));
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
+    this.input.poll(); // manette : une lecture par image
+    this.pausedBefore = this.paused;
     if (this.game) {
       try { this.game.update(dt); } catch (e) { console.error(e); }
       this.game.render();
     } else this.renderMenu(dt);
+    try { this.padNav.update(dt); } catch (e) { console.error(e); }
     this.fpsAcc += dt; this.fpsN++;
     if (this.fpsAcc > 0.5) { this.ui.setFps(Math.round(this.fpsN / this.fpsAcc)); this.fpsAcc = 0; this.fpsN = 0; }
   }

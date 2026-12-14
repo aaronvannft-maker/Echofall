@@ -416,3 +416,9 @@ body.touch .notify { top: 30%; }
 .lk-big { display: block; width: 150px; height: 150px; margin: 4px auto 8px; border-radius: 18px; border: 3px solid rgba(255,255,255,.25); background: radial-gradient(circle at 50% 35%, rgba(255,255,255,.2), rgba(14,6,36,.5)); box-shadow: 0 4px 0 rgba(13,5,36,.55); }
 .lk-big.hidden { display: none; }
 @media (max-height: 560px) { .lk-big { width: 90px; height: 90px; } }
+
+/* ===== Manette : sélection dorée + état ===== */
+.pad-focus { outline: 4px solid var(--gold) !important; outline-offset: 3px; box-shadow: 0 0 0 8px rgba(255,207,61,.28), 0 4px 0 rgba(13,5,36,.6) !important; position: relative; z-index: 2; }
+.lk-card.pad-focus { transform: translateY(-4px); }
+.pad-status { border: 3px solid rgba(255,255,255,.2); border-radius: 14px; padding: 8px 12px; background: rgba(14,6,36,.45); }
+.pad-status.on { border-color: rgba(124,255,155,.6); }
