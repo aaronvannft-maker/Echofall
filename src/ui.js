@@ -109,6 +109,7 @@ export class UI {
     r.setProperty('--enemy', pal.enemy); r.setProperty('--warn', pal.warn); r.setProperty('--ally', pal.ally); r.setProperty('--headc', pal.head);
     document.body.classList.toggle('hc', !!s.highContrast);
     document.body.classList.toggle('nosubs', !s.subtitles);
+    document.body.classList.toggle('rm', !!s.reduceMotion);
     if (this.hud) this.hud.dataset.cross = s.crosshair;
   }
   click() { this.app.audio.play('ui'); }
@@ -130,11 +131,11 @@ export class UI {
         </div>
         <div class="panel actions">
           <button class="btn primary big" data-act="solo"><b>▶ Partie rapide</b><small>Toi contre 19 bots, tout de suite</small></button>
-          <button class="btn big" data-act="host"><b>⊕ Créer un salon</b><small>Joue avec tes amis (PC & mobile)</small></button>
-          <button class="btn big" data-act="join"><b>⇥ Rejoindre un salon</b><small>Avec un code à 5 lettres</small></button>
+          <button class="btn big blue" data-act="host"><b>⊕ Créer un salon</b><small>Joue avec tes amis (PC & mobile)</small></button>
+          <button class="btn big pink" data-act="join"><b>⇥ Rejoindre un salon</b><small>Avec un code à 5 lettres</small></button>
           <div class="row3">
             <button class="btn hl" data-act="locker">Casier</button>
-            <button class="btn hl" data-act="profile">Profil & défis</button>
+            <button class="btn blue" data-act="profile">Profil & défis</button>
             <button class="btn" data-act="settings">Paramètres</button>
             <button class="btn" data-act="howto">Comment jouer</button>
             <button class="btn" data-act="arsenal">Arsenal</button>
@@ -166,7 +167,7 @@ export class UI {
         <label>Rythme de La Chute</label><div class="seg" data-cfg="speed"><button data-v="0.7">Rapide</button><button data-v="1">Normal</button><button data-v="1.3">Long</button></div>
       </div>
       <div class="lb-bottom">
-        <div class="lb-left"><button class="btn" data-act="leave">Quitter</button><button class="btn hl" data-act="locker">Casier</button><button class="btn" data-act="profile">Défis</button></div>
+        <div class="lb-left"><button class="btn danger" data-act="leave">Quitter</button><button class="btn hl" data-act="locker">Casier</button><button class="btn blue" data-act="profile">Défis</button></div>
         <div class="lb-right">
           <div class="lobby-cd" id="lobby-cd"></div>
           <div class="err" id="lobby-err"></div>
@@ -251,6 +252,7 @@ export class UI {
     if (name === 'main') this.renderLevelCard();
     if (this.app.updateShowcase) this.app.updateShowcase();
     if (name === 'howto') this.renderControlsHelp();
+    this.syncModal();
   }
   loading(txt) { this.show('loading'); $('#load-txt').textContent = txt; }
   setErr(id, txt) { const e = $('#' + id); if (e) e.textContent = txt || ''; }
@@ -326,7 +328,13 @@ export class UI {
     clearInterval(this.cdTimer); const el = $('#lobby-cd');
     if (cd == null) { el.textContent = ''; el.classList.remove('on'); return; }
     const end = performance.now() + cd * 1000;
-    const draw = () => { const r = Math.ceil((end - performance.now()) / 1000); el.textContent = r > 0 ? `Lancement dans ${r}…` : 'C’est parti !'; };
+    let last = null;
+    const draw = () => {
+      const r = Math.ceil((end - performance.now()) / 1000);
+      if (r === last) return; last = r;
+      el.textContent = r > 0 ? `Lancement dans ${r}…` : 'C’est parti !';
+      el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick');
+    };
     el.classList.add('on'); draw(); this.cdTimer = setInterval(draw, 200);
   }
   renderLobby(d, isHost) {
@@ -653,7 +661,7 @@ export class UI {
       ctx.fillStyle = BIOMES[h.biome].ground[0]; ctx.globalAlpha = 0.55; ctx.fill(); ctx.globalAlpha = 1;
       if (h.state === 'warn') { ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--warn') || '#ff5a5a'; ctx.globalAlpha = 0.35 + 0.25 * Math.sin(now * 5); ctx.fill(); ctx.globalAlpha = 1; }
       ctx.strokeStyle = finalKnown && h.i === g.schedule.final ? '#ffc24a' : 'rgba(255,255,255,0.35)'; ctx.lineWidth = finalKnown && h.i === g.schedule.final ? 3 : 1; ctx.stroke();
-      if (big) { ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = '600 15px system-ui'; ctx.textAlign = 'center'; ctx.fillText(h.name, ox + h.cx * s, oy + h.cz * s); if (h.state === 'warn') { ctx.fillStyle = '#fff'; ctx.font = '700 13px system-ui'; ctx.fillText('⚠ ' + fmtTime(h.fallAt - t), ox + h.cx * s, oy + h.cz * s + 18); } }
+      if (big) { ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = '600 15px Fredoka, system-ui'; ctx.textAlign = 'center'; ctx.fillText(h.name, ox + h.cx * s, oy + h.cz * s); if (h.state === 'warn') { ctx.fillStyle = '#fff'; ctx.font = '700 13px Fredoka, system-ui'; ctx.fillText('⚠ ' + fmtTime(h.fallAt - t), ox + h.cx * s, oy + h.cz * s + 18); } }
     }
     // courants
     ctx.fillStyle = '#8ff4ff';
@@ -664,7 +672,7 @@ export class UI {
       ctx.moveTo(ox + g.path.x0 * s, oy + g.path.z0 * s); ctx.lineTo(ox + (g.path.x0 + g.path.dx * g.path.len) * s, oy + (g.path.z0 + g.path.dz * g.path.len) * s); ctx.stroke(); ctx.setLineDash([]);
       const p = shipPos(g.path, t); ctx.fillStyle = '#ff7ae0'; ctx.beginPath(); ctx.arc(ox + p.x * s, oy + p.z * s, 5, 0, 7); ctx.fill();
     }
-    const dot = (x, z, col, r, sym) => { const px = ox + x * s, py = oy + z * s; if (sym) { ctx.fillStyle = col; ctx.font = `700 ${r * 2.4}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(sym, px, py); ctx.textBaseline = 'alphabetic'; } else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill(); } };
+    const dot = (x, z, col, r, sym) => { const px = ox + x * s, py = oy + z * s; if (sym) { ctx.fillStyle = col; ctx.font = `700 ${r * 2.4}px Fredoka, system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(sym, px, py); ctx.textBaseline = 'alphabetic'; } else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill(); } };
     for (const c of g.crates.values()) if (c.relic && !c.opened) dot(c.d.x, c.d.z, '#ffc24a', big ? 9 : 6, '✦');
     for (const sh of g.shards.values()) if (sh.d.owner === g.me) dot(sh.d.x, sh.d.z, '#9ff6ff', big ? 7 : 5, '✧');
     for (const p of g.pings) dot(p.x, p.z, p.k === 'enemy' ? (PALETTES[this.settings.colorblind] || PALETTES.none).enemy : p.color, big ? 8 : 5, p.k === 'wp' ? '⬇' : '◆');
@@ -694,8 +702,9 @@ export class UI {
     this.set('sched', rows, (v) => { this.big.querySelector('.sched').innerHTML = `<ol>${v}</ol>`; });
   }
   syncModal() {
-    document.body.classList.toggle('modal', !!(this.mapOpen || this.invOpen));
-    if ((this.mapOpen || this.invOpen) && this.app.input.touch) this.app.input.touch.reset();
+    const m = !!(this.mapOpen || this.invOpen || (this.app.game && this.current));
+    document.body.classList.toggle('modal', m);
+    if (m && this.app.input.touch) this.app.input.touch.reset();
   }
   toggleMap(g) {
     this.mapOpen = !this.mapOpen; this.big.classList.toggle('on', this.mapOpen); this.syncModal();

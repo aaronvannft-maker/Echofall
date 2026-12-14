@@ -430,17 +430,41 @@ export function makeWeaponMesh(key, rarity) {
   return g;
 }
 
+// Butin au sol : gros objets lisibles de loin (caisses de munitions, soins, boucliers…)
+const _ammoGeo = {};
+function ammoGeos() {
+  if (_ammoGeo.body) return _ammoGeo;
+  _ammoGeo.body = new THREE.BoxGeometry(0.78, 0.42, 0.5);
+  _ammoGeo.lid = new THREE.BoxGeometry(0.82, 0.08, 0.54); _ammoGeo.lid.translate(0, 0.25, 0);
+  _ammoGeo.band = new THREE.BoxGeometry(0.8, 0.12, 0.52); _ammoGeo.band.translate(0, -0.02, 0);
+  _ammoGeo.handle = new THREE.BoxGeometry(0.26, 0.05, 0.08); _ammoGeo.handle.translate(0, 0.32, 0);
+  const round = new THREE.CylinderGeometry(0.045, 0.045, 0.2, 8); round.translate(0, 0.39, 0);
+  const tip = new THREE.ConeGeometry(0.045, 0.08, 8); tip.translate(0, 0.53, 0);
+  _ammoGeo.round = mergeGeometries([round, tip]);
+  _ammoGeo.shell = new THREE.CylinderGeometry(0.06, 0.06, 0.22, 10); _ammoGeo.shell.translate(0, 0.4, 0);
+  _ammoGeo.cell = new THREE.CylinderGeometry(0.07, 0.07, 0.24, 6); _ammoGeo.cell.translate(0, 0.41, 0);
+  return _ammoGeo;
+}
 export function makeLootMesh(l) {
   const g = new THREE.Group();
-  if (l.k === 'w') { const w = makeWeaponMesh(l.key, l.rar); w.scale.setScalar(w.userData.len ? 1.25 : 1.5); w.rotation.y = Math.PI / 2; g.add(w); }
-  else if (l.k === 'a') { const m = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.24), lam(AMMO[l.key].color)); const s = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.26), lam('#2a2540')); s.position.y = 0.06; g.add(m, s); }
-  else if (l.k === 'r') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 6), basic(RARITY[l.rar].color)); m.rotation.x = Math.PI / 2; const b = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.1, 6), lam('#2a2540')); b.rotation.x = Math.PI / 2; g.add(m, b); }
+  if (l.k === 'w') { const w = makeWeaponMesh(l.key, l.rar); w.scale.setScalar(w.userData.len ? 1.7 : 2.0); w.rotation.y = Math.PI / 2; g.add(w); }
+  else if (l.k === 'a') {
+    const A = ammoGeos(), col = AMMO[l.key].color;
+    g.add(new THREE.Mesh(A.body, lam('#3a3354')), new THREE.Mesh(A.lid, lam('#4b4370')), new THREE.Mesh(A.band, basic(col)), new THREE.Mesh(A.handle, lam('#2a2540')));
+    const geo = l.key === 'shells' ? A.shell : l.key === 'energy' ? A.cell : A.round;
+    const mat = l.key === 'energy' ? basic(col) : l.key === 'shells' ? lam(col) : lam('#ffcf6a');
+    const n = l.key === 'shells' ? 3 : 4;
+    for (let i = 0; i < n; i++) { const r = new THREE.Mesh(geo, mat); r.position.x = (i - (n - 1) / 2) * (l.key === 'shells' ? 0.16 : 0.13); g.add(r); }
+    g.scale.setScalar(1.15);
+  }
+  else if (l.k === 'r') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 6), basic(RARITY[l.rar].color)); m.rotation.x = Math.PI / 2; const b = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.1, 6), lam('#2a2540')); b.rotation.x = Math.PI / 2; g.add(m, b); g.scale.setScalar(2.2); }
   else if (l.k === 'i') {
     const it = ITEMS[l.key];
-    if (it.kind === 'heal') { const m = new THREE.Mesh(new THREE.BoxGeometry(l.key === 'kit' ? 0.4 : 0.22, 0.16, 0.26), lam(l.key === 'kit' ? '#ff4d6d' : '#f4f0f8')); const c = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.17, 0.04), basic(l.key === 'kit' ? '#ffffff' : '#ff4d6d')); c.position.z = 0.12; g.add(m, c); }
-    else if (it.kind === 'shield') { const r = l.key === 'batterie' ? 0.17 : 0.1; const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.32, 8), basic(it.color)); const c = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.1, r * 1.1, 0.06, 8), lam('#2a2540')); c.position.y = 0.16; g.add(m, c); }
+    if (it.kind === 'heal') { const m = new THREE.Mesh(new THREE.BoxGeometry(l.key === 'kit' ? 0.4 : 0.22, 0.16, 0.26), lam(l.key === 'kit' ? '#ff4d6d' : '#f4f0f8')); const c = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.17, 0.04), basic(l.key === 'kit' ? '#ffffff' : '#ff4d6d')); c.position.z = 0.135; const c2 = c.clone(); c2.scale.set(2.2, 0.45, 1); g.add(m, c, c2); }
+    else if (it.kind === 'shield') { const r = l.key === 'batterie' ? 0.17 : 0.1; const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.32, 8), basic(it.color)); const c = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.1, r * 1.1, 0.06, 8), lam('#2a2540')); c.position.y = 0.16; const c2 = c.clone(); c2.position.y = -0.16; g.add(m, c, c2); }
     else if (hasModel('grenade')) { g.add(makeGrenadeModel(it.color)); }
     else { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), lam(it.color)); const c = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.06), lam('#2a2540')); c.position.y = 0.15; g.add(m, c); }
+    g.scale.setScalar(2.2);
   }
   return g;
 }

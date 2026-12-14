@@ -1,4 +1,10 @@
+import '@fontsource/lilita-one/400.css';
+import '@fontsource/fredoka/400.css';
+import '@fontsource/fredoka/500.css';
+import '@fontsource/fredoka/600.css';
+import '@fontsource/fredoka/700.css';
 import './styles.css';
+import './blocky.css';
 import * as THREE from 'three';
 import { loadSettings, saveSettings, DEFAULTS, DEFAULT_BINDS, isTouch, IS_MOBILE } from './settings.js';
 import { Audio } from './audio.js';
