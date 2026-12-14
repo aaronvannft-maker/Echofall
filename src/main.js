@@ -10,6 +10,11 @@ import { Game } from './game.js';
 import { World } from './world.js';
 import { createSky, createClouds, buildWorldMeshes, createDistantIslands, SUN_DIR, FOG_COLOR, makeShip } from './render.js';
 import { loadAssets } from './assets.js';
+import { Progress } from './progress.js';
+import { Showcase } from './showcase.js';
+import { skinById } from './skins.js';
+import { makeAvatar } from './render.js';
+import { PLAYER_COLORS } from './config.js';
 
 // Empêche tout zoom de page sur mobile (iOS ignore user-scalable=no) : pincement, double-tap, gestes Safari.
 // - Contrôles du jeu (zones tactiles, boutons, canvas 3D) : 100 % pointer events, donc on annule toute action tactile par défaut.
@@ -88,6 +93,9 @@ class App {
     document.getElementById('app').appendChild(this.renderer.domElement);
     this.audio = new Audio(this.settings);
     this.input = new Input(this);
+    this.progress = new Progress();
+    { const k = skinById(this.settings.skin); if (!this.progress.skinUnlocked(k)) this.settings.skin = k.base; }
+    this.thumbs = new Map(); this.thumbQ = [];
     this.ui = new UI(this);
     this.useTouch = this.settings.touchMode === 'on' || (this.settings.touchMode === 'auto' && isTouch());
     if (this.useTouch) { this.input.touch = new TouchControls(document.getElementById('ui'), this.settings); this.input.touch.setVisible(false); this.input.lastDevice = 'touch'; }
@@ -139,20 +147,29 @@ class App {
     const ship = makeShip(); s.add(ship);
     const cam = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 1, 3000);
     this.menu = { scene: s, cam, clouds, sky: s.children[0], ship, world: w };
+    this.showcase = new Showcase(s);
+    this.updateShowcase();
   }
   renderMenu(dt) {
     const m = this.menu, t = performance.now() / 1000;
     if (!m) { this.renderer.setClearColor('#2a1d52'); this.renderer.clear(); return; }
-    const a = t * 0.04;
-    m.cam.position.set(Math.cos(a) * 380, 140 + Math.sin(t * 0.1) * 20, Math.sin(a) * 380);
-    m.cam.lookAt(0, -10, 0);
-    m.sky.position.copy(m.cam.position);
+    const mode = this.ui.current === 'lobby' ? 'lobby' : this.ui.current === 'locker' ? 'locker' : null;
+    this.showcase.setMode(mode);
+    const cam = mode ? this.showcase.cam : m.cam;
+    if (!mode) {
+      const a = t * 0.04;
+      m.cam.position.set(Math.cos(a) * 380, 140 + Math.sin(t * 0.1) * 20, Math.sin(a) * 380);
+      m.cam.lookAt(0, -10, 0);
+    }
+    m.sky.position.copy(cam.position);
     m.sky.material.uniforms.time.value = t;
-    m.clouds.material.uniforms.time.value = t; m.clouds.material.uniforms.camPos.value.copy(m.cam.position);
+    m.clouds.material.uniforms.time.value = t; m.clouds.material.uniforms.camPos.value.copy(cam.position);
     for (const u of m.world.updrafts) if (u.mat) u.mat.uniforms.time.value = t;
     const sa = t * 0.06;
     m.ship.position.set(Math.cos(sa) * 260, 150, Math.sin(sa) * 260); m.ship.rotation.y = -sa;
-    this.renderer.render(m.scene, m.cam);
+    if (mode) this.showcase.update(dt, this.renderer, m.scene);
+    else this.renderer.render(m.scene, m.cam);
+    this.processThumbs();
   }
 
   // ---------- Actions ----------
@@ -172,6 +189,9 @@ class App {
         break;
       }
       case 'start': this.net.send({ t: 'go' }); break;
+      case 'locker': case 'profile': this.stack.push(this.ui.current); this.ui.show(act); break;
+      case 'equip': { const k = skinById(this.ui.lkSel); if (this.progress.skinUnlocked(k)) { this.settings.skin = k.id; this.saveSettings(); this.sendLook(); this.ui.renderLocker(); this.audio.play('ui'); } break; }
+      case 'lbcfg': document.getElementById('lobby-cfg').classList.toggle('hidden'); break;
       case 'ready': { const me = this.myLobbyEntry(); this.net.send({ t: 'ready', v: !(me && me.ready) }); break; }
       case 'leave': this.quit(); break;
       case 'resume': this.resume(); break;
@@ -192,7 +212,52 @@ class App {
   }
   sendCfg(s) { if (this.net) this.net.send({ t: 'cfg', s }); }
   hello() { this.net.send({ t: 'hello', name: this.settings.name, color: this.settings.color, ...this.lookMsg() }); }
-  lookMsg() { return { skin: this.settings.skin | 0 }; }
+  lookMsg() { return { skin: this.settings.skin | 0, title: this.progress.titleName(), level: this.progress.level }; }
+  // ---------- Vitrine 3D (salon, casier) ----------
+  updateShowcase() {
+    if (!this.showcase) return;
+    const cur = this.ui.current;
+    if (cur === 'locker') {
+      this.showcase.setPlayers([{ key: 'me', skin: this.ui.lkSel ?? (this.settings.skin | 0), color: this.settings.color, name: this.settings.name, ready: false }]);
+    } else if (cur === 'lobby' && this.lobby) {
+      const ps = this.lobby.players.slice().sort((a, b) => (b.cid === this.myCid) - (a.cid === this.myCid));
+      this.showcase.setPlayers(ps.map((p) => ({ key: 'p' + p.cid, skin: p.skin | 0, color: p.color, ready: p.ready, name: p.name, sub: `Niv. ${p.level || 1} · ${p.title || 'Voyageur'}`, host: p.host, me: p.cid === this.myCid, showReady: true })));
+    }
+  }
+  // vignette d'un skin (rendue hors écran, une ou deux par image pour ne pas bloquer)
+  skinThumb(id) {
+    if (this.thumbs.has(id)) return this.thumbs.get(id);
+    if (!this.thumbQ.includes(id)) this.thumbQ.push(id);
+    return null;
+  }
+  processThumbs() {
+    if (!this.thumbQ.length || !this.menu) return;
+    for (let n = 0; n < 2 && this.thumbQ.length; n++) { const id = this.thumbQ.shift(); try { this.thumbs.set(id, this.renderThumb(id)); } catch (e) { console.warn(e); this.thumbs.set(id, ''); } }
+    this.ui.refreshThumbs();
+  }
+  renderThumb(id) {
+    const S = 160;
+    if (!this.thumbRig) {
+      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight('#ffffff', '#8a6aa8', 2.4));
+      const d = new THREE.DirectionalLight('#ffffff', 1.4); d.position.set(2, 3, 4); sc.add(d);
+      const cam = new THREE.PerspectiveCamera(28, 1, 0.1, 50); cam.position.set(0, 1.45, 5.4); cam.lookAt(0, 1.08, 0);
+      const rt = new THREE.WebGLRenderTarget(S, S); rt.texture.colorSpace = THREE.SRGBColorSpace;
+      const cv = document.createElement('canvas'); cv.width = cv.height = S;
+      this.thumbRig = { sc, cam, rt, buf: new Uint8Array(S * S * 4), cv };
+    }
+    const R = this.thumbRig, r = this.renderer;
+    const av = makeAvatar(PLAYER_COLORS[this.settings.color] || '#fff', id); av.group.rotation.y = Math.PI + 0.4; R.sc.add(av.group);
+    av.animate(0.4, { spd: 0, vy: 0, pitch: 0 });
+    const prev = r.getRenderTarget(), cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha();
+    r.setRenderTarget(R.rt); r.setClearColor(0x000000, 0); r.clear(); r.render(R.sc, R.cam);
+    r.readRenderTargetPixels(R.rt, 0, 0, S, S, R.buf);
+    r.setRenderTarget(prev); r.setClearColor(cc, ca);
+    R.sc.remove(av.group); if (av.dispose) av.dispose();
+    const ctx = R.cv.getContext('2d'), img = ctx.createImageData(S, S);
+    for (let y = 0; y < S; y++) img.data.set(R.buf.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4);
+    ctx.putImageData(img, 0, 0);
+    return R.cv.toDataURL('image/png');
+  }
   sendLook() { if (this.net && this.lobby && !this.game) this.net.send({ t: 'look', color: this.settings.color, ...this.lookMsg() }); }
   myLobbyEntry() { return this.lobby && this.lobby.players.find((p) => p.cid === this.myCid); }
   bindNet() {
@@ -241,7 +306,11 @@ class App {
       case 'reject': this.quit(); this.ui.show('join'); this.ui.setErr('join-err', m.reason); break;
       case 'lobby':
         this.lobby = m;
-        if (!this.game && !this.soloQuick) { this.ui.renderLobby(m, this.isHost); if (this.ui.current !== 'settings' && this.ui.current !== 'howto' && this.ui.current !== 'arsenal') this.ui.show('lobby'); }
+        if (!this.game && !this.soloQuick) {
+          this.ui.renderLobby(m, this.isHost);
+          if (!['settings', 'howto', 'arsenal', 'locker', 'profile'].includes(this.ui.current)) this.ui.show('lobby');
+          else this.updateShowcase();
+        }
         break;
       case 'start':
         // le serveur renvoie le départ tant qu'on ne l'a pas confirmé : on ignore les doublons
@@ -284,6 +353,7 @@ class App {
   endGame() {
     if (!this.game) return;
     this.game.dispose(); this.game = null;
+    if (this.pendingAward) { const r = this.pendingAward; this.pendingAward = null; setTimeout(() => this.ui.showAwardBanner(r), 50); }
     this.ui.showHUD(false); this.ui.hideOverlay(); this.ui.setMarkers([]);
     if (this.input.touch) this.input.touch.setVisible(false);
     this.input.unlock(); this.paused = false;

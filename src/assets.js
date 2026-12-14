@@ -1,6 +1,7 @@
 // Modèles 3D : packs CC0 (domaine public) de Kenney (kenney.nl) et Quaternius (quaternius.com).
 // Voir public/models/CREDITS.txt. Si un fichier ne charge pas, le jeu retombe sur les modèles procéduraux.
 import * as THREE from 'three';
+import { skinById } from './skins.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -175,11 +176,12 @@ function charClips(name) {
   clipCache.set(name, map);
   return map;
 }
-const _q = new THREE.Quaternion(), _ax = new THREE.Vector3(1, 0, 0);
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _ax = new THREE.Vector3(1, 0, 0), _e = new THREE.Euler();
 
 // Renvoie un avatar animé, ou null si les modèles ne sont pas chargés.
-export function makeCharAvatar(variant, color) {
-  const name = CHAR_VARIANTS[((variant % CHAR_VARIANTS.length) + CHAR_VARIANTS.length) % CHAR_VARIANTS.length];
+export function makeCharAvatar(skinId, color) {
+  const skin = skinById(skinId);
+  const name = CHAR_VARIANTS[skin.base % CHAR_VARIANTS.length];
   if (!store.has(name)) return null;
   const src = store.get(name);
   const model = cloneSkinned(src.scene);
@@ -201,22 +203,44 @@ export function makeCharAvatar(variant, color) {
   // planeur
   const glider = makeGlider(color);
   glider.position.y = 2.55; glider.visible = false;
-  const group = new THREE.Group(); group.add(model, glider);
+  // pivot au centre du corps : la chute libre incline le personnage autour de son propre axe
+  const pose = new THREE.Group(); pose.position.y = 0.9; model.position.y = -0.9; pose.add(model);
+  const group = new THREE.Group(); group.add(pose, glider);
+  const rest = {}; for (const k in bones) rest[k] = bones[k].quaternion.clone();
+  // effet de matière du skin (ombre, spectre, or)
+  const FX = { shadow: ['#4a3d6e', 1], ghost: ['#bff8ff', 0.5], gold: ['#ffd98a', 1] }[skin.fx] || ['#ffffff', 1];
+  const applyBase = () => { for (const m of mats) { m.color.set(FX[0]); m.transparent = FX[1] < 1; m.opacity = FX[1]; m.depthWrite = FX[1] >= 1; m.needsUpdate = true; } };
+  applyBase();
+  const accTicks = addAccessories(group, model, bones, skin);
+  let fallW = 0, glideW = 0, tilt = 0, roll = 0, sway = Math.random() * 6;
   const mixer = new THREE.AnimationMixer(model);
   const clips = charClips(name);
   const actions = new Map();
   const act = (k) => { if (!actions.has(k)) { const c = clips[k]; if (!c) return null; const a = mixer.clipAction(c); actions.set(k, a); } return actions.get(k); };
   const holdA = act('holding-both');
   if (holdA) { holdA.play(); holdA.setEffectiveWeight(0); }
-  let cur = null, dieA = null;
+  let cur = null, dieA = null, emoteLeft = 0;
+  // pose une articulation (rotation ajoutée à la pose de repos), mélangée selon w
+  const limb = (n, w, x, y, z) => { const b = bones[n]; if (!b || w < 0.01) return; _q2.copy(rest[n]).multiply(_q.setFromEuler(_e.set(x, y, z))); b.quaternion.slerp(_q2, Math.min(1, w)); };
   const av = {
-    group, glider, hold, mats, model, kind: 'model',
+    group, glider, hold, mats, model, pose, kind: 'model',
     setColor(c) { glider.material.color.set(c); glider.material.emissive.set(c).multiplyScalar(0.35); },
     setEcho(on, col) {
-      for (const m of mats) { m.transparent = on; m.opacity = on ? 0.38 : 1; m.depthWrite = !on; m.color.set(on ? col : '#ffffff'); m.needsUpdate = true; }
+      if (!on) { applyBase(); return; }
+      for (const m of mats) { m.transparent = true; m.opacity = 0.38; m.depthWrite = false; m.color.set(col); m.needsUpdate = true; }
     },
+    skin,
     // s = { spd, pitch, fall, glide, crouch, vy, armed, dead }
+    // joue une animation une fois (salon : « emote-yes » quand on est prêt, saut à l'arrivée…)
+    emote(k) {
+      const a = act(k); if (!a) return;
+      const prev = cur && actions.get(cur);
+      a.reset(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.enabled = true; a.play();
+      if (prev && prev !== a) a.crossFadeFrom(prev, 0.15, false);
+      cur = k; emoteLeft = clips[k].duration - 0.12;
+    },
     animate(dt, s) {
+      if (emoteLeft > 0) { emoteLeft -= dt; mixer.update(dt); for (const f of accTicks) f(dt, s); return; }
       let k, rate = 1;
       if (s.dead) k = 'die';
       else if (s.fall || s.glide) k = 'fall';
@@ -243,8 +267,30 @@ export function makeCharAvatar(variant, color) {
       const ca = actions.get(cur); if (ca && cur !== 'die') ca.timeScale = rate;
       if (holdA) holdA.setEffectiveWeight(armed ? 1 : 0);
       mixer.update(dt);
+      for (const f of accTicks) f(dt, s);
+      // ---- chute libre / planeur : pose du corps ----
+      const kf = Math.min(1, dt * 5);
+      fallW += ((s.fall && !s.dead ? 1 : 0) - fallW) * kf;
+      glideW += ((s.glide && !s.dead ? 1 : 0) - glideW) * kf;
+      sway += dt;
+      const pc = Math.max(-1, Math.min(1, s.pitch || 0));
+      // à plat ventre (≈ 72°), on pique quand on regarde vers le bas, on se redresse en regardant vers le haut
+      const tiltT = fallW * (1.25 - pc * 0.4) + glideW * 0.1;
+      const rollT = Math.max(-0.55, Math.min(0.55, -(s.turn || 0) * 0.22)) * (fallW + glideW * 0.6);
+      tilt += (tiltT - tilt) * kf; roll += (rollT - roll) * kf;
+      pose.rotation.set(-tilt + Math.sin(sway * 2.1) * 0.04 * fallW, 0, roll + Math.sin(sway * 1.3) * 0.05 * (fallW + glideW));
+      glider.rotation.z = roll * 0.7;
+      if (fallW > 0.01 || glideW > 0.01) {
+        const fl = Math.sin(sway * 9) * 0.06 * fallW; // les membres battent dans le vent
+        // chute : bras écartés vers l'avant, jambes écartées et pliées vers l'arrière ; planeur : bras levés vers les suspentes
+        limb('arm-left', fallW, -0.7, 0, 1.5 + fl); limb('arm-right', fallW, -0.7, 0, -1.5 - fl);
+        limb('leg-left', fallW, 0.55 + fl, 0, 0.32); limb('leg-right', fallW, 0.55 - fl, 0, -0.32);
+        limb('head', fallW, -0.5, 0, 0);
+        limb('arm-left', glideW, -0.45, 0, 1.75); limb('arm-right', glideW, -0.45, 0, -1.75);
+        limb('leg-left', glideW, -0.25 + Math.sin(sway * 2) * 0.08, 0, 0.08); limb('leg-right', glideW, -0.25 - Math.sin(sway * 2) * 0.08, 0, -0.08);
+      }
       // visée verticale : bras, tête et arme suivent le regard
-      if (!s.dead) {
+      if (!s.dead && !s.fall && !s.glide) {
         const p = Math.max(-1.1, Math.min(1.1, s.pitch || 0));
         if (armed) {
           _q.setFromAxisAngle(_ax, -p);
@@ -261,6 +307,135 @@ export function makeCharAvatar(variant, color) {
   };
   av.setColor(color);
   return av;
+}
+
+// ===== Accessoires de skins =====
+// Géométrie décrite en mètres dans le repère du personnage au repos (avant = -Z, tête ≈ y 1.05–1.86),
+// puis accrochée à l'os de la tête ou du torse pour suivre les animations.
+const accMatCache = new Map();
+function accMat(color, kind = 'lambert', opacity = 1) {
+  const k = color + kind + opacity;
+  if (!accMatCache.has(k)) {
+    const m = kind === 'glow' ? new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, side: THREE.DoubleSide })
+      : new THREE.MeshLambertMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, side: THREE.DoubleSide });
+    accMatCache.set(k, m);
+  }
+  return accMatCache.get(k);
+}
+const G = {
+  box: (w, h, d) => new THREE.BoxGeometry(w, h, d),
+  cyl: (rt, rb, h, n = 12, open = false) => new THREE.CylinderGeometry(rt, rb, h, n, 1, open),
+  sph: (r, ...a) => new THREE.SphereGeometry(r, 14, 10, ...a),
+  cone: (r, h, n = 8) => new THREE.ConeGeometry(r, h, n),
+  tor: (r, t, arc = Math.PI * 2) => new THREE.TorusGeometry(r, t, 8, 20, arc),
+  oct: (r) => new THREE.OctahedronGeometry(r),
+};
+function mesh(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; return o;
+}
+function darker(hex, k) { return '#' + new THREE.Color(hex).multiplyScalar(k).getHexString(); }
+
+function buildAccessory(kind, A) {
+  const g = new THREE.Group(); let bone = 'head'; const ticks = [];
+  const glow = accMat(A, 'glow'), dark = accMat('#2a2238'), metal = accMat('#c9cfdc'), gold = accMat('#ffcf4d'), cloth = accMat(darker(A, 0.55));
+  switch (kind) {
+    case 'visor': g.add(mesh(G.box(0.8, 0.13, 0.06), glow, 0, 1.4, -0.42), mesh(G.box(0.86, 0.17, 0.04), dark, 0, 1.4, -0.4)); break;
+    case 'aviator':
+      g.add(mesh(G.sph(0.47, 0, Math.PI * 2, 0, Math.PI / 2), accMat('#7a4a2a'), 0, 1.5, 0.02));
+      for (const sx of [-1, 1]) g.add(mesh(G.cyl(0.09, 0.09, 0.07), glow, sx * 0.15, 1.68, -0.39, Math.PI / 2), mesh(G.tor(0.09, 0.025), dark, sx * 0.15, 1.68, -0.42));
+      break;
+    case 'scarf': bone = 'torso'; g.add(mesh(G.tor(0.29, 0.075), accMat(A), 0, 1.04, 0, Math.PI / 2), mesh(G.box(0.13, 0.36, 0.05), accMat(A), 0.17, 0.88, 0.27, 0.2, 0, 0.15)); break;
+    case 'ears':
+      for (const sx of [-1, 1]) g.add(mesh(G.cone(0.13, 0.24, 4), accMat('#3b2f4a'), sx * 0.25, 1.9, 0.02, 0, Math.PI / 4, -sx * 0.3), mesh(G.cone(0.07, 0.14, 4), glow, sx * 0.25, 1.89, -0.04, 0, Math.PI / 4, -sx * 0.3));
+      break;
+    case 'pack': bone = 'torso';
+      g.add(mesh(G.box(0.42, 0.44, 0.2), accMat('#3d3550'), 0, 0.8, 0.3), mesh(G.oct(0.12), glow, 0, 1.08, 0.32), mesh(G.box(0.3, 0.06, 0.21), accMat(A), 0, 0.68, 0.31));
+      break;
+    case 'tricorn':
+      g.add(mesh(G.cyl(0.55, 0.55, 0.05, 3), accMat('#2b2233'), 0, 1.78, 0.02, 0, Math.PI, 0), mesh(G.cyl(0.3, 0.34, 0.24, 10), accMat('#2b2233'), 0, 1.9, 0.02), mesh(G.cyl(0.345, 0.345, 0.05, 10), accMat(A), 0, 1.82, 0.02));
+      break;
+    case 'phones':
+      g.add(mesh(G.tor(0.45, 0.035, Math.PI), dark, 0, 1.45, 0));
+      for (const sx of [-1, 1]) g.add(mesh(G.cyl(0.15, 0.15, 0.1), accMat(A), sx * 0.46, 1.42, 0, 0, 0, Math.PI / 2));
+      break;
+    case 'tophat': g.add(mesh(G.cyl(0.25, 0.25, 0.42), dark, 0, 2.02, 0.02), mesh(G.cyl(0.42, 0.42, 0.04), dark, 0, 1.81, 0.02), mesh(G.cyl(0.255, 0.255, 0.08), accMat(A), 0, 1.86, 0.02)); break;
+    case 'antenna': {
+      const ball = mesh(G.sph(0.07), glow, 0.18, 2.24, 0);
+      g.add(mesh(G.cyl(0.018, 0.018, 0.42, 6), metal, 0.18, 2.02, 0), ball);
+      let t = Math.random() * 6; ticks.push((dt) => { t += dt; ball.scale.setScalar(1 + Math.sin(t * 5) * 0.2); });
+      break;
+    }
+    case 'horns': for (const sx of [-1, 1]) g.add(mesh(G.cone(0.09, 0.36, 7), accMat('#efe2c4'), sx * 0.27, 1.92, -0.04, -0.2, 0, -sx * 0.55)); break;
+    case 'hood': {
+      const h = mesh(G.sph(0.52, 0, Math.PI * 2, 0, Math.PI * 0.62), cloth, 0, 1.45, 0.05, -0.55);
+      g.add(h, mesh(G.cone(0.14, 0.32, 6), cloth, 0, 1.78, 0.42, 1.0));
+      break;
+    }
+    case 'mask': g.add(mesh(G.box(0.62, 0.22, 0.06), dark, 0, 1.22, -0.42), mesh(G.box(0.5, 0.04, 0.02), glow, 0, 1.24, -0.455)); break;
+    case 'helmet': g.add(mesh(G.sph(0.62), accMat('#d9f7ff', 'lambert', 0.22), 0, 1.44, 0), mesh(G.tor(0.38, 0.07), metal, 0, 1.03, 0, Math.PI / 2), mesh(G.box(0.18, 0.06, 0.04), glow, 0.3, 1.06, -0.3)); break;
+    case 'shoulders': bone = 'torso';
+      for (const sx of [-1, 1]) g.add(mesh(G.box(0.3, 0.12, 0.32), accMat('#4a4160'), sx * 0.37, 1.0, 0, 0, 0, sx * 0.25), mesh(G.oct(0.09), glow, sx * 0.44, 1.12, 0));
+      break;
+    case 'helm':
+      g.add(mesh(G.cyl(0.5, 0.48, 0.62, 12), metal, 0, 1.5, 0), mesh(G.box(0.62, 0.06, 0.05), dark, 0, 1.46, -0.48), mesh(G.cone(0.08, 0.4, 6), accMat(A), 0, 1.98, 0.05, -0.3));
+      break;
+    case 'crown': {
+      g.add(mesh(G.cyl(0.3, 0.3, 0.16, 10, true), gold, 0, 1.88, 0));
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; g.add(mesh(G.cone(0.05, 0.14, 4), gold, Math.cos(a) * 0.3, 2.01, Math.sin(a) * 0.3)); }
+      g.add(mesh(G.oct(0.06), glow, 0, 1.9, -0.31));
+      break;
+    }
+    case 'halo': {
+      const ring = new THREE.Group(); ring.position.y = 2.12;
+      ring.add(mesh(G.tor(0.36, 0.015), glow, 0, 0, 0, Math.PI / 2));
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; ring.add(mesh(G.oct(0.07), glow, Math.cos(a) * 0.36, 0, Math.sin(a) * 0.36)); }
+      g.add(ring);
+      let t = Math.random() * 6; ticks.push((dt) => { t += dt; ring.rotation.y = t * 0.9; ring.position.y = 2.12 + Math.sin(t * 2) * 0.03; });
+      break;
+    }
+    case 'cape': {
+      bone = 'torso';
+      const geo = new THREE.PlaneGeometry(0.62, 0.86, 1, 4); geo.translate(0, -0.43, 0);
+      const c = mesh(geo, accMat(darker(A, 0.75)), 0, 1.05, 0.24, 0.12);
+      g.add(c);
+      let t = Math.random() * 6; ticks.push((dt, s) => { t += dt; const run = Math.min(1, (s.spd || 0) / 7); c.rotation.x = 0.12 + run * 0.7 + Math.sin(t * 3) * 0.05 + ((s.fall || s.glide) ? 0.9 : 0); });
+      break;
+    }
+    case 'wings': {
+      bone = 'torso';
+      const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.lineTo(0.62, 0.32); shape.lineTo(0.5, -0.05); shape.lineTo(0.28, -0.32); shape.lineTo(0, 0);
+      const geo = new THREE.ShapeGeometry(shape);
+      const m = accMat(A, 'glow', 0.7);
+      const L = new THREE.Group(), R = new THREE.Group(); L.position.set(-0.1, 0.92, 0.26); R.position.set(0.1, 0.92, 0.26);
+      L.add(mesh(geo, m, 0, 0, 0, 0, Math.PI)); R.add(mesh(geo, m));
+      g.add(L, R);
+      let t = Math.random() * 6; ticks.push((dt, s) => { t += dt; const f = (s.fall || s.glide) ? 0.1 : 0.45 + Math.sin(t * 2.2) * 0.12; L.rotation.y = -f; R.rotation.y = f; });
+      break;
+    }
+    default: return null;
+  }
+  return { g, bone, ticks };
+}
+
+function addAccessories(group, model, bones, skin) {
+  const ticks = [];
+  if (!skin.acc || !skin.acc.length) return ticks;
+  group.updateMatrixWorld(true);
+  const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), inv = new THREE.Matrix4();
+  for (const kind of skin.acc) {
+    const a = buildAccessory(kind, skin.accent || '#9ff6ff'); if (!a) continue;
+    const b = bones[a.bone] || model;
+    // passe du repère du personnage (au repos) au repère de l'os
+    b.matrixWorld.decompose(p, q, sc);
+    inv.copy(b.matrixWorld).invert();
+    const holder = new THREE.Group();
+    holder.position.set(0, 0, 0).applyMatrix4(inv);
+    holder.quaternion.copy(q).invert();
+    holder.scale.set(1 / sc.x, 1 / sc.y, 1 / sc.z);
+    holder.add(a.g); b.add(holder);
+    ticks.push(...a.ticks);
+  }
+  return ticks;
 }
 
 export function makeGlider(color) {

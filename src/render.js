@@ -451,8 +451,8 @@ export function makeBeam(color) {
   return m;
 }
 
-export function makeAvatar(color, variant = 0) {
-  const real = makeCharAvatar(variant, color);
+export function makeAvatar(color, skin = 0) {
+  const real = makeCharAvatar(skin, color);
   if (real) return real;
   return makeBoxAvatar(color);
 }
@@ -485,6 +485,7 @@ function makeBoxAvatar(color) {
   const glider = makeGlider(color);
   glider.position.y = 2.5; glider.visible = false;
   g.add(hipL, hipR, body, glider);
+  g.rotation.order = 'YXZ'; // inclinaison dans l'axe du personnage, après le cap
   let phase = 0;
   return {
     group: g, hipL, hipR, body, armR, armL, hold, glider, mats: [mat, dark, visorMat], kind: 'box',
@@ -496,6 +497,7 @@ function makeBoxAvatar(color) {
       hipL.rotation.x = st.fall ? 0.3 : sw; hipR.rotation.x = st.fall ? -0.3 : -sw;
       armR.rotation.x = -1.35 + st.pitch * 0.8; armL.rotation.x = -1.4 + st.pitch * 0.8;
       g.scale.y = st.crouch ? 0.68 : 1;
+      g.rotation.x = st.fall ? -1.2 : st.glide ? -0.1 : 0;
       hold.visible = st.armed;
     },
     dispose() {},

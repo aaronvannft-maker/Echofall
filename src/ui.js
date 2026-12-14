@@ -1,4 +1,6 @@
 // Interface : menus, HUD, cartes, inventaire
+import { SKINS, RARITIES, skinById } from './skins.js';
+import { TITLES, MASTERY, masteryOf, xpToNext } from './progress.js';
 import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER_COLORS, BIOMES, VERSION, BUILD, HEX_R, F, ECHO } from './config.js';
 import { hexCorners } from './world.js';
 import { shipPos } from './world.js';
@@ -120,6 +122,7 @@ export class UI {
       <div class="logo"><h1>ECHO<span>FALL</span></h1><p>Battle royale au-dessus du Vide</p></div>
       <div class="menu-grid">
         <div class="panel profile">
+          <button class="lvl-card" data-act="profile" id="lvl-card"></button>
           <label>Ton nom de Voyageur</label>
           <input id="in-name" maxlength="16" autocomplete="off" spellcheck="false">
           <label>Couleur</label>
@@ -130,9 +133,11 @@ export class UI {
           <button class="btn big" data-act="host"><b>⊕ Créer un salon</b><small>Joue avec tes amis (PC & mobile)</small></button>
           <button class="btn big" data-act="join"><b>⇥ Rejoindre un salon</b><small>Avec un code à 5 lettres</small></button>
           <div class="row3">
+            <button class="btn hl" data-act="locker">Casier</button>
+            <button class="btn hl" data-act="profile">Profil & défis</button>
+            <button class="btn" data-act="settings">Paramètres</button>
             <button class="btn" data-act="howto">Comment jouer</button>
             <button class="btn" data-act="arsenal">Arsenal</button>
-            <button class="btn" data-act="settings">Paramètres</button>
           </div>
         </div>
       </div>
@@ -147,28 +152,41 @@ export class UI {
         <div class="row"><button class="btn" data-act="back">Retour</button><button class="btn primary" data-act="dojoin">Rejoindre</button></div>
       </div>
     </section>
-    <section id="scr-lobby" class="screen">
-      <div class="panel lobby">
-        <div class="lobby-head">
-          <div><h2>Salon</h2><p class="muted" id="lobby-sub"></p></div>
-          <div class="code-box"><small>CODE</small><b id="lobby-code">-----</b><button class="btn small" data-act="copy">Copier le lien</button></div>
+    <section id="scr-lobby" class="screen sc">
+      <div class="lb-top">
+        <div class="lb-code"><small>CODE DU SALON</small><b id="lobby-code">-----</b><button class="btn small" data-act="copy">Inviter</button></div>
+        <div class="lb-info"><b id="lobby-count"></b><span id="lobby-sub"></span></div>
+        <button class="btn small" data-act="lbcfg" id="btn-cfg">⚙ Manche</button>
+      </div>
+      <div id="lobby-cfg" class="panel lb-cfg hidden">
+        <h4>Réglages de la manche <small id="cfg-ro">(choisis par l'hôte)</small></h4>
+        <label>Mode</label><div class="seg" data-cfg="mode"><button data-v="1">Solo</button><button data-v="2">Duo</button><button data-v="3">Trio</button></div>
+        <label>Participants (bots en complément) : <b id="fill-v"></b></label><input type="range" min="1" max="32" step="1" data-cfg="fill">
+        <label>Niveau des bots</label><div class="seg" data-cfg="botLevel"><button data-v="0">Recrue</button><button data-v="1">Vétéran</button><button data-v="2">Élite</button></div>
+        <label>Rythme de La Chute</label><div class="seg" data-cfg="speed"><button data-v="0.7">Rapide</button><button data-v="1">Normal</button><button data-v="1.3">Long</button></div>
+      </div>
+      <div class="lb-bottom">
+        <div class="lb-left"><button class="btn" data-act="leave">Quitter</button><button class="btn hl" data-act="locker">Casier</button><button class="btn" data-act="profile">Défis</button></div>
+        <div class="lb-right">
+          <div class="lobby-cd" id="lobby-cd"></div>
+          <div class="err" id="lobby-err"></div>
+          <div class="lb-btns"><button class="btn small" data-act="start" id="btn-start">Lancer sans attendre</button><button class="btn primary big" data-act="ready" id="btn-ready">PRÊT</button></div>
         </div>
-        <div class="lobby-body">
-          <div><h4>Voyageurs <span id="lobby-count"></span></h4><ul id="lobby-players"></ul></div>
-          <div id="lobby-cfg">
-            <h4>Réglages de la manche</h4>
-            <label>Mode</label><div class="seg" data-cfg="mode"><button data-v="1">Solo</button><button data-v="2">Duo</button><button data-v="3">Trio</button></div>
-            <label>Participants (bots en complément) : <b id="fill-v"></b></label><input type="range" min="1" max="32" step="1" data-cfg="fill">
-            <label>Niveau des bots</label><div class="seg" data-cfg="botLevel"><button data-v="0">Recrue</button><button data-v="1">Vétéran</button><button data-v="2">Élite</button></div>
-            <label>Rythme de La Chute</label><div class="seg" data-cfg="speed"><button data-v="0.7">Rapide</button><button data-v="1">Normal</button><button data-v="1.3">Long</button></div>
-          </div>
-        </div>
-        <div class="err" id="lobby-err"></div>
-        <div class="row"><button class="btn" data-act="leave">Quitter</button><button class="btn small" data-act="start" id="btn-start">Lancer sans attendre</button><button class="btn primary" data-act="ready" id="btn-ready">Prêt !</button></div>
-        <div class="lobby-cd" id="lobby-cd"></div>
-        <div class="foot">v${VERSION} (mise à jour du ${BUILD})</div>
+      </div>
+      <div class="foot lb-foot">v${VERSION} (mise à jour du ${BUILD})</div>
+    </section>
+    <section id="scr-locker" class="screen sc">
+      <div class="panel lk-panel">
+        <div class="lk-head"><h2>Casier</h2><span class="muted" id="lk-count"></span></div>
+        <div class="lk-grid" id="lk-grid"></div>
+      </div>
+      <div class="lk-side">
+        <div class="lk-name"><small id="lk-rar"></small><b id="lk-skin"></b><span id="lk-lock"></span></div>
+        <div class="swatches lk-colors" id="lk-colors"></div>
+        <div class="row"><button class="btn" data-act="back">Retour</button><button class="btn primary" data-act="equip" id="lk-equip">Équiper</button></div>
       </div>
     </section>
+    <section id="scr-profile" class="screen"><div class="panel wide scroll" id="profile-body"></div></section>
     <section id="scr-settings" class="screen"><div class="panel wide"><h2>Paramètres</h2><div class="tabs" id="set-tabs"></div><div class="set-body" id="set-body"></div>
       <div class="row"><button class="btn" data-act="resetset">Réinitialiser</button><button class="btn primary" data-act="back">Terminé</button></div></div></section>
     <section id="scr-howto" class="screen"><div class="panel wide scroll"><h2>Comment jouer</h2>${HOWTO}<div id="ctrl-help"></div><div class="row"><button class="btn primary" data-act="back">Compris !</button></div></div></section>
@@ -228,10 +246,81 @@ export class UI {
     this.menus.classList.toggle('on', !!name);
     this.current = name;
     if (name === 'settings') this.renderSettings();
+    if (name === 'locker') { this.lkSel = this.settings.skin | 0; this.renderLocker(); }
+    if (name === 'profile') this.renderProfile();
+    if (name === 'main') this.renderLevelCard();
+    if (this.app.updateShowcase) this.app.updateShowcase();
     if (name === 'howto') this.renderControlsHelp();
   }
   loading(txt) { this.show('loading'); $('#load-txt').textContent = txt; }
   setErr(id, txt) { const e = $('#' + id); if (e) e.textContent = txt || ''; }
+  // ===== Progression : carte de niveau (menu principal) =====
+  renderLevelCard() {
+    const P = this.app.progress, i = P.info(), ch = P.challenges(), done = ch.filter((c) => c.done).length;
+    const el = $('#lvl-card'); if (!el) return;
+    el.innerHTML = `<span class="lv">${i.level}</span><span class="lt"><b>${esc(P.titleName())}</b><i class="xpbar"><i style="width:${(i.into / i.need) * 100}%"></i></i><small>${i.into} / ${i.need} XP · Défis ${done}/${ch.length}</small></span>`;
+  }
+  // ===== Casier =====
+  renderLocker() {
+    const P = this.app.progress, s = this.settings;
+    if (this.lkSel == null) this.lkSel = s.skin | 0;
+    const unl = SKINS.filter((k) => P.skinUnlocked(k)).length;
+    $('#lk-count').textContent = `${unl}/${SKINS.length} débloqués`;
+    const order = ['commun', 'rare', 'epique', 'legendaire'];
+    const list = SKINS.slice().sort((a, b) => order.indexOf(a.rar) - order.indexOf(b.rar) || (a.lvl || 0) - (b.lvl || 0));
+    $('#lk-grid').innerHTML = list.map((k) => {
+      const ok = P.skinUnlocked(k);
+      return `<button class="lk-card ${k.id === this.lkSel ? 'sel' : ''} ${k.id === (s.skin | 0) ? 'eq' : ''} ${ok ? '' : 'lock'}" data-skin="${k.id}" style="--r:${RARITIES[k.rar].color}">
+        <img alt="" data-thumb="${k.id}" src="${this.app.skinThumb(k.id) || ''}"><span>${esc(k.name)}</span>${ok ? '' : `<em>🔒 ${esc(P.unlockText(k))}</em>`}</button>`;
+    }).join('');
+    $('#lk-grid').querySelectorAll('[data-skin]').forEach((b) => b.addEventListener('click', () => { this.lkSel = +b.dataset.skin; this.click(); this.renderLocker(); this.app.updateShowcase(); }));
+    const k = skinById(this.lkSel), ok = P.skinUnlocked(k);
+    $('#lk-rar').textContent = RARITIES[k.rar].label; $('#lk-rar').style.color = RARITIES[k.rar].color;
+    $('#lk-skin').textContent = k.name;
+    $('#lk-lock').textContent = ok ? (k.id === (s.skin | 0) ? 'Équipé' : '') : `🔒 ${P.unlockText(k)}`;
+    const eq = $('#lk-equip'); eq.disabled = !ok || k.id === (s.skin | 0); eq.textContent = k.id === (s.skin | 0) ? 'Équipé ✓' : 'Équiper';
+    const sw = $('#lk-colors');
+    sw.innerHTML = PLAYER_COLORS.map((c, i) => `<button data-c="${i}" class="${i === s.color ? 'on' : ''}" style="background:${c}" aria-label="Couleur ${i + 1}"></button>`).join('');
+    sw.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { s.color = +b.dataset.c; this.app.saveSettings(); this.renderSwatches(); this.renderLocker(); this.app.sendLook(); this.app.updateShowcase(); this.click(); }));
+  }
+  refreshThumbs() { this.menus.querySelectorAll('img[data-thumb]').forEach((im) => { if (!im.getAttribute('src')) { const u = this.app.skinThumb(+im.dataset.thumb); if (u) im.src = u; } }); }
+  // ===== Profil : niveau, défis, stats, maîtrise, titres =====
+  renderProfile() {
+    const P = this.app.progress, p = P.p, st = p.stats, i = P.info(), nx = P.nextUnlock();
+    const ch = P.challenges();
+    const chRow = (c) => `<div class="ch ${c.done ? 'done' : ''}"><div><b>${esc(c.text)}</b><i class="xpbar"><i style="width:${Math.min(100, (c.n / c.goal) * 100)}%"></i></i></div><span>${c.done ? '✓' : `${Math.floor(c.n)}/${c.goal}`}<small>+${c.xp} XP</small></span></div>`;
+    const h = Math.floor(st.seconds / 3600), mn = Math.floor((st.seconds % 3600) / 60);
+    const stat = (v, l) => `<div><b>${v}</b><small>${l}</small></div>`;
+    const kd = (st.kills / Math.max(1, st.matches - st.wins)).toFixed(2);
+    const mast = WEAPON_KEYS.filter((k) => k !== 'fists').map((k) => { const n = p.wk[k] || 0, t = masteryOf(n), nextT = MASTERY.find((m) => n < m[0]); return `<div class="ms"><b>${WEAPONS[k].name}</b><span style="color:${t ? t[2] : '#8a84a3'}">${t ? t[1] : '—'}</span><small>${n} élim.${nextT ? ` · ${nextT[1]} à ${nextT[0]}` : ''}</small></div>`; }).join('');
+    $('#profile-body').innerHTML = `<h2>Profil de ${esc(this.settings.name)}</h2>
+      <div class="pf-top"><span class="lv big">${i.level}</span><div class="pf-xp"><b>${esc(P.titleName())}</b><i class="xpbar"><i style="width:${(i.into / i.need) * 100}%"></i></i><small>${i.into} / ${i.need} XP pour le niveau ${i.level + 1}${nx ? ` · Prochain skin : <b style="color:${RARITIES[nx.rar].color}">${esc(nx.name)}</b> au niveau ${nx.lvl}` : ''}</small></div></div>
+      <h4>Défis du jour <small class="muted">(nouveaux dans ${P.resetIn()})</small></h4>${ch.filter((c) => !c.weekly).map(chRow).join('')}
+      <h4>Défis de la semaine</h4>${ch.filter((c) => c.weekly).map(chRow).join('')}
+      <h4>Carrière</h4><div class="stats3 pf-stats">${stat(st.matches, 'Manches')}${stat(st.wins, 'Victoires')}${stat(st.top3, 'Top 3')}${stat(st.kills, 'Éliminations')}${stat(kd, 'Élim. / mort')}${stat(st.bestKills, 'Record d’élim.')}${stat(st.head, 'Tirs à la tête')}${stat(st.relics, 'Reliquaires')}${stat(st.echo, 'Retours d’Écho')}${stat(`${h} h ${mn}`, 'Temps de jeu')}</div>
+      <h4>Maîtrise des armes</h4><div class="pf-mast">${mast}</div>
+      <h4>Titre affiché</h4><div class="pf-titles">${TITLES.map((t) => { const ok = P.titleUnlocked(t); return `<button class="btn small ${p.title === t.id ? 'primary' : ''}" data-title="${t.id}" ${ok ? '' : 'disabled'}>${ok ? '' : '🔒 '}${esc(t.name)}${ok ? '' : ` <small>(${esc(P.unlockText(t))})</small>`}</button>`; }).join('')}</div>
+      <div class="row"><button class="btn primary" data-act="back">Retour</button></div>`;
+    $('#profile-body').querySelectorAll('[data-title]').forEach((b) => b.addEventListener('click', () => { p.title = b.dataset.title; P.save(); this.click(); this.renderProfile(); this.renderLevelCard(); this.app.sendLook(); }));
+  }
+  // XP gagnée (écran de fin, ou bandeau si on a quitté avant la fin)
+  awardHtml(r) {
+    if (!r) return '';
+    const L0 = r.before.level, L1 = r.after.level;
+    return `<div class="award"><div class="aw-head"><span class="lv">${L1}</span><div><b>+${r.gained} XP</b>${L1 > L0 ? ` <span class="lvup">NIVEAU ${L1} !</span>` : ''}<i class="xpbar"><i style="width:${(r.after.into / r.after.need) * 100}%"></i></i><small>${r.after.into} / ${r.after.need} XP</small></div></div>
+      <ul class="aw-lines">${r.lines.map(([l, x]) => `<li><span>${esc(l)}</span><b>+${x}</b></li>`).join('')}</ul>
+      ${r.newSkins.length ? `<p class="aw-new">Nouveau${r.newSkins.length > 1 ? 'x' : ''} skin${r.newSkins.length > 1 ? 's' : ''} : ${r.newSkins.map((k) => `<b style="color:${RARITIES[k.rar].color}">${esc(k.name)}</b>`).join(', ')} — à équiper dans le Casier</p>` : ''}
+      ${r.newTitles.length ? `<p class="aw-new">Nouveau titre : ${r.newTitles.map((t) => `<b>${esc(t.name)}</b>`).join(', ')}</p>` : ''}
+      ${r.masteryUp.length ? `<p class="aw-new">Maîtrise : ${r.masteryUp.map(([k, t]) => `${WEAPONS[k] ? WEAPONS[k].name : k} <b style="color:${t[2]}">${t[1]}</b>`).join(', ')}</p>` : ''}</div>`;
+  }
+  showAwardBanner(r) {
+    if (!r) return;
+    let el = document.getElementById('aw-banner');
+    if (!el) { el = document.createElement('div'); el.id = 'aw-banner'; el.className = 'panel aw-banner'; this.menus.appendChild(el); }
+    el.innerHTML = this.awardHtml(r) + '<button class="btn small" id="aw-close">OK</button>';
+    el.querySelector('#aw-close').addEventListener('click', () => el.remove());
+    clearTimeout(this.awT); this.awT = setTimeout(() => el.remove(), 15000);
+  }
   // compte à rebours affiché localement (le serveur donne le temps restant)
   lobbyCd(cd) {
     clearInterval(this.cdTimer); const el = $('#lobby-cd');
@@ -242,13 +331,12 @@ export class UI {
   }
   renderLobby(d, isHost) {
     $('#lobby-code').textContent = d.code || '—';
-    $('#lobby-sub').textContent = isHost ? 'Tu es l’hôte. Partage le code ou le lien à tes amis.' : "En attente du lancement par l'hôte…";
-    $('#lobby-count').textContent = `(${d.players.length}/24)`;
-    $('#lobby-players').innerHTML = d.players.map((p) => `<li class="${p.ready ? 'rdy' : ''}"><i style="background:${PLAYER_COLORS[p.color]}"></i>${esc(p.name)}${p.host ? ' <span class="tag">HÔTE</span>' : ''}<span class="rd">${p.ready ? '✓ PRÊT' : 'pas prêt'}</span></li>`).join('');
+    $('#lobby-count').textContent = `${d.players.length} joueur${d.players.length > 1 ? 's' : ''}`;
     const me = d.players.find((p) => p.cid === this.app.myCid), nr = d.players.filter((p) => p.ready).length;
-    const rb = $('#btn-ready'); rb.textContent = me && me.ready ? 'Annuler' : 'Prêt !'; rb.classList.toggle('primary', !(me && me.ready));
+    const rb = $('#btn-ready'); rb.textContent = me && me.ready ? 'ANNULER' : 'PRÊT'; rb.classList.toggle('primary', !(me && me.ready)); rb.classList.toggle('isready', !!(me && me.ready));
     this.lobbyCd(d.cd);
-    $('#lobby-sub').textContent = d.cd != null ? 'Tout le monde est prêt !' : `${nr}/${d.players.length} prêts — la manche démarre quand tout le monde est prêt.`;
+    $('#lobby-sub').textContent = d.cd != null ? 'Tout le monde est prêt !' : `${nr}/${d.players.length} prêt${nr > 1 ? 's' : ''} · la manche démarre quand tout le monde est prêt`;
+    $('#cfg-ro').style.display = isHost ? 'none' : '';
     const s = d.settings;
     this.menus.querySelectorAll('.seg').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.v === s[seg.dataset.cfg])));
     const fill = this.menus.querySelector('[data-cfg=fill]');
@@ -339,11 +427,13 @@ export class UI {
     this.root.appendChild(h);
     this.hud = h;
     const big = document.createElement('div'); big.id = 'bigmap';
-    big.innerHTML = `<div class="bm-wrap"><canvas width="900" height="900"></canvas><div class="bm-side"><h3>Carte de l'archipel</h3><div class="legend">
+    big.innerHTML = `<button class="x-close" data-close aria-label="Fermer la carte">✕</button><div class="bm-wrap"><canvas width="900" height="900"></canvas><div class="bm-side"><h3>Carte de l'archipel</h3><div class="legend">
       <span><i style="background:var(--warn)"></i>Secteur instable</span><span><i style="border:2px solid #ffc24a"></i>Le Cœur</span><span><i class="cy"></i>Courant ascendant</span><span><i class="gd"></i>Reliquaire</span></div>
       <div class="sched"></div><p class="muted">Touche/clique la carte pour poser un repère.</p><button class="btn" data-close>Fermer</button></div></div>`;
     this.root.appendChild(big); this.big = big;
-    big.querySelector('[data-close]').addEventListener('click', () => this.toggleMap(this.app.game));
+    big.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { if (this.mapOpen) this.toggleMap(this.app.game); }));
+    // toucher le fond (hors carte et hors panneau) ferme aussi
+    big.addEventListener('click', (e) => { if (e.target === big && this.mapOpen) this.toggleMap(this.app.game); });
     big.querySelector('canvas').addEventListener('click', (e) => {
       const g = this.app.game; if (!g || !this.bmT) return;
       const r = e.target.getBoundingClientRect();
@@ -364,7 +454,7 @@ export class UI {
     this.bm = big.querySelector('canvas').getContext('2d');
     this.markEls = new Map();
   }
-  showHUD(v) { this.hud.classList.toggle('on', v); if (!v) { this.big.classList.remove('on'); this.inv.classList.remove('on'); this.mapOpen = this.invOpen = false; } }
+  showHUD(v) { this.hud.classList.toggle('on', v); if (!v) { this.big.classList.remove('on'); this.inv.classList.remove('on'); this.mapOpen = this.invOpen = false; this.syncModal(); } }
   modalOpen() { return this.mapOpen || this.invOpen || this.app.paused; }
   startMatch(g) {
     this.showHUD(true); this.ov.className = ''; this.ov.innerHTML = '';
@@ -603,13 +693,17 @@ export class UI {
     const rows = g.schedule.phases.map((p, i) => `<li class="${t > p.fall ? 'past' : t > p.warn ? 'now' : ''}"><b>Chute ${i + 1}</b> <span>${t > p.fall ? 'effondrée' : t > p.warn ? 'dans ' + fmtTime(p.fall - t) : 'alerte dans ' + fmtTime(p.warn - t)}</span><small>${t > p.warn ? p.hexes.map((h) => esc(g.world.hexes[h].name)).join(', ') : p.hexes.length + ' secteur(s) inconnu(s)'}</small></li>`).join('');
     this.set('sched', rows, (v) => { this.big.querySelector('.sched').innerHTML = `<ol>${v}</ol>`; });
   }
+  syncModal() {
+    document.body.classList.toggle('modal', !!(this.mapOpen || this.invOpen));
+    if ((this.mapOpen || this.invOpen) && this.app.input.touch) this.app.input.touch.reset();
+  }
   toggleMap(g) {
-    this.mapOpen = !this.mapOpen; this.big.classList.toggle('on', this.mapOpen);
+    this.mapOpen = !this.mapOpen; this.big.classList.toggle('on', this.mapOpen); this.syncModal();
     if (this.mapOpen && g) { this.drawBigMap(g); if (this.app.input.locked) { this.app.input.unlockSoft = true; this.app.input.unlock(); } }
     else if (g && !this.app.paused) this.app.relock();
   }
   toggleInv(g) {
-    this.invOpen = !this.invOpen; this.inv.classList.toggle('on', this.invOpen);
+    this.invOpen = !this.invOpen; this.inv.classList.toggle('on', this.invOpen); this.syncModal();
     if (this.invOpen && g) { this.renderInv(g); if (this.app.input.locked) { this.app.input.unlockSoft = true; this.app.input.unlock(); } }
     else if (g && !this.app.paused) this.app.relock();
   }
@@ -620,13 +714,13 @@ export class UI {
       const W = WEAPONS[s.key];
       return `<div class="iw" style="--rc:${RARITY[s.rarity].color}"><b>${W.name}</b><small>${W.cls} · <span style="color:${RARITY[s.rarity].color}">${RARITY[s.rarity].name}</span></small><p>${W.desc}</p><small>Dégâts ${Math.round(W.dmg * RARITY[s.rarity].mult)}${W.pellets ? '×' + W.pellets : ''} · ${W.rpm} cps/min · chargeur ${s.mag}/${W.mag}</small><button class="btn small" data-drop="w${i}">Lâcher</button></div>`;
     };
-    this.inv.innerHTML = `<div class="panel wide"><h2>Inventaire</h2>
+    this.inv.innerHTML = `<button class="x-close" data-close aria-label="Fermer l'inventaire">✕</button><div class="panel wide"><h2>Inventaire</h2>
       <div class="inv-grid"><div><h4>Armes</h4>${wcard(inv.slots[0], 0)}${wcard(inv.slots[1], 1)}
       <h4>Armure</h4><div class="iw" style="--rc:${inv.armor >= 0 ? RARITY[inv.armor].color : '#555'}">${inv.armor >= 0 ? `<b>Plaque ${RARITY[inv.armor].name}</b><small>Bouclier max ${ARMOR_MAX[inv.armor]}</small>` : '<b>Aucune plaque</b><small>Trouve une plaque pour avoir un bouclier.</small>'}</div></div>
       <div><h4>Munitions</h4>${Object.keys(AMMO).map((k) => `<div class="irow"><span style="color:${AMMO[k].color}">■</span> ${AMMO[k].name}<b>${inv.ammo[k]} / ${AMMO[k].max}</b>${inv.ammo[k] ? `<button class="btn small" data-drop="a${k}">Lâcher</button>` : ''}</div>`).join('')}
       <h4>Objets</h4>${ITEM_KEYS.map((k) => `<div class="irow"><span style="color:${ITEMS[k].color}">${ITEMS[k].icon}</span> ${ITEMS[k].name}<small>${ITEMS[k].desc}</small><b>${inv.items[k]} / ${ITEMS[k].max}</b>${inv.items[k] ? `<button class="btn small" data-usei="${k}">Utiliser</button><button class="btn small" data-drop="i${k}">Lâcher</button>` : ''}</div>`).join('')}</div></div>
       <div class="row"><button class="btn primary" data-close>Fermer</button></div></div>`;
-    this.inv.querySelector('[data-close]').addEventListener('click', () => this.toggleInv(g));
+    this.inv.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { if (this.invOpen) this.toggleInv(g); }));
     this.inv.querySelectorAll('[data-usei]').forEach((b) => b.addEventListener('click', () => { this.toggleInv(g); g.startUse(b.dataset.usei); }));
     this.inv.querySelectorAll('[data-drop]').forEach((b) => b.addEventListener('click', () => {
       const d = b.dataset.drop, kind = d[0], key = d.slice(1);
@@ -650,7 +744,7 @@ export class UI {
     this.bindOverlay();
     this.app.input.unlock();
   }
-  showEnd(g, m) {
+  showEnd(g, m, award) {
     const me = m.stats.find((s) => s.id === g.me) || { place: '?', kills: 0, dmg: 0 };
     const win = me.place === 1;
     this.ov.className = 'end on' + (win ? ' win' : '');
@@ -658,6 +752,7 @@ export class UI {
     this.ov.innerHTML = `<div class="panel wide"><h2 class="${win ? 'gold' : ''}">${win ? 'DERNIER ÉCHO !' : 'Manche terminée'}</h2>
       <p>${win ? 'Ton équipe est la dernière debout au-dessus du Vide.' : `Classement final : <b>#${me.place}</b>`}</p>
       <div class="stats3"><div><b>#${me.place}</b><small>Place</small></div><div><b>${me.kills}</b><small>Éliminations</small></div><div><b>${me.dmg}</b><small>Dégâts</small></div><div><b>${fmtTime(m.time)}</b><small>Durée</small></div></div>
+      ${this.awardHtml(award)}
       <table class="tbl"><tr><th>Place</th><th>Voyageur</th><th>Élim.</th><th>Dégâts</th></tr>${rows}</table>
       <div class="row">${this.app.isHost ? '<button class="btn primary" data-o="lobby">Nouvelle manche</button>' : '<p class="muted">En attente de l’hôte pour la prochaine manche…</p>'}<button class="btn danger" data-o="quit">Quitter</button></div></div>`;
     this.bindOverlay();

@@ -63,7 +63,7 @@ export class Game {
     // --- acteurs ---
     this.actors = new Map();
     for (const a of start.actors) {
-      const av = makeAvatar(PLAYER_COLORS[a.color] || '#ffffff', a.color + (a.bot ? a.id : 0));
+      const av = makeAvatar(PLAYER_COLORS[a.color] || '#ffffff', a.skin ?? a.color);
       av.group.visible = false; this.scene.add(av.group);
       this.actors.set(a.id, { ...a, av, buf: [], st: 'alive', hp: 100, sh: 0, shMax: 0, f: F.ship, w: 0, r: 0, res: 0, gp: null,
         pos: new THREE.Vector3(), yaw: 0, pitch: 0, phase: 0, wkey: null, line: null, lastPos: new THREE.Vector3(), spd: 0, kills: 0 });
@@ -89,8 +89,10 @@ export class Game {
     this.eyeY = P.eye; this.bob = 0; this.shake = 0; this.stepAcc = 0; this.fovKick = 0;
     this.sendAcc = 0; this.voidSent = false; this.spectate = 0; this.dead = false; this.ended = false;
     this.lastHex = -1; this.phaseIdx = { warn: -1, fall: -1, voidT: false, final: false };
+    // statistiques de la manche pour la progression (XP, défis, maîtrise)
+    this.ms = { kills: 0, dmg: 0, head: 0, grapple: 0, pulse: 0, relics: 0, echo: 0, wk: {} }; this.awarded = null;
     this.kills = 0; this.lastHitT = -9; this.aimTarget = null; this.hpView = 100;
-    this.myAv = makeAvatar(PLAYER_COLORS[this.meA.color], this.meA.color + (this.meA.bot ? this.meA.id : 0)); this.myAv.group.visible = false; this.scene.add(this.myAv.group);
+    this.myAv = makeAvatar(PLAYER_COLORS[this.meA.color], this.meA.skin ?? this.meA.color); this.myAv.group.visible = false; this.scene.add(this.myAv.group);
     this.grapLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#9ff6ff' }));
     this.grapLine.frustumCulled = false; this.grapLine.visible = false; this.scene.add(this.grapLine);
     this.tips = !this.settings.tutorialDone;
@@ -380,6 +382,7 @@ export class Game {
   }
   sendHit(a, dmg, head, key, p, kb) {
     this.net.send({ t: 'hit', v: a.id, d: Math.round(dmg * 10) / 10, h: head, w: key, kb });
+    this.ms.dmg += dmg; if (head) this.ms.head++;
     this.ui.hitmarker(a.st === 'echo' ? 'echo' : head ? 'head' : a.sh > 0 ? 'shield' : 'hit');
     this.audio.play(head ? 'head' : a.sh > 0 ? 'shieldhit' : 'hit');
     this.lastHitT = performance.now() / 1000;
@@ -446,7 +449,10 @@ export class Game {
       this.dead = true; this.body.mode = 'walk';
       this.use = null; this.ws.reload = 0;
       if (!this.ended) this.ui.showDeath(this);
-    } else if (st === 'alive' && prev === 'echo') { /* revive géré dans onRevive */ }
+    } else if (st === 'alive' && prev === 'echo') {
+      // filet de sécurité : si le message 'revive' a été perdu, on ressuscite quand même localement
+      if (this.body.mode === 'echo') this.reviveLocal();
+    }
   }
   onKill(m) {
     const k = this.actors.get(m.k), v = this.actors.get(m.v);
@@ -461,10 +467,16 @@ export class Game {
     else html = `${nameOf(v)} ${KILL_TXT[m.w] || 'est éliminé'}${m.e ? ' <i class="echo">→ Écho</i>' : ''}`;
     this.ui.feed(html);
     if (m.k === this.me && m.v !== this.me) {
-      this.kills++;
+      this.kills++; this.ms.kills++; if (WEAPONS[m.w]) this.ms.wk[m.w] = (this.ms.wk[m.w] || 0) + 1;
       this.audio.play('kill');
       this.ui.hitmarker('kill');
       this.ui.notify(m.w === 'disperse' ? `ÉCHO DISPERSÉ · ${esc(v.name)}` : m.e ? `${esc(v.name)} devient un Écho` : `ÉLIMINATION · ${esc(v.name)}`, 'kill', 2);
+    }
+    if (m.v === this.me && !m.e && this.deathT == null) {
+      // élimination définitive : on note le temps de survie et la place (équipes encore en vie + 1)
+      this.deathT = this.time();
+      const mates = [...this.actors.values()].some((a) => a.id !== this.me && a.team === this.myTeam && a.st !== 'dead');
+      if (!mates) { const teams = new Set(); for (const a of this.actors.values()) if (a.id !== this.me && a.id !== m.v && a.st !== 'dead' && a.team !== this.myTeam) teams.add(a.team); this.deathPlace = teams.size + 1; }
     }
     if (m.v === this.me) {
       this.killer = m.k;
@@ -482,15 +494,23 @@ export class Game {
   }
   onRevive(m) {
     const a = this.actors.get(m.id);
+    if (m.id === this.me) this.ms.echo++;
     this.fx.ring(m.x, m.y + 0.5, m.z, '#9ff6ff', 6, 1);
     this.fx.spark(m.x, m.y + 1, m.z, '#9ff6ff', 40, 6, 1, 0);
-    if (m.id === this.me) {
-      this.body.mode = 'walk'; this.body.vy = 4;
-      this.inv.slots = [{ key: 'aiguille', rarity: 0, mag: 14 }, null]; this.inv.ammo.light = 28; this.inv.active = 0; this.inv.armor = -1;
-      this.audio.play('echo');
-      this.ui.notify('RENAISSANCE ! Tu es de retour.', 'echo', 3);
-      this.ui.refreshInv(this);
-    } else if (a) this.ui.feed(`<b>${esc(a.name)}</b> <i class="echo">renaît de son Écho</i>`);
+    if (m.id === this.me) this.reviveLocal();
+    else if (a) this.ui.feed(`<b>${esc(a.name)}</b> <i class="echo">renaît de son Écho</i>`);
+  }
+  reviveLocal() {
+    // l'état passe à 'alive' tout de suite : sinon la boucle remettait le corps en mode Écho
+    // jusqu'au prochain snapshot et le joueur restait bloqué à moitié mort
+    if (this.meA) this.meA.st = 'alive';
+    this.revivedAt = performance.now() / 1000;
+    this.body.mode = 'walk'; this.body.vy = 4;
+    if (!this.inv.slots[0] && !this.inv.slots[1]) { this.inv.slots = [{ key: 'aiguille', rarity: 0, mag: 14 }, null]; this.inv.ammo.light = Math.max(this.inv.ammo.light, 28); this.inv.active = 0; }
+    this.inv.armor = -1;
+    this.audio.play('echo');
+    this.ui.notify('RENAISSANCE ! Tu es de retour.', 'echo', 3);
+    this.ui.refreshInv(this);
   }
   onPulse(m) {
     const a = this.actors.get(m.a);
@@ -534,7 +554,19 @@ export class Game {
     const me = m.stats.find((s) => s.id === this.me);
     if (me && me.place === 1) this.audio.play('win');
     if (!this.settings.tutorialDone) { this.settings.tutorialDone = true; this.app.saveSettings(); }
-    this.ui.showEnd(this, m);
+    const res = this.finishMatch(m);
+    this.ui.showEnd(this, m, res);
+  }
+  // Progression : appelé une seule fois, à la fin de la manche ou quand on la quitte
+  finishMatch(end) {
+    if (this.awarded) return this.awarded;
+    if (!end && (this.body.mode === 'ship' || this.time() < 20)) return null; // rien fait : pas d'XP
+    const meS = end && end.stats.find((x) => x.id === this.me);
+    const teams = new Set([...this.actors.values()].map((a) => a.team));
+    const place = meS ? meS.place : (this.deathPlace || teams.size);
+    const seconds = this.deathT != null ? this.deathT : (end ? end.time : this.time());
+    this.awarded = this.app.progress.award({ ...this.ms, dmg: meS ? meS.dmg : this.ms.dmg, kills: meS ? meS.kills : this.ms.kills, place, total: teams.size, seconds: Math.max(0, seconds) });
+    return this.awarded;
   }
   dirAngle(x, z) { const dx = x - this.body.x, dz = z - this.body.z; return Math.atan2(dx, -dz) + this.yaw; }
   onSoundViz(pos, kind) {
@@ -560,7 +592,7 @@ export class Game {
     const uiBlock = this.ui.modalOpen();
     if (I.hit('map') && !this.ui.invOpen) this.ui.toggleMap(this);
     if (I.hit('inventory') && !this.ui.mapOpen) this.ui.toggleInv(this);
-    if (I.hit('pause')) this.app.pause(true);
+    if (I.hit('pause')) { if (this.ui.mapOpen) this.ui.toggleMap(this); else if (this.ui.invOpen) this.ui.toggleInv(this); else this.app.pause(true); }
 
     // --- regard ---
     const W = WEAPONS[this.activeKey()];
@@ -617,6 +649,7 @@ export class Game {
     if (adsOn || ws.reload > 0 || this.use) sprint = sprint && !adsOn && !this.use;
     const inp = { mx: uiBlock ? 0 : mv.x, mz: uiBlock ? 0 : mv.y, sprint: sprint && !adsOn, crouch: !uiBlock && crouch, jump: !uiBlock && I.hit('jump'), jumpHeld: !uiBlock && I.down('jump'), speedMul: W.move * (adsOn ? 0.62 : 1) * (this.use ? 0.5 : 1) };
     if (echo && b.mode !== 'echo') b.mode = 'echo';
+    else if (!echo && b.mode === 'echo') { b.mode = 'walk'; b.vy = Math.max(b.vy, 0); }
     const wasGround = b.onGround;
     const ev = stepBody(this.world, b, inp, dt);
     if (ev.jump) this.audio.play('jump', [b.x, b.y, b.z]);
@@ -649,7 +682,7 @@ export class Game {
         const d = this.world.raycast(o.x, o.y, o.z, f.x, f.y, f.z, GRAPPLE.range);
         if (d < GRAPPLE.range) {
           startGrapple(b, { x: o.x + f.x * d, y: o.y + f.y * d, z: o.z + f.z * d });
-          this.grap.charges--; this.audio.play('grapple', [b.x, b.y, b.z]); this.use = null;
+          this.grap.charges--; this.ms.grapple++; this.audio.play('grapple', [b.x, b.y, b.z]); this.use = null;
         } else this.ui.notify('Ancre : aucune surface à portée (60 m)', 'small', 1);
       }
     }
@@ -670,7 +703,7 @@ export class Game {
       if (I.padHit('healBest') && I.pad.connected) this.startUse(this.bestUse('heal'));
       if (I.padHit('shieldBest') && I.pad.connected) this.startUse(this.bestUse('shield'));
       if (I.hit('grenade')) this.throwGrenade('onde'); if (I.hit('smoke')) this.throwGrenade('brume');
-      if (I.hit('pulse')) { if (me.res >= 100) this.net.send({ t: 'pulse' }); else this.ui.notify(`Résonance : ${Math.floor(me.res)}%`, 'small', 1); }
+      if (I.hit('pulse')) { if (me.res >= 100) { this.net.send({ t: 'pulse' }); this.ms.pulse++; } else this.ui.notify(`Résonance : ${Math.floor(me.res)}%`, 'small', 1); }
       if (I.hit('ping')) this.doPing();
       let wantFire = I.down('fire');
       const w = this.activeW();
@@ -735,7 +768,7 @@ export class Game {
       this.ui.setPrompt(full ? `${label} <small>— inventaire plein</small>` : label, this.input.lastDevice === 'touch' ? '' : this.input.lastDevice === 'pad' ? 'X' : this.input.keyLabel(this.settings.binds.interact));
       if (I.touch) I.touch.showInteract(!full);
       if (I.hit('interact') && !full) {
-        if (bkind === 'crate') this.net.send({ t: 'open', id: best.d.id });
+        if (bkind === 'crate') { const cr = this.crates.get(best.d.id); if (cr && cr.relic && !cr.counted) { cr.counted = true; this.ms.relics++; } this.net.send({ t: 'open', id: best.d.id }); }
         else if (!best.req || performance.now() - best.req > 800) { best.req = performance.now(); this.net.send({ t: 'take', id: best.d.id }); }
       }
     } else { this.ui.setPrompt(null); if (I.touch) I.touch.showInteract(false); }
@@ -811,7 +844,10 @@ export class Game {
       const vis = (a.st !== 'dead' || dying) && !(a.f & F.ship) && buf.length > 0;
       g.visible = vis;
       if (!vis) { if (a.line) a.line.visible = false; continue; }
-      g.position.copy(a.pos); g.rotation.y = a.yaw;
+      g.position.copy(a.pos);
+      const turn = angDiff(a.yawPrev ?? a.yaw, a.yaw) / Math.max(dt, 1e-3); a.yawPrev = a.yaw;
+      a.turn = (a.turn || 0) + (turn - (a.turn || 0)) * Math.min(1, dt * 5);
+      g.rotation.set(0, a.yaw, 0);
       const dxz = Math.hypot(a.pos.x - a.lastPos.x, a.pos.z - a.lastPos.z), vy = (a.pos.y - a.lastPos.y) / Math.max(dt, 1e-3);
       const spd = dxz / Math.max(dt, 1e-3); a.lastPos.copy(a.pos);
       a.spd += (Math.min(spd, 12) - a.spd) * Math.min(1, dt * 8);
@@ -821,14 +857,13 @@ export class Game {
       if (isEcho !== a.echoVis) { a.echoVis = isEcho; av.setEcho(isEcho, '#9ff6ff'); }
       // pose
       const fall = a.f & F.fall, glide = a.f & F.glide;
-      g.rotation.x = fall ? -1.2 : glide ? -0.25 : 0;
       av.glider.visible = !!glide;
       const crouch = a.f & (F.crouch | F.slide);
       // animation : on économise les personnages lointains (mise à jour 1 image sur 3)
       const far = this.camera.position.distanceToSquared(a.pos) > 110 * 110;
       a.animAcc = (a.animAcc || 0) + dt;
       if (!far || (this.frameN + a.id) % 3 === 0) {
-        av.animate(a.animAcc, { spd: a.spd, pitch: a.pitch, fall: !!fall, glide: !!glide, crouch: !!crouch, vy: a.vy, armed: a.w > 0 && !isEcho, dead: a.st === 'dead' });
+        av.animate(a.animAcc, { spd: a.spd, pitch: a.pitch, turn: a.turn, fall: !!fall, glide: !!glide, crouch: !!crouch, vy: a.vy, armed: a.w > 0 && !isEcho, dead: a.st === 'dead' });
         a.animAcc = 0;
       }
       if (isEcho) g.position.y += Math.sin(now * 2 + a.id) * 0.15;
@@ -917,9 +952,11 @@ export class Game {
     else if (b.mode === 'fall' || b.mode === 'glide') third = { x: b.x, y: b.y + 1.6, z: b.z, dist: 6 };
     this.myAv.group.visible = !!third && me.st !== 'dead' && b.mode !== 'ship';
     if (this.myAv.group.visible) {
-      const g = this.myAv.group; g.position.set(b.x, b.y, b.z); g.rotation.y = this.yaw;
-      g.rotation.x = b.mode === 'fall' ? -1.2 : -0.25; this.myAv.glider.visible = b.mode === 'glide';
-      this.myAv.animate(dt, { spd: Math.hypot(b.vx, b.vz), pitch: 0, fall: b.mode === 'fall', glide: b.mode === 'glide', crouch: false, vy: b.vy, armed: false, dead: false });
+      const g = this.myAv.group; g.position.set(b.x, b.y, b.z);
+      const turn = angDiff(this.myYawPrev ?? this.yaw, this.yaw) / Math.max(dt, 1e-3); this.myYawPrev = this.yaw;
+      this.myTurn = (this.myTurn || 0) + (turn - (this.myTurn || 0)) * Math.min(1, dt * 6);
+      g.rotation.set(0, this.yaw, 0); this.myAv.glider.visible = b.mode === 'glide';
+      this.myAv.animate(dt, { spd: Math.hypot(b.vx, b.vz), pitch: this.pitch, turn: this.myTurn, fall: b.mode === 'fall', glide: b.mode === 'glide', crouch: false, vy: b.vy, armed: false, dead: false });
     }
     if (third) {
       const f = this.forward(new THREE.Vector3());
@@ -1103,6 +1140,7 @@ export class Game {
     this.vmCam.aspect = this.camera.aspect; this.vmCam.updateProjectionMatrix();
   }
   dispose() {
+    if (!this.awarded) { try { const r = this.finishMatch(null); if (r) this.app.pendingAward = r; } catch (e) { console.error(e); } }
     this.fx.dispose();
     this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     this.audio.onSpatial = null;

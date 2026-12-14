@@ -1,0 +1,153 @@
+// Progression du joueur (sauvegardée dans le navigateur) : XP, niveaux, défis, maîtrise d'armes, titres, succès.
+import { SKINS, ACH } from './skins.js';
+
+const KEY = 'echofall.profile.v1';
+const MAX_LVL = 100;
+
+// XP pour passer du niveau L au niveau L+1
+export const xpToNext = (L) => 300 + 75 * (L - 1);
+export function levelInfo(xp) {
+  let L = 1, rest = xp;
+  while (L < MAX_LVL && rest >= xpToNext(L)) { rest -= xpToNext(L); L++; }
+  return { level: L, into: rest, need: L >= MAX_LVL ? 1 : xpToNext(L) };
+}
+
+// Titres (affichés sous le nom dans le salon)
+export const TITLES = [
+  { id: 'voyageur', name: 'Voyageur', lvl: 1 },
+  { id: 'plongeur', name: 'Plongeur', lvl: 3 },
+  { id: 'chasseur', name: "Chasseur d'Échos", lvl: 8 },
+  { id: 'danseur', name: 'Danseur du Vide', lvl: 14 },
+  { id: 'ancre', name: "Maître de l'Ancre", lvl: 20 },
+  { id: 'brise', name: 'Brise-Îles', lvl: 28 },
+  { id: 'gardien', name: "Gardien de l'Arche", lvl: 38 },
+  { id: 'legende', name: 'Légende du Vide', lvl: 50 },
+  { id: 'premier', name: 'Premier Écho', ach: 'win1' },
+  { id: 'faucheur', name: 'Faucheur', ach: 'kills50' },
+  { id: 'pilleur', name: 'Pilleur de Reliques', ach: 'relics10' },
+  { id: 'inarretable', name: 'Inarrêtable', ach: 'win10' },
+];
+
+// Maîtrise d'armes : paliers d'éliminations
+export const MASTERY = [[5, 'Bronze', '#d08a4e'], [20, 'Argent', '#cfd6e0'], [50, 'Or', '#ffcf4d'], [100, 'Prisme', '#c77dff'], [200, 'Écho', '#5ef2ff']];
+export function masteryOf(kills) { let t = null; for (const m of MASTERY) if (kills >= m[0]) t = m; return t; }
+
+// Défis : [id, texte (N remplacé), statistique suivie, objectif quotidien, objectif hebdo]
+const CH = [
+  ['kills', 'Élimine N Voyageurs', 'kills', 3, 15],
+  ['dmg', 'Inflige N dégâts', 'dmg', 600, 4000],
+  ['top10', 'Termine N manches dans le top 10', 'top10', 2, 8],
+  ['relics', 'Ouvre N Reliquaire(s)', 'relics', 1, 4],
+  ['grapple', "Utilise l'Ancre N fois", 'grapple', 10, 50],
+  ['pulse', 'Lance N Pulsations de Résonance', 'pulse', 4, 20],
+  ['echo', "Reviens d'Écho N fois", 'echo', 1, 3],
+  ['survive', 'Survis N minutes au total', 'minutes', 10, 60],
+  ['head', 'Touche N fois à la tête', 'head', 10, 60],
+  ['matches', 'Joue N manches', 'matches', 3, 15],
+  ['top3', 'Termine N manches dans le top 3', 'top3', 1, 4],
+];
+const WEEK_EXTRA = [['win', 'Gagne N manche(s)', 'wins', 0, 1]];
+const XP_DAILY = 250, XP_WEEKLY = 700;
+
+function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+function hash(str) { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
+const dayKey = (d = new Date()) => d.toISOString().slice(0, 10);
+function weekKey(d = new Date()) { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y = t.getUTCFullYear(); const w = Math.ceil(((t - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7); return `${y}-S${w}`; }
+function pick(pool, n, seed) { const r = rng(seed), a = pool.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); }
+
+const blank = () => ({
+  xp: 0, title: 'voyageur', lastDay: '',
+  stats: { matches: 0, wins: 0, top3: 0, top10: 0, kills: 0, dmg: 0, head: 0, grapple: 0, pulse: 0, relics: 0, echo: 0, seconds: 0, bestKills: 0, bestPlace: 0 },
+  wk: {}, ch: null, seen: [],
+});
+
+export class Progress {
+  constructor() {
+    try { this.p = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { this.p = blank(); }
+    this.p.stats = Object.assign(blank().stats, this.p.stats);
+    this.refreshChallenges();
+  }
+  save() { try { localStorage.setItem(KEY, JSON.stringify(this.p)); } catch (e) { /* ignore */ } }
+  get level() { return levelInfo(this.p.xp).level; }
+  info() { return levelInfo(this.p.xp); }
+  achieved(a) {
+    const s = this.p.stats;
+    return { win1: s.wins >= 1, win10: s.wins >= 10, kills50: s.kills >= 50, relics10: s.relics >= 10 }[a] || false;
+  }
+  skinUnlocked(sk) { return sk.ach ? this.achieved(sk.ach) : this.level >= (sk.lvl || 1); }
+  titleUnlocked(t) { return t.ach ? this.achieved(t.ach) : this.level >= (t.lvl || 1); }
+  titleName() { const t = TITLES.find((x) => x.id === this.p.title && this.titleUnlocked(x)) || TITLES[0]; return t.name; }
+  unlockText(o) { return o.ach ? ACH[o.ach] : `Niveau ${o.lvl}`; }
+
+  // Défis du jour (3) et de la semaine (3), tirés au sort selon la date — identiques pour tout le monde le même jour
+  refreshChallenges() {
+    const d = dayKey(), w = weekKey();
+    let ch = this.p.ch || {};
+    if (ch.day !== d) ch = { ...ch, day: d, daily: pick(CH, 3, hash('d' + d)).map((c) => ({ id: c[0], n: 0, done: false })) };
+    if (ch.week !== w) ch = { ...ch, week: w, weekly: [...pick(CH, 2, hash('w' + w)), ...WEEK_EXTRA].map((c) => ({ id: c[0], n: 0, done: false })) };
+    this.p.ch = ch; this.save();
+  }
+  challenges() {
+    this.refreshChallenges();
+    const all = [...CH, ...WEEK_EXTRA];
+    const fmt = (list, weekly) => list.map((c) => { const def = all.find((x) => x[0] === c.id); const goal = weekly ? def[4] : def[3]; return { ...c, text: def[1].replace('N', goal), goal, stat: def[2], xp: weekly ? XP_WEEKLY : XP_DAILY, weekly }; });
+    return [...fmt(this.p.ch.daily, false), ...fmt(this.p.ch.weekly, true)];
+  }
+  // temps restant avant le renouvellement des défis du jour (minuit, heure locale)
+  resetIn() { const n = new Date(), t = new Date(n); t.setHours(24, 0, 0, 0); const h = Math.floor((t - n) / 36e5), m = Math.floor(((t - n) % 36e5) / 6e4); return `${h} h ${m} min`; }
+
+  // Fin de manche : calcule l'XP, met à jour stats / défis / maîtrise et renvoie le détail pour l'écran de fin
+  award(m) {
+    const p = this.p, s = p.stats;
+    const before = levelInfo(p.xp);
+    const lockedSkins = SKINS.filter((k) => !this.skinUnlocked(k)).map((k) => k.id);
+    const lockedTitles = TITLES.filter((t) => !this.titleUnlocked(t)).map((t) => t.id);
+    const lines = [];
+    const add = (label, xp) => { if (xp > 0) lines.push([label, Math.round(xp)]); };
+    const n = Math.max(2, m.total || 20), place = m.place || n;
+    add('Participation', 60);
+    add(`Survie (${Math.floor(m.seconds / 60)} min ${String(Math.floor(m.seconds % 60)).padStart(2, '0')})`, Math.min(120, m.seconds / 4));
+    if (place === 1) add('Victoire !', 300);
+    else if (place <= 3) add(`Top 3 (#${place})`, 140);
+    else if (place <= 5) add(`Top 5 (#${place})`, 90);
+    else if (place <= 10) add(`Top 10 (#${place})`, 45);
+    add(`Éliminations ×${m.kills}`, m.kills * 45);
+    add(`Dégâts (${Math.round(m.dmg)})`, m.dmg / 12);
+    add(`Tirs à la tête ×${m.head}`, m.head * 4);
+    add(`Retour d'Écho ×${m.echo}`, m.echo * 60);
+    add(`Reliquaires ×${m.relics}`, m.relics * 40);
+    const today = dayKey();
+    if (p.lastDay !== today) { add('Première manche du jour', 150); p.lastDay = today; }
+    // stats de carrière
+    s.matches++; if (place === 1) s.wins++; if (place <= 3) s.top3++; if (place <= 10) s.top10++;
+    s.kills += m.kills; s.dmg += Math.round(m.dmg); s.head += m.head; s.grapple += m.grapple; s.pulse += m.pulse; s.relics += m.relics; s.echo += m.echo; s.seconds += Math.round(m.seconds);
+    s.bestKills = Math.max(s.bestKills, m.kills); s.bestPlace = s.bestPlace ? Math.min(s.bestPlace, place) : place;
+    const masteryUp = [];
+    for (const [k, v] of Object.entries(m.wk || {})) {
+      const t0 = masteryOf(p.wk[k] || 0); p.wk[k] = (p.wk[k] || 0) + v; const t1 = masteryOf(p.wk[k]);
+      if (t1 && t1 !== t0) masteryUp.push([k, t1]);
+    }
+    // défis
+    const inc = { kills: m.kills, dmg: Math.round(m.dmg), top10: place <= 10 ? 1 : 0, top3: place <= 3 ? 1 : 0, relics: m.relics, grapple: m.grapple, pulse: m.pulse, echo: m.echo, minutes: m.seconds / 60, head: m.head, matches: 1, wins: place === 1 ? 1 : 0 };
+    const done = [];
+    for (const c of this.challenges()) {
+      const ref = (c.weekly ? p.ch.weekly : p.ch.daily).find((x) => x.id === c.id);
+      if (!ref || ref.done) continue;
+      ref.n = Math.min(c.goal, ref.n + (inc[c.stat] || 0));
+      if (ref.n >= c.goal) { ref.done = true; done.push(c); add(`Défi : ${c.text}`, c.xp); }
+    }
+    const gained = lines.reduce((a, l) => a + l[1], 0);
+    p.xp += gained;
+    const after = levelInfo(p.xp);
+    const newSkins = SKINS.filter((k) => lockedSkins.includes(k.id) && this.skinUnlocked(k));
+    const newTitles = TITLES.filter((t) => lockedTitles.includes(t.id) && this.titleUnlocked(t));
+    this.save();
+    return { lines, gained, before, after, newSkins, newTitles, done, masteryUp };
+  }
+  // prochain déblocage (pour motiver)
+  nextUnlock() {
+    const L = this.level;
+    const sk = SKINS.filter((k) => !k.ach && (k.lvl || 1) > L).sort((a, b) => a.lvl - b.lvl)[0];
+    return sk ? { name: sk.name, lvl: sk.lvl, rar: sk.rar } : null;
+  }
+}
