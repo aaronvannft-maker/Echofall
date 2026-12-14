@@ -19,7 +19,7 @@ export const BIND_LABELS = {
 };
 
 export const DEFAULTS = {
-  name: 'Voyageur' + Math.floor(Math.random() * 900 + 100), color: Math.floor(Math.random() * 12),
+  name: 'Voyageur' + Math.floor(Math.random() * 900 + 100), color: Math.floor(Math.random() * 12), skin: Math.floor(Math.random() * 12),
   sens: 1, adsSens: 0.75, touchSens: 1, padSens: 1, invertY: false, fov: 85,
   adsHold: true, crouchToggle: false, sprintToggle: false, autoSprint: false, autoPickup: true,
   aimAssist: true, autoFire: false,

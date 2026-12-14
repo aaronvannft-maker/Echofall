@@ -172,6 +172,7 @@ class App {
         break;
       }
       case 'start': this.net.send({ t: 'go' }); break;
+      case 'ready': { const me = this.myLobbyEntry(); this.net.send({ t: 'ready', v: !(me && me.ready) }); break; }
       case 'leave': this.quit(); break;
       case 'resume': this.resume(); break;
       case 'inv': this.paused = false; this.ui.show(null); if (this.game) this.ui.toggleInv(this.game); break;
@@ -190,7 +191,10 @@ class App {
     if (IS_IOS && !isStandalone()) this.ui.showIosFsHelp(true);
   }
   sendCfg(s) { if (this.net) this.net.send({ t: 'cfg', s }); }
-  hello() { this.net.send({ t: 'hello', name: this.settings.name, color: this.settings.color }); }
+  hello() { this.net.send({ t: 'hello', name: this.settings.name, color: this.settings.color, ...this.lookMsg() }); }
+  lookMsg() { return { skin: this.settings.skin | 0 }; }
+  sendLook() { if (this.net && this.lobby && !this.game) this.net.send({ t: 'look', color: this.settings.color, ...this.lookMsg() }); }
+  myLobbyEntry() { return this.lobby && this.lobby.players.find((p) => p.cid === this.myCid); }
   bindNet() {
     this.net.onMessage = (m) => this.onNet(m);
     this.net.onClose = (why) => { this.quit(); this.ui.setErr('join-err', why || 'Déconnecté.'); this.ui.show('join'); };
@@ -231,7 +235,7 @@ class App {
   onNet(m) {
     switch (m.t) {
       case 'welcome':
-        this.isHost = m.host;
+        this.isHost = m.host; this.myCid = m.cid;
         if (this.soloQuick) this.net.send({ t: 'go' });
         break;
       case 'reject': this.quit(); this.ui.show('join'); this.ui.setErr('join-err', m.reason); break;
@@ -239,9 +243,12 @@ class App {
         this.lobby = m;
         if (!this.game && !this.soloQuick) { this.ui.renderLobby(m, this.isHost); if (this.ui.current !== 'settings' && this.ui.current !== 'howto' && this.ui.current !== 'arsenal') this.ui.show('lobby'); }
         break;
-      case 'start': this.startGame(m); break;
+      case 'start':
+        // le serveur renvoie le départ tant qu'on ne l'a pas confirmé : on ignore les doublons
+        if (this.startSeed === m.seed && (this.game || this.pendingMsgs)) { if (this.game) this.net.send({ t: 'loaded', seed: m.seed }); break; }
+        this.startSeed = m.seed; this.startGame(m); break;
       case 'tolobby':
-        this.endGame();
+        this.endGame(); this.startSeed = null;
         if (this.soloQuick) { this.ui.loading('Nouvelle manche…'); this.net.send({ t: 'go' }); }
         else { if (this.lobby) this.ui.renderLobby(this.lobby, this.isHost); this.ui.show('lobby'); }
         break;
@@ -264,6 +271,7 @@ class App {
       try {
         this.game = new Game(this, m, this.isHost && this.server ? this.server.world : null);
       } catch (e) { console.error(e); alert('Erreur au lancement : ' + e.message); this.quit(); return; }
+      this.net.send({ t: 'loaded', seed: m.seed });
       const pend = this.pendingMsgs || []; this.pendingMsgs = null;
       for (const pm of pend) { try { this.game.onMsg(pm); } catch (e) { console.error(e); } }
       this.ui.show(null);
@@ -285,7 +293,7 @@ class App {
     if (this.net) { this.net.onClose = null; try { this.net.close(); } catch (e) { /* ignore */ } }
     if (this.host) this.host.close();
     if (this.server) this.server.destroy();
-    this.net = null; this.host = null; this.server = null; this.lobby = null; this.isHost = false;
+    this.net = null; this.host = null; this.server = null; this.lobby = null; this.isHost = false; this.startSeed = null; this.pendingMsgs = null;
   }
   quit() { this.cleanup(); this.ui.show('main'); }
   pause(v, first) {

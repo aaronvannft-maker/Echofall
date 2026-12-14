@@ -1,5 +1,5 @@
 // Interface : menus, HUD, cartes, inventaire
-import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER_COLORS, BIOMES, VERSION, HEX_R, F, ECHO } from './config.js';
+import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER_COLORS, BIOMES, VERSION, BUILD, HEX_R, F, ECHO } from './config.js';
 import { hexCorners } from './world.js';
 import { shipPos } from './world.js';
 import { esc, fmtTime, clamp } from './util.js';
@@ -136,7 +136,7 @@ export class UI {
           </div>
         </div>
       </div>
-      <div class="foot">v${VERSION} · ${IS_MOBILE ? 'Tourne ton téléphone en paysage pour jouer' : 'Clavier/souris, manette ou tactile'} · <a href="#" data-act="fs">Plein écran</a></div>
+      <div class="foot">v${VERSION} (mise à jour du ${BUILD}) · ${IS_MOBILE ? 'Tourne ton téléphone en paysage pour jouer' : 'Clavier/souris, manette ou tactile'} · <a href="#" data-act="fs">Plein écran</a></div>
     </section>
     <section id="scr-join" class="screen">
       <div class="panel narrow">
@@ -164,7 +164,9 @@ export class UI {
           </div>
         </div>
         <div class="err" id="lobby-err"></div>
-        <div class="row"><button class="btn" data-act="leave">Quitter</button><button class="btn primary" data-act="start" id="btn-start">Lancer la manche</button></div>
+        <div class="row"><button class="btn" data-act="leave">Quitter</button><button class="btn small" data-act="start" id="btn-start">Lancer sans attendre</button><button class="btn primary" data-act="ready" id="btn-ready">Prêt !</button></div>
+        <div class="lobby-cd" id="lobby-cd"></div>
+        <div class="foot">v${VERSION} (mise à jour du ${BUILD})</div>
       </div>
     </section>
     <section id="scr-settings" class="screen"><div class="panel wide"><h2>Paramètres</h2><div class="tabs" id="set-tabs"></div><div class="set-body" id="set-body"></div>
@@ -230,17 +232,29 @@ export class UI {
   }
   loading(txt) { this.show('loading'); $('#load-txt').textContent = txt; }
   setErr(id, txt) { const e = $('#' + id); if (e) e.textContent = txt || ''; }
+  // compte à rebours affiché localement (le serveur donne le temps restant)
+  lobbyCd(cd) {
+    clearInterval(this.cdTimer); const el = $('#lobby-cd');
+    if (cd == null) { el.textContent = ''; el.classList.remove('on'); return; }
+    const end = performance.now() + cd * 1000;
+    const draw = () => { const r = Math.ceil((end - performance.now()) / 1000); el.textContent = r > 0 ? `Lancement dans ${r}…` : 'C’est parti !'; };
+    el.classList.add('on'); draw(); this.cdTimer = setInterval(draw, 200);
+  }
   renderLobby(d, isHost) {
     $('#lobby-code').textContent = d.code || '—';
     $('#lobby-sub').textContent = isHost ? 'Tu es l’hôte. Partage le code ou le lien à tes amis.' : "En attente du lancement par l'hôte…";
     $('#lobby-count').textContent = `(${d.players.length}/24)`;
-    $('#lobby-players').innerHTML = d.players.map((p) => `<li><i style="background:${PLAYER_COLORS[p.color]}"></i>${esc(p.name)}${p.host ? ' <span class="tag">HÔTE</span>' : ''}</li>`).join('');
+    $('#lobby-players').innerHTML = d.players.map((p) => `<li class="${p.ready ? 'rdy' : ''}"><i style="background:${PLAYER_COLORS[p.color]}"></i>${esc(p.name)}${p.host ? ' <span class="tag">HÔTE</span>' : ''}<span class="rd">${p.ready ? '✓ PRÊT' : 'pas prêt'}</span></li>`).join('');
+    const me = d.players.find((p) => p.cid === this.app.myCid), nr = d.players.filter((p) => p.ready).length;
+    const rb = $('#btn-ready'); rb.textContent = me && me.ready ? 'Annuler' : 'Prêt !'; rb.classList.toggle('primary', !(me && me.ready));
+    this.lobbyCd(d.cd);
+    $('#lobby-sub').textContent = d.cd != null ? 'Tout le monde est prêt !' : `${nr}/${d.players.length} prêts — la manche démarre quand tout le monde est prêt.`;
     const s = d.settings;
     this.menus.querySelectorAll('.seg').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.v === s[seg.dataset.cfg])));
     const fill = this.menus.querySelector('[data-cfg=fill]');
     fill.value = s.fill; $('#fill-v').textContent = Math.max(s.fill, d.players.length);
     $('#lobby-cfg').classList.toggle('ro', !isHost);
-    $('#btn-start').style.display = isHost ? '' : 'none';
+    $('#btn-start').style.display = isHost && d.cd == null ? '' : 'none';
     this.menus.querySelector('[data-act=copy]').style.display = d.code ? '' : 'none';
   }
   renderSettings() {

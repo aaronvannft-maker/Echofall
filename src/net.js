@@ -5,8 +5,26 @@ import { NET_PREFIX } from './config.js';
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export function makeRoomCode() { let s = ''; for (let i = 0; i < 5; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]; return s; }
 
+// Serveurs ICE : STUN (connexion directe) + relais TURN quand la connexion directe est impossible
+// (réseaux différents, 4G, box restrictives). Le relais public de PeerJS est toujours inclus ; un relais
+// dédié (Cloudflare, Metered…) peut être fourni par la fonction /api/ice (voir README) ou dans les paramètres.
+const PEERJS_TURN = { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' };
+let extraIce = null;
+export async function loadIce() {
+  if (extraIce) return extraIce;
+  extraIce = [];
+  try {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 2500);
+    const r = await fetch('/api/ice', { cache: 'no-store', signal: ctl.signal }); clearTimeout(to);
+    if (r.ok && (r.headers.get('content-type') || '').includes('json')) {
+      const j = await r.json();
+      if (Array.isArray(j.iceServers)) extraIce = j.iceServers.filter((x) => x && x.urls);
+    }
+  } catch (e) { /* pas de relais dédié : on garde le relais PeerJS */ }
+  return extraIce;
+}
 export function iceConfig(settings) {
-  const ice = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
+  const ice = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, ...(extraIce || []), PEERJS_TURN];
   if (settings && settings.turnUrl) ice.push({ urls: settings.turnUrl, username: settings.turnUser || undefined, credential: settings.turnPass || undefined });
   return { iceServers: ice };
 }
@@ -60,7 +78,8 @@ export class LoopbackNet {
 // L'hôte accepte des connexions PeerJS et les relie au serveur
 export class PeerHost {
   constructor(server, code, settings) { this.server = server; this.code = code; this.settings = settings; this.conns = new Set(); this.onError = null; }
-  start() {
+  async start() {
+    await loadIce();
     return new Promise((resolve, reject) => {
       const peer = new Peer(NET_PREFIX + this.code, peerOpts(this.settings));
       this.peer = peer;
@@ -92,13 +111,14 @@ export class PeerHost {
 
 export class PeerClient {
   constructor(settings) { this.settings = settings; this.onMessage = null; this.onClose = null; }
-  connect(code) {
+  async connect(code) {
+    await loadIce();
     return new Promise((resolve, reject) => {
       const peer = new Peer(undefined, peerOpts(this.settings));
       this.peer = peer;
       let done = false;
       const fail = (e) => { if (!done) { done = true; clearTimeout(to); reject(e); } };
-      const to = setTimeout(() => fail(new Error('Impossible de joindre le salon (délai dépassé). Vérifie le code ou ta connexion.')), 15000);
+      const to = setTimeout(() => fail(new Error("Impossible de joindre le salon (délai dépassé). Vérifie le code, ou réessaie : la connexion passe alors par un relais.")), 20000);
       peer.on('error', (e) => {
         if (e && e.type === 'peer-unavailable') fail(new Error('Salon introuvable. Vérifie le code.'));
         else if (!done) fail(e);

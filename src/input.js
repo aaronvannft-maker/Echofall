@@ -48,7 +48,13 @@ export class Input {
     if (code.startsWith('Digit')) return code.slice(5);
     return code;
   }
-  lock() { if (isTouch() && this.lastDevice === 'touch') return; const c = this.app.renderer.domElement; try { const p = c.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => c.requestPointerLock()); } catch (e) { c.requestPointerLock(); } }
+  lock() {
+    if (isTouch() && this.lastDevice === 'touch') return;
+    const c = this.app.renderer.domElement;
+    // sans geste de l'utilisateur (lancement automatique), le navigateur refuse : le jeu affiche alors « Cliquer pour jouer »
+    const plain = () => { try { const q = c.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } catch (e) { /* ignore */ } };
+    try { const p = c.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => { if (navigator.userActivation ? navigator.userActivation.isActive : true) plain(); }); } catch (e) { plain(); }
+  }
   unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
 
   b(action) { return this.settings.binds[action]; }

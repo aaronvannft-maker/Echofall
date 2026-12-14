@@ -1,5 +1,13 @@
 // ECHOFALL — configuration centrale du jeu
-export const VERSION = '1.0.0';
+export const VERSION = '1.5';
+// Date de build lisible (heure de Paris), ex. « 14/12 20:41 »
+export const BUILD = (() => {
+  try {
+    const d = new Date(__BUILD_TIME__);
+    const f = d.toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+    return f + (__BUILD_SHA__ ? ' · ' + __BUILD_SHA__ : '');
+  } catch (e) { return ''; }
+})();
 export const NET_PREFIX = 'echofall-v1-';
 
 export const HEX_R = 60;          // rayon d'un secteur (hexagone) en mètres

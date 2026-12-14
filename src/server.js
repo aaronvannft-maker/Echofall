@@ -28,7 +28,7 @@ export class Server {
   // ---------- Connexions ----------
   addClient(send) {
     const cid = this.nextCid++;
-    this.clients.set(cid, { cid, send, name: '?', color: 0, joined: false, actor: 0 });
+    this.clients.set(cid, { cid, send, name: '?', color: 0, skin: 0, title: '', level: 1, joined: false, ready: false, actor: 0, loaded: true, startSent: 0, startTries: 0 });
     if (this.hostCid == null) this.hostCid = cid;
     return cid;
   }
@@ -39,7 +39,7 @@ export class Server {
       const a = this.actors.get(c.actor);
       if (a) { a.cid = null; a.left = true; if (a.st !== 'dead') { a.st = 'alive'; this.kill(a, null, 'leave', false, true); } }
     }
-    if (this.phase === 'lobby') this.sendLobby();
+    if (this.phase === 'lobby') { this.checkReady(); this.sendLobby(); }
   }
   send(cid, m) { const c = this.clients.get(cid); if (c) { try { c.send(m); } catch (e) { /* ignore */ } } }
   broadcast(m, except) { for (const c of this.clients.values()) if (c.joined && c.cid !== except) { try { c.send(m); } catch (e) { /* ignore */ } } }
@@ -53,7 +53,9 @@ export class Server {
         if (n >= 24) { this.send(cid, { t: 'reject', reason: 'Salon plein (24 joueurs max).' }); return; }
         c.name = String(m.name || 'Joueur').replace(/[<>]/g, '').slice(0, 16) || 'Joueur';
         c.color = clamp(m.color | 0, 0, PLAYER_COLORS.length - 1);
-        c.joined = true;
+        this.setLook(c, m);
+        c.joined = true; c.ready = false;
+        this.cancelCountdown();
         this.send(cid, { t: 'welcome', cid, host: cid === this.hostCid, code: this.code });
         this.sendLobby();
         break;
@@ -69,17 +71,39 @@ export class Server {
         }
         break;
       case 'go': if (cid === this.hostCid && this.phase === 'lobby') this.startMatch(); break;
+      case 'ready':
+        if (this.phase === 'lobby' && c.joined) { c.ready = !!m.v; this.checkReady(); this.sendLobby(); }
+        break;
+      case 'look': // skin / couleur / titre changés dans le salon
+        if (this.phase === 'lobby' && c.joined) { if (Number.isFinite(m.color)) c.color = clamp(m.color | 0, 0, PLAYER_COLORS.length - 1); this.setLook(c, m); this.sendLobby(); }
+        break;
+      case 'loaded': c.loaded = true; break;
       case 'tolobby': if (cid === this.hostCid && this.phase !== 'lobby') this.toLobby(); break;
       case 'chat': this.broadcast({ t: 'chat', n: c.name, m: String(m.m || '').slice(0, 80) }); break;
       default: if (this.phase === 'match' || this.phase === 'ended') this.onMatchMsg(c, m);
     }
   }
-  sendLobby() {
-    const players = [...this.clients.values()].filter((c) => c.joined).map((c) => ({ cid: c.cid, name: c.name, color: c.color, host: c.cid === this.hostCid }));
-    this.broadcast({ t: 'lobby', players, settings: this.settings, code: this.code });
+  setLook(c, m) {
+    if (Number.isFinite(m.skin)) c.skin = clamp(m.skin | 0, 0, 999);
+    if (typeof m.title === 'string') c.title = m.title.replace(/[<>]/g, '').slice(0, 28);
+    if (Number.isFinite(m.level)) c.level = clamp(m.level | 0, 1, 999);
   }
+  sendLobby() {
+    const players = [...this.clients.values()].filter((c) => c.joined).map((c) => ({ cid: c.cid, name: c.name, color: c.color, skin: c.skin, title: c.title, level: c.level, ready: c.ready, host: c.cid === this.hostCid }));
+    const cd = this.countdownAt ? Math.max(0, (this.countdownAt - performance.now()) / 1000) : null;
+    this.broadcast({ t: 'lobby', players, settings: this.settings, code: this.code, cd });
+  }
+  // Quand tous les joueurs sont prêts : compte à rebours de 3 s puis lancement automatique
+  checkReady() {
+    const humans = [...this.clients.values()].filter((c) => c.joined);
+    const all = humans.length > 0 && humans.every((c) => c.ready);
+    if (all && !this.countdownAt) this.countdownAt = performance.now() + 3000;
+    else if (!all) this.countdownAt = 0;
+  }
+  cancelCountdown() { this.countdownAt = 0; }
   toLobby() {
-    this.phase = 'lobby';
+    this.phase = 'lobby'; this.countdownAt = 0;
+    for (const c of this.clients.values()) c.ready = false;
     this.actors.clear(); this.loot.clear(); this.crates.clear(); this.shards.clear();
     this.broadcast({ t: 'tolobby' });
     this.sendLobby();
@@ -112,20 +136,24 @@ export class Server {
     this.lootId = 1; this.shardId = 1; this.relicN = 0; this.stormAcc = 0;
     const humans = [...this.clients.values()].filter((c) => c.joined);
     const list = []; let id = 1;
-    for (const c of humans) { const a = this.newActor(id++, c.name, c.color, false); a.cid = c.cid; c.actor = a.id; list.push(a); }
+    for (const c of humans) { const a = this.newActor(id++, c.name, c.color, false); a.cid = c.cid; a.skin = c.skin; a.title = c.title; a.level = c.level; c.actor = a.id; list.push(a); }
     const total = Math.max(this.settings.fill, humans.length);
     const names = this.rng.shuffle(BOT_NAMES.slice());
-    for (let k = humans.length; k < total; k++) list.push(this.newActor(id++, names[k % names.length], this.rng.int(0, PLAYER_COLORS.length - 1), true));
+    for (let k = humans.length; k < total; k++) { const b = this.newActor(id++, names[k % names.length], this.rng.int(0, PLAYER_COLORS.length - 1), true); b.skin = this.rng.int(0, 999); list.push(b); }
     const ts = this.settings.mode;
     list.forEach((a, i) => { a.team = Math.floor(i / ts) + 1; });
     for (const a of list) this.actors.set(a.id, a);
     for (const s of this.world.lootSpots) if (this.rng.chance(s.inside ? 0.85 : 0.6)) this.spawnTable(s.x, s.y, s.z, 0, true);
     for (const cr of this.world.crates) this.crates.set(cr.id, { id: cr.id, x: cr.x, y: cr.y, z: cr.z, hex: cr.hex, opened: false, landAt: 0, q: 1 });
     this.relicTimes = RELIC_TIMES.map((t) => t * this.settings.speed);
-    this.phase = 'match'; this.t0 = performance.now(); this.time = 0; this.snapAcc = 0; this.ended = false;
-    const info = list.map((a) => ({ id: a.id, name: a.name, color: a.color, team: a.team, bot: a.bot }));
-    const loot = [...this.loot.values()];
-    for (const c of humans) this.send(c.cid, { t: 'start', seed: this.seed, speed: this.settings.speed, mode: this.settings.mode, me: c.actor, actors: info, loot, time: 0 });
+    this.phase = 'match'; this.t0 = performance.now(); this.time = 0; this.snapAcc = 0; this.ended = false; this.countdownAt = 0;
+    this.actorInfo = list.map((a) => ({ id: a.id, name: a.name, color: a.color, team: a.team, bot: a.bot, skin: a.skin | 0, title: a.title || '', level: a.level || 0 }));
+    for (const c of humans) { c.ready = false; c.loaded = c.cid === this.hostCid; c.startTries = 0; this.sendStart(c); }
+  }
+  // Message de départ (renvoyé tant que le joueur n'a pas confirmé être entré en partie)
+  sendStart(c) {
+    c.startSent = performance.now(); c.startTries++;
+    this.send(c.cid, { t: 'start', seed: this.seed, speed: this.settings.speed, mode: this.settings.mode, me: c.actor, actors: this.actorInfo, loot: [...this.loot.values()], time: this.time || 0 });
   }
 
   // ---------- Butin ----------
@@ -375,8 +403,14 @@ export class Server {
   tick() {
     const now = performance.now();
     const dt = Math.min(0.1, (now - this._last) / 1000); this._last = now;
+    if (this.phase === 'lobby') {
+      if (this.countdownAt && now >= this.countdownAt) { this.countdownAt = 0; this.startMatch(); }
+      return;
+    }
     if (this.phase !== 'match' && this.phase !== 'ended') return;
     this.time = (now - this.t0) / 1000;
+    // joueurs qui n'ont pas confirmé leur entrée en partie : on renvoie le départ
+    for (const c of this.clients.values()) if (c.joined && !c.loaded && c.actor && c.startTries < 12 && now - c.startSent > 4000) this.sendStart(c);
     const t = this.time;
     this.world.updateHexes(t);
     if (this.phase === 'match') {

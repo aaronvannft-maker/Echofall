@@ -449,3 +449,9 @@ body.touch .num { font-size: 14px; } body.touch .num.head, body.touch .num.sb { 
 /* iOS zoome automatiquement sur un champ < 16px : on l'interdit partout */
 body.touch input, body.touch select, body.touch textarea { font-size: max(16px, 1em) !important; }
 body.touch .screen, body.touch .panel.scroll, body.touch .panel.wide { touch-action: pan-y; }
+
+/* Salon : statut prêt + compte à rebours */
+#lobby-players li .rd { margin-left: auto; font-size: 11px; font-weight: 800; letter-spacing: .05em; opacity: .55; }
+#lobby-players li.rdy .rd { color: #7dffb0; opacity: 1; }
+.lobby-cd { text-align: center; font-size: 22px; font-weight: 900; color: #9ff6ff; min-height: 0; }
+.lobby-cd.on { min-height: 30px; animation: pop .3s; }
