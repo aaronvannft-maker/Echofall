@@ -11,6 +11,42 @@ export function iceConfig(settings) {
   return { iceServers: ice };
 }
 
+// Options PeerJS. ?peer=hote:port permet d'utiliser son propre serveur de mise en relation (PeerServer).
+function peerOpts(settings) {
+  const o = { config: iceConfig(settings), debug: 0 };
+  const q = new URLSearchParams(location.search).get('peer');
+  if (q) {
+    const [hp, ...path] = q.split('/'); const [host, port] = hp.split(':');
+    const local = host === 'localhost' || host === '127.0.0.1';
+    Object.assign(o, { host, port: +port || (local ? 9000 : 443), path: '/' + path.join('/'), secure: !local });
+  }
+  return o;
+}
+
+// PeerJS (canal JSON) refuse tout message de plus de ~16 Ko : le message de début de partie
+// (liste de tout le butin) en fait ~30. Les gros messages sont donc découpés en morceaux puis recollés.
+const CHUNK = 6000; // caractères : même échappés, chaque morceau reste sous la limite
+let chunkSeq = 0;
+function sendChunked(conn, m) {
+  const s = JSON.stringify(m);
+  if (s.length <= CHUNK) { conn.send(m); return; }
+  const id = ++chunkSeq, n = Math.ceil(s.length / CHUNK);
+  for (let i = 0; i < n; i++) conn.send({ t: '#', id, i, n, d: s.slice(i * CHUNK, (i + 1) * CHUNK) });
+}
+class Reassembler {
+  constructor() { this.parts = new Map(); }
+  // Renvoie le message complet, ou null tant qu'il manque des morceaux
+  push(d) {
+    if (!d || d.t !== '#') return d;
+    let p = this.parts.get(d.id);
+    if (!p) { p = { n: d.n, got: 0, a: new Array(d.n) }; this.parts.set(d.id, p); }
+    if (p.a[d.i] == null) { p.a[d.i] = d.d; p.got++; }
+    if (p.got < p.n) return null;
+    this.parts.delete(d.id);
+    try { return JSON.parse(p.a.join('')); } catch (e) { console.warn('Message réseau illisible', e); return null; }
+  }
+}
+
 // Client local de l'hôte : parle directement au serveur dans la même page
 export class LoopbackNet {
   constructor(server) {
@@ -26,7 +62,7 @@ export class PeerHost {
   constructor(server, code, settings) { this.server = server; this.code = code; this.settings = settings; this.conns = new Set(); this.onError = null; }
   start() {
     return new Promise((resolve, reject) => {
-      const peer = new Peer(NET_PREFIX + this.code, { config: iceConfig(this.settings), debug: 0 });
+      const peer = new Peer(NET_PREFIX + this.code, peerOpts(this.settings));
       this.peer = peer;
       let opened = false;
       const to = setTimeout(() => { if (!opened) reject(new Error('Délai dépassé : serveur de mise en relation injoignable.')); }, 12000);
@@ -38,13 +74,16 @@ export class PeerHost {
       peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* ignore */ } });
       peer.on('connection', (conn) => {
         let cid = null;
+        const rx = new Reassembler();
         conn.on('open', () => {
           this.conns.add(conn);
-          cid = this.server.addClient((m) => { if (conn.open) conn.send(m); });
+          cid = this.server.addClient((m) => { if (conn.open) sendChunked(conn, m); });
         });
-        conn.on('data', (d) => { if (cid != null) this.server.onMessage(cid, d); });
+        conn.on('data', (d) => { const m = rx.push(d); if (m && cid != null) this.server.onMessage(cid, m); });
         const bye = () => { if (cid != null) { this.server.removeClient(cid); cid = null; } this.conns.delete(conn); };
-        conn.on('close', bye); conn.on('error', bye);
+        conn.on('close', bye);
+        // Une erreur d'envoi ne doit pas éjecter le joueur ; seule une connexion réellement fermée le fait.
+        conn.on('error', (e) => { console.warn('Connexion joueur :', e && (e.type || e.message)); if (!conn.open) bye(); });
       });
     });
   }
@@ -55,7 +94,7 @@ export class PeerClient {
   constructor(settings) { this.settings = settings; this.onMessage = null; this.onClose = null; }
   connect(code) {
     return new Promise((resolve, reject) => {
-      const peer = new Peer(undefined, { config: iceConfig(this.settings), debug: 0 });
+      const peer = new Peer(undefined, peerOpts(this.settings));
       this.peer = peer;
       let done = false;
       const fail = (e) => { if (!done) { done = true; clearTimeout(to); reject(e); } };
@@ -68,14 +107,15 @@ export class PeerClient {
       peer.on('open', () => {
         const conn = peer.connect(NET_PREFIX + code.toUpperCase(), { reliable: true, serialization: 'json' });
         this.conn = conn;
+        const rx = new Reassembler();
         conn.on('open', () => { done = true; clearTimeout(to); resolve(); });
-        conn.on('data', (d) => this.onMessage && this.onMessage(d));
+        conn.on('data', (d) => { const m = rx.push(d); if (m && this.onMessage) this.onMessage(m); });
         conn.on('close', () => this.onClose && this.onClose("La connexion avec l'hôte a été perdue."));
-        conn.on('error', () => this.onClose && this.onClose("La connexion avec l'hôte a été perdue."));
+        conn.on('error', (e) => { console.warn('Connexion hôte :', e && (e.type || e.message)); if (!conn.open && this.onClose) this.onClose("La connexion avec l'hôte a été perdue."); });
       });
     });
   }
-  send(m) { if (this.conn && this.conn.open) this.conn.send(m); }
+  send(m) { if (this.conn && this.conn.open) sendChunked(this.conn, m); }
   close() { this.onClose = null; try { this.conn && this.conn.close(); } catch (e) { /* ignore */ } try { this.peer && this.peer.destroy(); } catch (e) { /* ignore */ } }
 }
 

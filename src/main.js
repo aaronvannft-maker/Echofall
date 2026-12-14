@@ -246,11 +246,14 @@ class App {
         else { if (this.lobby) this.ui.renderLobby(this.lobby, this.isHost); this.ui.show('lobby'); }
         break;
       case 'chat': break;
-      default: if (this.game) this.game.onMsg(m);
+      default:
+        if (this.game) this.game.onMsg(m);
+        else if (this.pendingMsgs && m.t !== 's' && this.pendingMsgs.length < 4000) this.pendingMsgs.push(m);
     }
   }
   startGame(m) {
     this.endGame();
+    this.pendingMsgs = [];
     this.waitingAssets = this.assetPct < 1;
     this.ui.loading(this.waitingAssets ? `Chargement des modèles… ${Math.round(this.assetPct * 100)} %` : "Génération de l'archipel…");
     this.assetsP.then(() => { this.waitingAssets = false; this.ui.loading("Génération de l'archipel…"); setTimeout(() => this.launchGame(m), 30); });
@@ -261,6 +264,8 @@ class App {
       try {
         this.game = new Game(this, m, this.isHost && this.server ? this.server.world : null);
       } catch (e) { console.error(e); alert('Erreur au lancement : ' + e.message); this.quit(); return; }
+      const pend = this.pendingMsgs || []; this.pendingMsgs = null;
+      for (const pm of pend) { try { this.game.onMsg(pm); } catch (e) { console.error(e); } }
       this.ui.show(null);
       this.paused = false;
       if (this.input.touch) this.input.touch.setVisible(true);
