@@ -6,6 +6,7 @@ import '@fontsource/fredoka/700.css';
 import './styles.css';
 import './blocky.css';
 import * as THREE from 'three';
+import { makeGliderModel, makeHands, gliderById, gloveById, GLIDERS, GLOVES } from './gear.js';
 import { loadSettings, saveSettings, DEFAULTS, DEFAULT_BINDS, isTouch, IS_MOBILE } from './settings.js';
 import { Audio } from './audio.js';
 import { Input, TouchControls } from './input.js';
@@ -102,6 +103,8 @@ class App {
     this.input = new Input(this);
     this.progress = new Progress();
     { const k = skinById(this.settings.skin); if (!this.progress.skinUnlocked(k)) this.settings.skin = k.base; }
+    if (this.progress.level < gliderById(this.settings.glider).lvl) this.settings.glider = 0;
+    if (this.progress.level < gloveById(this.settings.gloves).lvl) this.settings.gloves = 0;
     this.thumbs = new Map(); this.thumbQ = [];
     this.ui = new UI(this);
     this.useTouch = this.settings.touchMode === 'on' || (this.settings.touchMode === 'auto' && isTouch());
@@ -211,7 +214,12 @@ class App {
       }
       case 'start': this.net.send({ t: 'go' }); break;
       case 'locker': case 'profile': this.stack.push(this.ui.current); this.ui.show(act); break;
-      case 'equip': { const k = skinById(this.ui.lkSel); if (this.progress.skinUnlocked(k)) { this.settings.skin = k.id; this.saveSettings(); this.sendLook(); this.ui.renderLocker(); this.audio.play('ui'); } break; }
+      case 'equip': {
+        const tab = this.ui.lkTab || 'skin', id = this.ui.lkSel | 0;
+        if (tab === 'skin') { const k = skinById(id); if (!this.progress.skinUnlocked(k)) break; this.settings.skin = k.id; }
+        else { const d = (tab === 'glider' ? gliderById : gloveById)(id); if (this.progress.level < (d.lvl || 1)) break; this.settings[tab === 'glider' ? 'glider' : 'gloves'] = d.id; }
+        this.saveSettings(); this.sendLook(); this.ui.renderLocker(); this.updateShowcase(); this.audio.play('ui'); break;
+      }
       case 'lbcfg': document.getElementById('lobby-cfg').classList.toggle('hidden'); break;
       case 'ready': { const me = this.myLobbyEntry(); this.net.send({ t: 'ready', v: !(me && me.ready) }); break; }
       case 'leave': this.quit(); break;
@@ -238,16 +246,18 @@ class App {
   }
   sendCfg(s) { if (this.net) this.net.send({ t: 'cfg', s }); }
   hello() { this.net.send({ t: 'hello', name: this.settings.name, color: this.settings.color, ...this.lookMsg() }); }
-  lookMsg() { return { skin: this.settings.skin | 0, title: this.progress.titleName(), level: this.progress.level }; }
+  lookMsg() { return { skin: this.settings.skin | 0, glider: this.settings.glider | 0, title: this.progress.titleName(), level: this.progress.level }; }
   // ---------- Vitrine 3D (salon, casier) ----------
   updateShowcase() {
     if (!this.showcase) return;
     const cur = this.ui.current;
     if (cur === 'locker') {
-      this.showcase.setPlayers([{ key: 'me', skin: this.ui.lkSel ?? (this.settings.skin | 0), color: this.settings.color, name: this.settings.name, ready: false }]);
+      const tab = this.ui.lkTab || 'skin';
+      this.showcase.gliderPreview = tab === 'glider';
+      this.showcase.setPlayers([{ key: 'me', skin: tab === 'skin' ? this.ui.lkSel ?? (this.settings.skin | 0) : this.settings.skin | 0, glider: tab === 'glider' ? this.ui.lkSel | 0 : this.settings.glider | 0, color: this.settings.color, name: this.settings.name, ready: false }]);
     } else if (cur === 'lobby' && this.lobby) {
       const ps = this.lobby.players.slice().sort((a, b) => (b.cid === this.myCid) - (a.cid === this.myCid));
-      this.showcase.setPlayers(ps.map((p) => ({ key: 'p' + p.cid, skin: p.skin | 0, color: p.color, ready: p.ready, name: p.name, sub: `Niv. ${p.level || 1} · ${p.title || 'Voyageur'}`, host: p.host, me: p.cid === this.myCid, showReady: true })));
+      this.showcase.setPlayers(ps.map((p) => ({ key: 'p' + p.cid, skin: p.skin | 0, color: p.color, ready: p.ready, name: p.name, sub: `Niv. ${p.level || 1} · ${p.title || 'Voyageur'}`, host: p.host, me: p.cid === this.myCid, showReady: true, glider: p.glider | 0 })));
     }
   }
   // vignette d'un skin (rendue hors écran, une ou deux par image pour ne pas bloquer)
@@ -271,11 +281,28 @@ class App {
       const cv = document.createElement('canvas'); cv.width = cv.height = S;
       this.thumbRig = { sc, cam, rt, buf: new Uint8Array(S * S * 4), cv };
     }
-    const R = this.thumbRig, r = this.renderer;
-    const av = makeAvatar(PLAYER_COLORS[this.settings.color] || '#fff', id); av.group.rotation.y = Math.PI + 0.4; R.sc.add(av.group);
-    av.animate(0.4, { spd: 0, vy: 0, pitch: 0 });
+    const R = this.thumbRig, r = this.renderer, col = PLAYER_COLORS[this.settings.color] || '#fff';
+    let av, cam = R.cam;
+    if (typeof id === 'string' && id[0] === 'g') { // planeur seul, vu de trois quarts
+      const g = makeGliderModel(+id.slice(1), col); g.userData.tick(0.016, 1.3);
+      av = { group: new THREE.Group() }; av.group.add(g); g.position.y = 0.4;
+      if (!R.gcam) { R.gcam = new THREE.PerspectiveCamera(40, 1, 0.1, 50); R.gcam.position.set(2.8, 1.9, 4.4); R.gcam.lookAt(0, -0.45, 0); }
+      cam = R.gcam;
+    } else if (typeof id === 'string' && id[0] === 'h') { // gants : deux poings face à face
+      av = { group: new THREE.Group() };
+      const hs = makeHands(+id.slice(1), col, true);
+      hs.R.position.set(0.035, 0, 0); hs.R.rotation.set(0.3, -0.6, 0); hs.L.position.set(-0.035, 0, 0); hs.L.rotation.set(0.3, 0.6, 0);
+      for (const h of [hs.R, hs.L]) h.userData.fore.rotation.set(0.9, 0, 0);
+      av.group.add(hs.R, hs.L);
+      if (!R.hcam) { R.hcam = new THREE.PerspectiveCamera(35, 1, 0.01, 10); R.hcam.position.set(0, 0.07, -0.26); R.hcam.lookAt(0, 0.0, 0); }
+      cam = R.hcam;
+    } else {
+      av = makeAvatar(col, id); av.group.rotation.y = Math.PI + 0.4;
+      av.animate(0.4, { spd: 0, vy: 0, pitch: 0 });
+    }
+    R.sc.add(av.group);
     const prev = r.getRenderTarget(), cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha();
-    r.setRenderTarget(R.rt); r.setClearColor(0x000000, 0); r.clear(); r.render(R.sc, R.cam);
+    r.setRenderTarget(R.rt); r.setClearColor(0x000000, 0); r.clear(); r.render(R.sc, cam);
     r.readRenderTargetPixels(R.rt, 0, 0, S, S, R.buf);
     r.setRenderTarget(prev); r.setClearColor(cc, ca);
     R.sc.remove(av.group); if (av.dispose) av.dispose();
@@ -284,6 +311,7 @@ class App {
     ctx.putImageData(img, 0, 0);
     return R.cv.toDataURL('image/png');
   }
+  clearGearThumbs() { for (const k of [...this.thumbs.keys()]) if (typeof k === 'string') this.thumbs.delete(k); }
   sendLook() { if (this.net && this.lobby && !this.game) this.net.send({ t: 'look', color: this.settings.color, ...this.lookMsg() }); }
   myLobbyEntry() { return this.lobby && this.lobby.players.find((p) => p.cid === this.myCid); }
   bindNet() {

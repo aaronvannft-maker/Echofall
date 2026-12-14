@@ -410,3 +410,9 @@ body.touch .notify { top: 30%; }
 @media (max-height: 420px) { .te-bar { padding: 6px 10px; gap: 4px; } .te-bar b { font-size: 16px; } .te-tools .btn { padding: 6px 9px; font-size: 11px; } }
 .bind button.none { opacity: .55; font-style: italic; }
 .bind-msg { min-height: 1.2em; color: var(--gold); font-weight: 700; margin: 0 0 4px; }
+
+/* ===== Casier : onglets + aperçu des gants ===== */
+.lk-tabs { margin: 2px 0 10px; }
+.lk-big { display: block; width: 150px; height: 150px; margin: 4px auto 8px; border-radius: 18px; border: 3px solid rgba(255,255,255,.25); background: radial-gradient(circle at 50% 35%, rgba(255,255,255,.2), rgba(14,6,36,.5)); box-shadow: 0 4px 0 rgba(13,5,36,.55); }
+.lk-big.hidden { display: none; }
+@media (max-height: 560px) { .lk-big { width: 90px; height: 90px; } }

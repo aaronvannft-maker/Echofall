@@ -1,5 +1,6 @@
 // Interface : menus, HUD, cartes, inventaire
 import { SKINS, RARITIES, skinById } from './skins.js';
+import { GLIDERS, GLOVES } from './gear.js';
 import { TITLES, MASTERY, masteryOf, xpToNext } from './progress.js';
 import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER_COLORS, BIOMES, VERSION, BUILD, HEX_R, F, ECHO } from './config.js';
 import { hexCorners } from './world.js';
@@ -180,10 +181,12 @@ export class UI {
     <section id="scr-locker" class="screen sc">
       <div class="panel lk-panel">
         <div class="lk-head"><h2>Casier</h2><span class="muted" id="lk-count"></span></div>
+        <div class="tabs lk-tabs" id="lk-tabs"><button data-lkt="skin">Skins</button><button data-lkt="glider">Planeurs</button><button data-lkt="gloves">Gants</button></div>
         <div class="lk-grid" id="lk-grid"></div>
       </div>
       <div class="lk-side">
         <div class="lk-name"><small id="lk-rar"></small><b id="lk-skin"></b><span id="lk-lock"></span></div>
+        <img class="lk-big hidden" id="lk-big" alt="">
         <div class="swatches lk-colors" id="lk-colors"></div>
         <div class="row"><button class="btn" data-act="back">Retour</button><button class="btn primary" data-act="equip" id="lk-equip">Équiper</button></div>
       </div>
@@ -248,7 +251,7 @@ export class UI {
     this.menus.classList.toggle('on', !!name);
     this.current = name;
     if (name === 'settings') this.renderSettings();
-    if (name === 'locker') { this.lkSel = this.settings.skin | 0; this.renderLocker(); }
+    if (name === 'locker') { this.lkTab = 'skin'; this.lkSel = this.settings.skin | 0; this.renderLocker(); }
     if (name === 'profile') this.renderProfile();
     if (name === 'main') this.renderLevelCard();
     if (this.app.updateShowcase) this.app.updateShowcase();
@@ -263,30 +266,46 @@ export class UI {
     const el = $('#lvl-card'); if (!el) return;
     el.innerHTML = `<span class="lv">${i.level}</span><span class="lt"><b>${esc(P.titleName())}</b><i class="xpbar"><i style="width:${(i.into / i.need) * 100}%"></i></i><small>${i.into} / ${i.need} XP · Défis ${done}/${ch.length}</small></span>`;
   }
-  // ===== Casier =====
+  // ===== Casier : skins, planeurs, gants =====
+  lkEquipped(tab = this.lkTab) { const s = this.settings; return tab === 'glider' ? s.glider | 0 : tab === 'gloves' ? s.gloves | 0 : s.skin | 0; }
   renderLocker() {
-    const P = this.app.progress, s = this.settings;
-    if (this.lkSel == null) this.lkSel = s.skin | 0;
-    const unl = SKINS.filter((k) => P.skinUnlocked(k)).length;
-    $('#lk-count').textContent = `${unl}/${SKINS.length} débloqués`;
-    const order = ['commun', 'rare', 'epique', 'legendaire'];
-    const list = SKINS.slice().sort((a, b) => order.indexOf(a.rar) - order.indexOf(b.rar) || (a.lvl || 0) - (b.lvl || 0));
-    $('#lk-grid').innerHTML = list.map((k) => {
-      const ok = P.skinUnlocked(k);
-      return `<button class="lk-card ${k.id === this.lkSel ? 'sel' : ''} ${k.id === (s.skin | 0) ? 'eq' : ''} ${ok ? '' : 'lock'}" data-skin="${k.id}" style="--r:${RARITIES[k.rar].color}">
-        <img alt="" data-thumb="${k.id}" src="${this.app.skinThumb(k.id) || ''}"><span>${esc(k.name)}</span>${ok ? '' : `<em>🔒 ${esc(P.unlockText(k))}</em>`}</button>`;
+    const P = this.app.progress, s = this.settings, tab = this.lkTab || 'skin';
+    if (this.lkSel == null) this.lkSel = this.lkEquipped();
+    $('#lk-tabs').querySelectorAll('[data-lkt]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.lkt === tab);
+      b.onclick = () => { if (this.lkTab === b.dataset.lkt) return; this.lkTab = b.dataset.lkt; this.lkSel = this.lkEquipped(); this.click(); this.renderLocker(); this.app.updateShowcase(); };
+    });
+    const gearOk = (d) => P.level >= (d.lvl || 1);
+    let items, ok, sel, thumb, rarOf;
+    if (tab === 'skin') {
+      const order = ['commun', 'rare', 'epique', 'legendaire'];
+      items = SKINS.slice().sort((a, b) => order.indexOf(a.rar) - order.indexOf(b.rar) || (a.lvl || 0) - (b.lvl || 0));
+      ok = (k) => P.skinUnlocked(k); thumb = (k) => k.id; rarOf = (k) => RARITIES[k.rar];
+    } else {
+      items = tab === 'glider' ? GLIDERS : GLOVES;
+      ok = gearOk; thumb = (k) => (tab === 'glider' ? 'g' : 'h') + k.id;
+      rarOf = (k) => RARITIES[k.lvl >= 30 ? 'legendaire' : k.lvl >= 15 ? 'epique' : k.lvl > 1 ? 'rare' : 'commun'];
+    }
+    const eqId = this.lkEquipped();
+    $('#lk-count').textContent = `${items.filter(ok).length}/${items.length} débloqués`;
+    $('#lk-grid').innerHTML = items.map((k) => {
+      const u = ok(k);
+      return `<button class="lk-card ${k.id === this.lkSel ? 'sel' : ''} ${k.id === eqId ? 'eq' : ''} ${u ? '' : 'lock'}" data-skin="${k.id}" style="--r:${rarOf(k).color}">
+        <img alt="" data-thumb="${thumb(k)}" src="${this.app.skinThumb(thumb(k)) || ''}"><span>${esc(k.name)}</span>${u ? '' : `<em>🔒 ${esc(tab === 'skin' ? P.unlockText(k) : 'Niveau ' + k.lvl)}</em>`}</button>`;
     }).join('');
     $('#lk-grid').querySelectorAll('[data-skin]').forEach((b) => b.addEventListener('click', () => { this.lkSel = +b.dataset.skin; this.click(); this.renderLocker(); this.app.updateShowcase(); }));
-    const k = skinById(this.lkSel), ok = P.skinUnlocked(k);
-    $('#lk-rar').textContent = RARITIES[k.rar].label; $('#lk-rar').style.color = RARITIES[k.rar].color;
+    const k = items.find((x) => x.id === this.lkSel) || items[0], u = ok(k), R = rarOf(k);
+    $('#lk-rar').textContent = tab === 'skin' ? R.label : (tab === 'glider' ? 'Planeur · ' : 'Gants · ') + R.label; $('#lk-rar').style.color = R.color;
     $('#lk-skin').textContent = k.name;
-    $('#lk-lock').textContent = ok ? (k.id === (s.skin | 0) ? 'Équipé' : '') : `🔒 ${P.unlockText(k)}`;
-    const eq = $('#lk-equip'); eq.disabled = !ok || k.id === (s.skin | 0); eq.textContent = k.id === (s.skin | 0) ? 'Équipé ✓' : 'Équiper';
+    $('#lk-lock').textContent = u ? (k.id === eqId ? 'Équipé' : (k.desc || '')) : `🔒 ${tab === 'skin' ? P.unlockText(k) : 'Niveau ' + k.lvl}`;
+    const big = $('#lk-big'); big.classList.toggle('hidden', tab !== 'gloves');
+    if (tab === 'gloves') { big.dataset.thumb = thumb(k); big.src = this.app.skinThumb(thumb(k)) || ''; }
+    const eq = $('#lk-equip'); eq.disabled = !u || k.id === eqId; eq.textContent = k.id === eqId ? 'Équipé ✓' : 'Équiper';
     const sw = $('#lk-colors');
     sw.innerHTML = PLAYER_COLORS.map((c, i) => `<button data-c="${i}" class="${i === s.color ? 'on' : ''}" style="background:${c}" aria-label="Couleur ${i + 1}"></button>`).join('');
-    sw.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { s.color = +b.dataset.c; this.app.saveSettings(); this.renderSwatches(); this.renderLocker(); this.app.sendLook(); this.app.updateShowcase(); this.click(); }));
+    sw.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { s.color = +b.dataset.c; this.app.saveSettings(); this.app.clearGearThumbs(); this.renderSwatches(); this.renderLocker(); this.app.sendLook(); this.app.updateShowcase(); this.click(); }));
   }
-  refreshThumbs() { this.menus.querySelectorAll('img[data-thumb]').forEach((im) => { if (!im.getAttribute('src')) { const u = this.app.skinThumb(+im.dataset.thumb); if (u) im.src = u; } }); }
+  refreshThumbs() { this.menus.querySelectorAll('img[data-thumb]').forEach((im) => { if (!im.getAttribute('src')) { const t = im.dataset.thumb, u = this.app.skinThumb(/^\d+$/.test(t) ? +t : t); if (u) im.src = u; } }); }
   // ===== Profil : niveau, défis, stats, maîtrise, titres =====
   renderProfile() {
     const P = this.app.progress, p = P.p, st = p.stats, i = P.info(), nx = P.nextUnlock();

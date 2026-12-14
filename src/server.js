@@ -28,7 +28,7 @@ export class Server {
   // ---------- Connexions ----------
   addClient(send) {
     const cid = this.nextCid++;
-    this.clients.set(cid, { cid, send, name: '?', color: 0, skin: 0, title: '', level: 1, joined: false, ready: false, actor: 0, loaded: true, startSent: 0, startTries: 0 });
+    this.clients.set(cid, { cid, send, name: '?', color: 0, skin: 0, glider: 0, title: '', level: 1, joined: false, ready: false, actor: 0, loaded: true, startSent: 0, startTries: 0 });
     if (this.hostCid == null) this.hostCid = cid;
     return cid;
   }
@@ -85,11 +85,12 @@ export class Server {
   }
   setLook(c, m) {
     if (Number.isFinite(m.skin)) c.skin = clamp(m.skin | 0, 0, 999);
+    if (Number.isFinite(m.glider)) c.glider = clamp(m.glider | 0, 0, 99);
     if (typeof m.title === 'string') c.title = m.title.replace(/[<>]/g, '').slice(0, 28);
     if (Number.isFinite(m.level)) c.level = clamp(m.level | 0, 1, 999);
   }
   sendLobby() {
-    const players = [...this.clients.values()].filter((c) => c.joined).map((c) => ({ cid: c.cid, name: c.name, color: c.color, skin: c.skin, title: c.title, level: c.level, ready: c.ready, host: c.cid === this.hostCid }));
+    const players = [...this.clients.values()].filter((c) => c.joined).map((c) => ({ cid: c.cid, name: c.name, color: c.color, skin: c.skin, glider: c.glider | 0, title: c.title, level: c.level, ready: c.ready, host: c.cid === this.hostCid }));
     const cd = this.countdownAt ? Math.max(0, (this.countdownAt - performance.now()) / 1000) : null;
     this.broadcast({ t: 'lobby', players, settings: this.settings, code: this.code, cd });
   }
@@ -136,10 +137,10 @@ export class Server {
     this.lootId = 1; this.shardId = 1; this.relicN = 0; this.stormAcc = 0;
     const humans = [...this.clients.values()].filter((c) => c.joined);
     const list = []; let id = 1;
-    for (const c of humans) { const a = this.newActor(id++, c.name, c.color, false); a.cid = c.cid; a.skin = c.skin; a.title = c.title; a.level = c.level; c.actor = a.id; list.push(a); }
+    for (const c of humans) { const a = this.newActor(id++, c.name, c.color, false); a.cid = c.cid; a.skin = c.skin; a.glider = c.glider | 0; a.title = c.title; a.level = c.level; c.actor = a.id; list.push(a); }
     const total = Math.max(this.settings.fill, humans.length);
     const names = this.rng.shuffle(BOT_NAMES.slice());
-    for (let k = humans.length; k < total; k++) { const b = this.newActor(id++, names[k % names.length], this.rng.int(0, PLAYER_COLORS.length - 1), true); b.skin = this.rng.int(0, 999); list.push(b); }
+    for (let k = humans.length; k < total; k++) { const b = this.newActor(id++, names[k % names.length], this.rng.int(0, PLAYER_COLORS.length - 1), true); b.skin = this.rng.int(0, 999); b.glider = this.rng.int(0, 99); list.push(b); }
     const ts = this.settings.mode;
     list.forEach((a, i) => { a.team = Math.floor(i / ts) + 1; });
     for (const a of list) this.actors.set(a.id, a);
@@ -147,7 +148,7 @@ export class Server {
     for (const cr of this.world.crates) this.crates.set(cr.id, { id: cr.id, x: cr.x, y: cr.y, z: cr.z, hex: cr.hex, opened: false, landAt: 0, q: 1 });
     this.relicTimes = RELIC_TIMES.map((t) => t * this.settings.speed);
     this.phase = 'match'; this.t0 = performance.now(); this.time = 0; this.snapAcc = 0; this.ended = false; this.countdownAt = 0;
-    this.actorInfo = list.map((a) => ({ id: a.id, name: a.name, color: a.color, team: a.team, bot: a.bot, skin: a.skin | 0, title: a.title || '', level: a.level || 0 }));
+    this.actorInfo = list.map((a) => ({ id: a.id, name: a.name, color: a.color, team: a.team, bot: a.bot, skin: a.skin | 0, glider: a.glider | 0, title: a.title || '', level: a.level || 0 }));
     for (const c of humans) { c.ready = false; c.loaded = c.cid === this.hostCid; c.startTries = 0; this.sendStart(c); }
   }
   // Message de départ (renvoyé tant que le joueur n'a pas confirmé être entré en partie)

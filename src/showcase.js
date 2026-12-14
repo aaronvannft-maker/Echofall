@@ -53,12 +53,12 @@ export class Showcase {
     entries.forEach((e, i) => {
       keep.add(e.key);
       let s = this.slots.get(e.key);
-      if (s && (s.skin !== e.skin || s.color !== e.color)) { this.root.remove(s.av.group); s.av.dispose && s.av.dispose(); s.tag.remove(); this.slots.delete(e.key); s = null; }
+      if (s && (s.skin !== e.skin || s.color !== e.color || s.glider !== (e.glider | 0))) { this.root.remove(s.av.group); s.av.dispose && s.av.dispose(); s.tag.remove(); this.slots.delete(e.key); s = null; }
       if (!s) {
-        const av = makeAvatar(PLAYER_COLORS[e.color] || '#fff', e.skin);
+        const av = makeAvatar(PLAYER_COLORS[e.color] || '#fff', e.skin, e.glider | 0);
         av.group.rotation.y = Math.PI; this.root.add(av.group);
         const tag = document.createElement('div'); tag.className = 'sc-tag'; this.tags.appendChild(tag);
-        s = { av, key: e.key, skin: e.skin, color: e.color, ready: false, tag, x: 0, z: 0, fresh: true };
+        s = { av, key: e.key, skin: e.skin, color: e.color, glider: e.glider | 0, ready: false, tag, x: 0, z: 0, fresh: true };
         this.slots.set(e.key, s);
         if (av.emote) setTimeout(() => av.emote('jump'), 80);
       }
@@ -89,7 +89,10 @@ export class Showcase {
       const me = this.slots.values().next().value;
       if (me) me.av.group.rotation.y = Math.PI + Math.sin(this.spin) * 0.9 + this.spin * 0;
       // le personnage entier, au centre de la zone libre à droite, au-dessus du panneau d'équipement
-      const d = 7.4; tx = -0.5 * d * Math.tan((this.cam.fov * Math.PI) / 360) * aspect; ty = 1.15; tz = d; lx = tx; ly = 0.2; lz = 0;
+      // aperçu de planeur : on recule et on remonte pour voir l'aile au-dessus du voyageur
+      const gl = this.gliderPreview ? 1 : 0;
+      this.glK = (this.glK || 0) + (gl - (this.glK || 0)) * Math.min(1, dt * 4);
+      const d = 7.4 + this.glK * 3.2; tx = -0.5 * d * Math.tan((this.cam.fov * Math.PI) / 360) * aspect; ty = 1.15 + this.glK * 1.6; tz = d; lx = tx; ly = 0.2 + this.glK * 1.5; lz = 0;
     } else {
       // tout le monde dans le champ : on recule selon le nombre de joueurs et la largeur de l'écran
       const n = this.count || 1;
@@ -106,7 +109,9 @@ export class Showcase {
     for (const s of this.slots.values()) {
       const g = s.av.group;
       g.position.x += (s.x - g.position.x) * Math.min(1, dt * 4); g.position.z += (s.z - g.position.z) * Math.min(1, dt * 4);
-      s.av.animate(dt, { spd: 0, vy: 0, pitch: 0 });
+      const glide = this.mode === 'locker' && !!this.gliderPreview;
+      s.av.glider.visible = glide;
+      s.av.animate(dt, { spd: 0, vy: 0, pitch: 0, glide });
       // étiquette au-dessus de la tête
       v.set(g.position.x, 2.25, g.position.z).add(P).project(this.cam);
       const show = this.mode === 'lobby' && v.z < 1;

@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HEX_R, RARITY, AMMO, ITEMS, BIOMES } from './config.js';
 import { hexCorners, hexNorm, INR } from './world.js';
 import { RNG } from './util.js';
-import { staticGeo, makeGunModel, makeCharAvatar, makeCrateModel, makeShipModel, makeGrenadeModel, makeGlider, hasModel } from './assets.js';
+import { staticGeo, makeGunModel, makeCharAvatar, makeCrateModel, makeShipModel, makeGrenadeModel, makeGliderMount, hasModel } from './assets.js';
 
 const _c = new THREE.Color();
 export const SUN_DIR = new THREE.Vector3(-0.55, 0.32, -0.77).normalize();
@@ -476,12 +476,12 @@ export function makeBeam(color) {
   return m;
 }
 
-export function makeAvatar(color, skin = 0) {
-  const real = makeCharAvatar(skin, color);
+export function makeAvatar(color, skin = 0, glider = 0) {
+  const real = makeCharAvatar(skin, color, glider);
   if (real) return real;
-  return makeBoxAvatar(color);
+  return makeBoxAvatar(color, glider);
 }
-function makeBoxAvatar(color) {
+function makeBoxAvatar(color, gliderId = 0) {
   const g = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({ color });
   const dark = new THREE.MeshLambertMaterial({ color: '#2b2440' });
@@ -507,14 +507,14 @@ function makeBoxAvatar(color) {
   body.add(armR, armL);
   const hold = new THREE.Group(); hold.position.set(0.18, 1.3, -0.48); body.add(hold);
   // planeur
-  const glider = makeGlider(color);
+  const glider = makeGliderMount(gliderId, color);
   glider.position.y = 2.5; glider.visible = false;
   g.add(hipL, hipR, body, glider);
   g.rotation.order = 'YXZ'; // inclinaison dans l'axe du personnage, après le cap
   let phase = 0;
   return {
     group: g, hipL, hipR, body, armR, armL, hold, glider, mats: [mat, dark, visorMat], kind: 'box',
-    setColor(c) { mat.color.set(c); glider.material.color.set(c); },
+    setColor(c) { mat.color.set(c); glider.userData.rebuild(c); },
     setEcho(on, col) { for (const m of this.mats) { m.transparent = on; m.opacity = on ? 0.35 : 1; m.depthWrite = !on; } mat.color.set(on ? col : color); },
     animate(dt, st) {
       phase += dt * st.spd * 1.7;

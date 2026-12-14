@@ -1,6 +1,7 @@
 // Modèles 3D : packs CC0 (domaine public) de Kenney (kenney.nl) et Quaternius (quaternius.com).
 // Voir public/models/CREDITS.txt. Si un fichier ne charge pas, le jeu retombe sur les modèles procéduraux.
 import * as THREE from 'three';
+import { makeGliderModel } from './gear.js';
 import { skinById } from './skins.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -19,6 +20,7 @@ const STATIC = [
   'tree_oak', 'tree_fat', 'tree_pine', 'tree_pine_tall', 'tree_dark', 'tree_autumn',
   'bush', 'bush_large', 'rock_tall', 'rock_small', 'crystal', 'crystal_rock',
   'stump', 'flower_red', 'mushroom_red', 'crate', 'chest', 'cargo_ship', 'grenade',
+  'barrel', 'barrels', 'campfire', 'column', 'column_broken', 'fence', 'tent', 'log', 'generator', 'obelisk', 'rock_large', 'tree_palm',
 ];
 export const CHAR_H = 1.86; // taille d'un voyageur (m)
 
@@ -179,7 +181,7 @@ function charClips(name) {
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _ax = new THREE.Vector3(1, 0, 0), _e = new THREE.Euler();
 
 // Renvoie un avatar animé, ou null si les modèles ne sont pas chargés.
-export function makeCharAvatar(skinId, color) {
+export function makeCharAvatar(skinId, color, gliderId = 0) {
   const skin = skinById(skinId);
   const name = CHAR_VARIANTS[skin.base % CHAR_VARIANTS.length];
   if (!store.has(name)) return null;
@@ -201,7 +203,7 @@ export function makeCharAvatar(skinId, color) {
   const ws = torso.getWorldScale(new THREE.Vector3()).x || S;
   hold.scale.setScalar(0.95 / ws);
   // planeur
-  const glider = makeGlider(color);
+  const glider = makeGliderMount(gliderId, color);
   glider.position.y = 2.55; glider.visible = false;
   // pivot au centre du corps : la chute libre incline le personnage autour de son propre axe
   const pose = new THREE.Group(); pose.position.y = 0.9; model.position.y = -0.9; pose.add(model);
@@ -224,7 +226,7 @@ export function makeCharAvatar(skinId, color) {
   const limb = (n, w, x, y, z) => { const b = bones[n]; if (!b || w < 0.01) return; _q2.copy(rest[n]).multiply(_q.setFromEuler(_e.set(x, y, z))); b.quaternion.slerp(_q2, Math.min(1, w)); };
   const av = {
     group, glider, hold, mats, model, pose, kind: 'model',
-    setColor(c) { glider.material.color.set(c); glider.material.emissive.set(c).multiplyScalar(0.35); },
+    setColor(c) { glider.userData.rebuild(c); },
     setEcho(on, col) {
       if (!on) { applyBase(); return; }
       for (const m of mats) { m.transparent = true; m.opacity = 0.38; m.depthWrite = false; m.color.set(col); m.needsUpdate = true; }
@@ -280,6 +282,7 @@ export function makeCharAvatar(skinId, color) {
       tilt += (tiltT - tilt) * kf; roll += (rollT - roll) * kf;
       pose.rotation.set(-tilt + Math.sin(sway * 2.1) * 0.04 * fallW, 0, roll + Math.sin(sway * 1.3) * 0.05 * (fallW + glideW));
       glider.rotation.z = roll * 0.7;
+      if (glider.visible) glider.userData.tick(dt);
       if (fallW > 0.01 || glideW > 0.01) {
         const fl = Math.sin(sway * 9) * 0.06 * fallW; // les membres battent dans le vent
         // chute : bras écartés vers l'avant, jambes écartées et pliées vers l'arrière ; planeur : bras levés vers les suspentes
@@ -438,26 +441,15 @@ function addAccessories(group, model, bones, skin) {
   return ticks;
 }
 
-export function makeGlider(color) {
-  // aile arquée façon parapente : 10 segments
-  const pos = [], seg = 10, span = 3.4, chord = 1.25;
-  for (let i = 0; i < seg; i++) {
-    const a0 = -0.95 + (1.9 * i) / seg, a1 = -0.95 + (1.9 * (i + 1)) / seg;
-    const x0 = Math.sin(a0) * span / 2 / Math.sin(0.95), y0 = Math.cos(a0) * 0.9 - 0.9;
-    const x1 = Math.sin(a1) * span / 2 / Math.sin(0.95), y1 = Math.cos(a1) * 0.9 - 0.9;
-    pos.push(x0, y0, -chord / 2, x1, y1, -chord / 2, x1, y1, chord / 2, x0, y0, -chord / 2, x1, y1, chord / 2, x0, y0, chord / 2);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, emissive: new THREE.Color(color).multiplyScalar(0.35) }));
-  // suspentes
-  const lp = [];
-  for (const sx of [-1, -0.5, 0.5, 1]) lp.push(sx * span / 2 * 0.95, -0.3 + (Math.abs(sx) === 1 ? -0.55 : 0), 0, 0, -1.6, 0);
-  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
-  m.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#f4f0ff', transparent: true, opacity: 0.7 })));
-  return m;
+// Planeur : un support (position, visibilité, roulis) qui contient le modèle choisi (voir gear.js)
+export function makeGliderMount(gliderId, color) {
+  const mount = new THREE.Group(); let t = Math.random() * 10, inner = null;
+  const rebuild = (c) => { if (inner) mount.remove(inner); inner = makeGliderModel(gliderId, c); mount.add(inner); };
+  rebuild(color);
+  mount.userData = { rebuild, tick(dt) { t += dt; if (inner) inner.userData.tick(dt, t); } };
+  return mount;
 }
+export const makeGlider = (color) => makeGliderMount(0, color);
 
 // ---------- Caisses, coffre, vaisseau, grenade ----------
 export function makeCrateModel(relic) {

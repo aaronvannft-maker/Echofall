@@ -1,5 +1,6 @@
 // Client de jeu : rendu, joueur local, armes, objets, interpolation réseau
 import { Post } from './post.js';
+import { buildViewmodel, VM_REST, VM_ADS } from './gear.js';
 import * as THREE from 'three';
 import { World, makeSchedule, shipPath, shipPos } from './world.js';
 import { makeBody, stepBody, startGrapple } from './physics.js';
@@ -65,7 +66,7 @@ export class Game {
     // --- acteurs ---
     this.actors = new Map();
     for (const a of start.actors) {
-      const av = makeAvatar(PLAYER_COLORS[a.color] || '#ffffff', a.skin ?? a.color);
+      const av = makeAvatar(PLAYER_COLORS[a.color] || '#ffffff', a.skin ?? a.color, a.glider | 0);
       av.group.visible = false; this.scene.add(av.group);
       this.actors.set(a.id, { ...a, av, buf: [], st: 'alive', hp: 100, sh: 0, shMax: 0, f: F.ship, w: 0, r: 0, res: 0, gp: null,
         pos: new THREE.Vector3(), yaw: 0, pitch: 0, phase: 0, wkey: null, line: null, lastPos: new THREE.Vector3(), spd: 0, kills: 0 });
@@ -94,7 +95,7 @@ export class Game {
     // statistiques de la manche pour la progression (XP, défis, maîtrise)
     this.ms = { kills: 0, dmg: 0, head: 0, grapple: 0, pulse: 0, relics: 0, echo: 0, wk: {} }; this.awarded = null;
     this.kills = 0; this.lastHitT = -9; this.aimTarget = null; this.hpView = 100;
-    this.myAv = makeAvatar(PLAYER_COLORS[this.meA.color], this.meA.skin ?? this.meA.color); this.myAv.group.visible = false; this.scene.add(this.myAv.group);
+    this.myAv = makeAvatar(PLAYER_COLORS[this.meA.color], this.meA.skin ?? this.meA.color, this.meA.glider | 0); this.myAv.group.visible = false; this.scene.add(this.myAv.group);
     this.grapLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#9ff6ff' }));
     this.grapLine.frustumCulled = false; this.grapLine.visible = false; this.scene.add(this.grapLine);
     this.tips = !this.settings.tutorialDone;
@@ -988,20 +989,19 @@ export class Game {
     // viewmodel
     const showVM = !third && me.st === 'alive' && (b.mode === 'walk' || b.mode === 'grapple') && !(W.scope && this.ws.ads > 0.85);
     this.vm.visible = showVM;
-    const key = this.activeKey() + ':' + (this.activeW() ? this.activeW().rarity : 0);
+    const key = this.activeKey() + ':' + (this.activeW() ? this.activeW().rarity : 0) + ':' + (S.gloves | 0);
     if (this.vmKey !== key) {
       this.vmKey = key; this.vm.clear();
-      if (this.activeKey() === 'fists') {
-        const mk = (x) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.13), new THREE.MeshLambertMaterial({ color: PLAYER_COLORS[this.meA.color] })); m.position.set(x, -0.15, -0.42); return m; };
-        this.fistL = mk(-0.15); this.fistR = mk(0.15); this.vm.add(this.fistL, this.fistR);
-      } else { const m = makeWeaponMesh(this.activeKey(), this.activeW().rarity); m.scale.setScalar(m.userData.len ? 0.36 : 0.45); this.vm.add(m); this.vmWeapon = m; }
+      const parts = buildViewmodel(this.vm, this.activeKey(), this.activeW() ? this.activeW().rarity : 0, S.gloves | 0, PLAYER_COLORS[this.meA.color], makeWeaponMesh);
+      this.vmParts = parts; this.vmWeapon = parts.weapon;
+      if (parts.fists) { this.fistL = parts.L; this.fistR = parts.R; }
     }
     const ws = this.ws, hs = Math.hypot(b.vx, b.vz);
     const ads = ws.ads;
     const t = performance.now() / 1000;
     const swayX = S.reduceMotion ? 0 : Math.cos(this.bob) * 0.012 * Math.min(1, hs / 6) * (1 - ads);
     const swayY = S.reduceMotion ? 0 : Math.abs(Math.sin(this.bob)) * 0.012 * Math.min(1, hs / 6) * (1 - ads) + Math.sin(t * 1.5) * 0.003;
-    let px = lerp(0.16, 0, ads) + swayX, py = lerp(-0.15, -0.05, ads) - swayY, pz = lerp(-0.5, -0.38, ads) + ws.kick * 0.04;
+    let px = lerp(VM_REST[0], VM_ADS[0], ads) + swayX, py = lerp(VM_REST[1], VM_ADS[1], ads) - swayY, pz = lerp(VM_REST[2], VM_ADS[2], ads) + ws.kick * 0.035;
     let rx = ws.kick * 0.12, ry = 0;
     if (ws.reload > 0) { const k = Math.sin(Math.PI * (1 - ws.reload / ws.reloadMax)); py -= k * 0.15; rx -= k * 0.6; ry += k * 0.3; }
     if (ws.swap > 0) py -= ws.swap * 0.6;
@@ -1009,7 +1009,12 @@ export class Game {
     if (hs > 7.5 && b.onGround && ads < 0.1 && !this.use) { ry += 0.5; rx -= 0.2; px -= 0.04; }
     if (this.activeKey() === 'fists') {
       this.vm.position.set(0, -swayY, 0); this.vm.rotation.set(0, 0, 0);
-      if (this.fistR) { const p = Math.sin(Math.min(1, (0.25 - ws.punch) / 0.25) * Math.PI) * (ws.punch > 0 ? 1 : 0); this.fistR.position.z = -0.42 - p * 0.22; }
+      if (this.fistR && this.vmParts && this.vmParts.rest) {
+        const p = Math.sin(Math.min(1, (0.25 - ws.punch) / 0.25) * Math.PI) * (ws.punch > 0 ? 1 : 0), r = this.vmParts.rest;
+        const guard = Math.sin(t * 2.2) * 0.004; // garde qui respire
+        this.fistR.position.set(r.R.x - p * 0.06, r.R.y + p * 0.03 + guard, r.R.z - p * 0.2);
+        this.fistL.position.set(r.L.x, r.L.y - guard, r.L.z + p * 0.02);
+      }
     } else { this.vm.position.set(px, py, pz); this.vm.rotation.set(rx, ry, 0); }
     this.vmCam.aspect = cam.aspect; this.vmCam.updateProjectionMatrix();
   }
