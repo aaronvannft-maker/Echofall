@@ -1,0 +1,11 @@
+{
+  "name": "ECHOFALL",
+  "short_name": "ECHOFALL",
+  "description": "Battle royale FPS au-dessus du Vide",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1b1238",
+  "theme_color": "#1b1238",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

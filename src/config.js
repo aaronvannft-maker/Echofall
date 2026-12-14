@@ -1,0 +1,117 @@
+// ECHOFALL — configuration centrale du jeu
+export const VERSION = '1.0.0';
+export const NET_PREFIX = 'echofall-v1-';
+
+export const HEX_R = 60;          // rayon d'un secteur (hexagone) en mètres
+export const GRID_RADIUS = 2;     // 19 secteurs
+
+export const SHIP = { y: 190, speed: 30 };
+
+export const P = {
+  radius: 0.4, height: 1.8, crouchHeight: 1.15, eye: 1.62, crouchEye: 1.0,
+  walk: 5.4, sprint: 8.2, crouch: 2.9, jump: 6.6, gravity: 20, step: 0.55,
+  slideBoost: 11.5, slideTime: 0.95,
+  voidY: -90, maxHp: 100,
+};
+
+export const GRAPPLE = { range: 60, speed: 30, charges: 2, recharge: 9, maxTime: 1.8 };
+export const RESONANCE = { perKill: 40, perDmg: 0.2, passive: 0.35, radius: 75, duration: 6 };
+export const ECHO = { time: 40, hp: 40, shards: 3, reviveHp: 50 };
+
+export const RARITY = [
+  { key: 'C', name: 'Commun', color: '#c3cad6', mult: 1.0 },
+  { key: 'R', name: 'Rare', color: '#4aa8ff', mult: 1.12 },
+  { key: 'É', name: 'Épique', color: '#c06cff', mult: 1.25 },
+  { key: 'L', name: 'Légendaire', color: '#ffb547', mult: 1.4 },
+];
+
+export const AMMO = {
+  light: { name: 'Munitions légères', short: 'Légères', color: '#ffd76a', pack: 30, max: 210 },
+  heavy: { name: 'Munitions lourdes', short: 'Lourdes', color: '#7ef0a8', pack: 20, max: 120 },
+  shells: { name: 'Cartouches', short: 'Cartouches', color: '#ff7b6b', pack: 8, max: 40 },
+  energy: { name: "Cellules d'énergie", short: 'Énergie', color: '#7ae7ff', pack: 30, max: 150 },
+};
+export const AMMO_KEYS = Object.keys(AMMO);
+
+export const WEAPONS = {
+  fists: { name: 'Poings', cls: 'Mêlée', ammo: null, dmg: 28, rpm: 110, auto: true, mag: 0, reload: 0, hip: 0, ads: 0, range: 2.6, head: 1, recoil: 0, zoom: 1, melee: true, move: 1.05,
+    desc: 'Toujours disponibles. Rapides, mais il faut être au contact.' },
+  aiguille: { name: 'Aiguille', cls: 'Pistolet', ammo: 'light', dmg: 19, rpm: 380, auto: false, mag: 14, reload: 1.3, hip: 0.02, ads: 0.006, range: 90, head: 1.8, recoil: 0.012, zoom: 1.3, move: 1,
+    desc: 'Pistolet semi-automatique précis. Idéal pour survivre aux premières secondes.' },
+  ruche: { name: 'Ruche', cls: 'Mitraillette', ammo: 'light', dmg: 12, rpm: 880, auto: true, mag: 30, reload: 1.7, hip: 0.035, ads: 0.02, range: 55, head: 1.6, recoil: 0.006, zoom: 1.3, move: 1.05,
+    desc: 'Cadence infernale. Domine les combats en intérieur.' },
+  strate: { name: 'Strate', cls: "Fusil d'assaut", ammo: 'heavy', dmg: 19, rpm: 600, auto: true, mag: 28, reload: 2.1, hip: 0.032, ads: 0.007, range: 160, head: 1.8, recoil: 0.01, zoom: 1.7, move: 0.95,
+    desc: 'Polyvalent et stable à moyenne distance.' },
+  eventail: { name: 'Éventail', cls: 'Fusil à pompe', ammo: 'shells', dmg: 11, pellets: 9, rpm: 72, auto: false, mag: 6, reload: 2.6, hip: 0.09, ads: 0.065, range: 28, head: 1.5, recoil: 0.05, zoom: 1.15, move: 0.95,
+    desc: '9 plombs en éventail. Dévastateur à bout portant.' },
+  lancier: { name: 'Lancier', cls: 'Fusil de précision', ammo: 'heavy', dmg: 92, rpm: 44, auto: false, mag: 4, reload: 2.9, hip: 0.09, ads: 0.0006, range: 420, head: 2.0, recoil: 0.07, zoom: 4.5, scope: true, move: 0.85,
+    desc: 'Lunette x4.5. Un tir à la tête brise presque tout.' },
+  refracteur: { name: 'Réfracteur', cls: 'Rayon prismatique', ammo: 'energy', dmg: 7, rpm: 620, auto: true, mag: 45, reload: 2.3, hip: 0.012, ads: 0.006, range: 48, head: 1.3, recoil: 0.002, zoom: 1.4, beam: true, ramp: 1.9, move: 1,
+    desc: 'Rayon continu : plus tu restes sur ta cible, plus il chauffe (jusqu’à x1.9).' },
+  orage: { name: 'Orage', cls: 'Lance-orbes', ammo: 'energy', ammoPer: 5, dmg: 80, splash: 5, rpm: 55, auto: false, mag: 3, reload: 3.0, hip: 0.01, ads: 0.004, range: 200, head: 1, recoil: 0.08, zoom: 1.3, proj: { speed: 55, grav: 6 }, move: 0.9, special: true,
+    desc: 'Arme de Reliquaire. Orbe explosif à zone d’effet (5 m).' },
+};
+export const WEAPON_KEYS = ['aiguille', 'ruche', 'strate', 'eventail', 'lancier', 'refracteur', 'orage'];
+export const WEAPON_IDS = ['fists', ...WEAPON_KEYS];
+
+export const ITEMS = {
+  pansement: { name: 'Pansement', kind: 'heal', hp: 20, time: 2.2, max: 8, color: '#ff8fa3', icon: '✚', desc: '+20 PV (2,2 s)' },
+  kit: { name: 'Kit de soin', kind: 'heal', hp: 100, time: 5.5, max: 3, color: '#ff4d6d', icon: '✚', desc: 'PV au maximum (5,5 s)' },
+  cellule: { name: 'Cellule de bouclier', kind: 'shield', sh: 25, time: 2.2, max: 8, color: '#6ad8ff', icon: '⬢', desc: '+25 bouclier (2,2 s)' },
+  batterie: { name: 'Batterie de bouclier', kind: 'shield', sh: 125, time: 4.5, max: 3, color: '#2f8bff', icon: '⬢', desc: 'Bouclier au maximum (4,5 s)' },
+  onde: { name: 'Grenade à onde', kind: 'throw', max: 4, color: '#ffcf5a', icon: '◉', desc: 'Onde de choc : 35 dégâts et projection.' },
+  brume: { name: 'Grenade brume', kind: 'throw', max: 4, color: '#c9d3e6', icon: '☁', desc: 'Nuage opaque pendant 12 s.' },
+};
+export const ITEM_KEYS = Object.keys(ITEMS);
+
+// Plaques d'armure : bouclier max par rareté
+export const ARMOR_MAX = [50, 75, 100, 125];
+
+export const BIOMES = {
+  verdance: { name: 'Verdance', ground: ['#62c9a0', '#55b994', '#79d6ac'], rock: '#8b80ad', trees: [10, 16], rocks: [3, 6], crystals: [0, 2], buildings: [1, 2], ruin: 0.2,
+    leaf: ['#2fb89a', '#7be0b0', '#1f9e8a', '#5fd38e'], trunk: '#6b4a5e', crystal: ['#7af0ff'] },
+  cristaux: { name: 'Champs de Cristal', ground: ['#9d8fe0', '#8d7fd6', '#b0a3ec'], rock: '#6e62a8', trees: [2, 4], rocks: [3, 5], crystals: [9, 14], buildings: [1, 2], ruin: 0.5,
+    leaf: ['#e08ad8', '#c86fe0', '#f2a6e6'], trunk: '#5d4a7e', crystal: ['#7af0ff', '#ff7ae0', '#b7a0ff'] },
+  ruines: { name: "Ruines d'Aube", ground: ['#e8c590', '#dcb47f', '#f0d3a3'], rock: '#b59a86', trees: [2, 5], rocks: [4, 8], crystals: [0, 2], buildings: [3, 5], ruin: 0.85,
+    leaf: ['#f0a05a', '#e0784f', '#f6c46b'], trunk: '#7a5a52', crystal: ['#ffd27a'] },
+  cite: { name: 'Cité Suspendue', ground: ['#cfc7e0', '#c0b7d6', '#ddd6ec'], rock: '#9a92b8', trees: [3, 6], rocks: [0, 2], crystals: [1, 3], buildings: [4, 6], ruin: 0.0, tall: true,
+    leaf: ['#7be0b0', '#5fc9a0'], trunk: '#6b4a5e', crystal: ['#7af0ff'] },
+  braise: { name: 'Plaines de Braise', ground: ['#e88a6a', '#d9775c', '#f09b7a'], rock: '#9c5f62', trees: [1, 3], rocks: [8, 13], crystals: [2, 5], buildings: [1, 3], ruin: 0.6,
+    leaf: ['#ffcf6a', '#ff9f5a'], trunk: '#6b4048', crystal: ['#ffb35a', '#ff6a6a'] },
+};
+
+export const HEX_NAMES = [
+  'Le Verger Suspendu', "Champs d'Opale", 'Faille de Nacre', 'Le Belvédère', 'Quartier Lumen',
+  'Plaine Cendrée', 'Les Orgues', 'Bastion Ivoire', "Jardins d'Écume", "Récif d'Ambre",
+  'Halle des Échos', 'Le Sanctuaire', 'Pointe Céleste', 'Les Terrasses', 'Mont Vesper',
+  'Cratère Doux', 'Hameau Brisé', 'Port-Nuée', "L'Observatoire", 'Clairière Nova', 'Les Arches',
+];
+
+export const BOT_NAMES = ['Vesper', 'Nox', 'Kaïro', 'Lumen', 'Orion_7', 'Sable', 'Zéphyr', 'Mirage', 'Astra', 'Brume',
+  'Cobalt', 'Ember', 'Fenrir', 'Halo', 'Iris', 'Jinx', 'Kestrel', 'Lynx', 'Mistral', 'Nébula', 'Onyx', 'Pixel',
+  'Quartz', 'Rook', 'Solstice', 'Talon', 'Umbra', 'Vortex', 'Wisp', 'Xéno', 'Yuki', 'Zénith', 'Ashkii', 'Corvo', 'Dune', 'Elara'];
+
+export const PLAYER_COLORS = ['#5ef2ff', '#ff6b8b', '#ffd166', '#7cff9b', '#b388ff', '#ff9f43', '#4dabf7', '#f783ac',
+  '#a9e34b', '#e599f7', '#63e6be', '#ffa8a8'];
+
+// Flags d'état réseau
+export const F = { crouch: 1, slide: 2, fall: 4, glide: 8, ship: 16, grapple: 32, fire: 64, ads: 128, heal: 256 };
+export const ST = { alive: 0, echo: 1, dead: 2 };
+export const ST_NAMES = ['alive', 'echo', 'dead'];
+
+// Calendrier de « La Chute » (secondes, multiplié par la vitesse de partie)
+export const COLLAPSE_PLAN = [
+  { n: 6, warn: 75, fall: 105 },
+  { n: 6, warn: 140, fall: 170 },
+  { n: 3, warn: 205, fall: 230 },
+  { n: 2, warn: 260, fall: 280 },
+  { n: 1, warn: 305, fall: 325 },
+];
+export const VOID_START = 345;
+export const RELIC_TIMES = [150, 255];
+
+export function falloff(w, d) {
+  const half = w.range * 0.5;
+  if (d <= half) return 1;
+  return Math.max(0.55, 1 - 0.45 * (d - half) / half);
+}

@@ -1,0 +1,645 @@
+// Interface : menus, HUD, cartes, inventaire
+import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER_COLORS, BIOMES, VERSION, HEX_R, F, ECHO } from './config.js';
+import { hexCorners } from './world.js';
+import { shipPos } from './world.js';
+import { esc, fmtTime, clamp } from './util.js';
+import { BIND_LABELS, DEFAULT_BINDS, PALETTES, isTouch, IS_MOBILE } from './settings.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+
+const SCHEMA = [
+  { tab: 'Contrôles', items: [
+    { k: 'sens', label: 'Sensibilité souris', type: 'range', min: 0.1, max: 4, step: 0.05 },
+    { k: 'adsSens', label: 'Multiplicateur en visée', type: 'range', min: 0.2, max: 1.5, step: 0.05 },
+    { k: 'padSens', label: 'Sensibilité manette', type: 'range', min: 0.2, max: 3, step: 0.05 },
+    { k: 'invertY', label: "Inverser l'axe vertical", type: 'toggle' },
+    { k: 'adsHold', label: 'Visée : maintenir (désactivé = basculer)', type: 'toggle' },
+    { k: 'crouchToggle', label: 'Accroupi : basculer', type: 'toggle' },
+    { k: 'sprintToggle', label: 'Course : basculer', type: 'toggle' },
+    { k: 'autoSprint', label: 'Course automatique', type: 'toggle' },
+    { k: 'autoPickup', label: 'Ramassage auto. (munitions & soins)', type: 'toggle' },
+    { k: 'aimAssist', label: 'Assistance à la visée (tactile / manette)', type: 'toggle' },
+    { type: 'binds' },
+  ] },
+  { tab: 'Tactile', items: [
+    { k: 'touchMode', label: 'Contrôles tactiles', type: 'select', opts: [['auto', 'Automatique'], ['on', 'Toujours'], ['off', 'Jamais']] },
+    { k: 'touchSens', label: 'Sensibilité tactile', type: 'range', min: 0.2, max: 3, step: 0.05 },
+    { k: 'autoFire', label: 'Tir automatique sur cible', type: 'toggle' },
+    { k: 'leftFire', label: 'Bouton de tir à gauche', type: 'toggle' },
+    { k: 'buttonSize', label: 'Taille des boutons', type: 'range', min: 0.7, max: 1.5, step: 0.05 },
+    { k: 'touchOpacity', label: 'Opacité des boutons', type: 'range', min: 0.2, max: 1, step: 0.05 },
+  ] },
+  { tab: 'Graphismes', items: [
+    { k: 'quality', label: 'Qualité (ombres, détails)', type: 'select', opts: [['low', 'Basse (mobile)'], ['med', 'Moyenne'], ['high', 'Haute']], note: 'Appliqué à la prochaine manche' },
+    { k: 'renderScale', label: 'Résolution de rendu', type: 'range', min: 0.4, max: 1, step: 0.05 },
+    { k: 'fov', label: 'Champ de vision (FOV)', type: 'range', min: 60, max: 110, step: 1 },
+    { k: 'viewDist', label: "Distance d'affichage", type: 'range', min: 250, max: 1000, step: 10 },
+    { k: 'showFps', label: 'Afficher les FPS', type: 'toggle' },
+  ] },
+  { tab: 'Audio', items: [
+    { k: 'master', label: 'Volume général', type: 'range', min: 0, max: 1, step: 0.05 },
+    { k: 'sfx', label: 'Effets', type: 'range', min: 0, max: 1, step: 0.05 },
+    { k: 'music', label: 'Ambiance musicale', type: 'range', min: 0, max: 1, step: 0.05 },
+  ] },
+  { tab: 'Accessibilité', items: [
+    { k: 'colorblind', label: 'Palette daltonisme', type: 'select', opts: [['none', 'Standard'], ['protan', 'Protanopie'], ['deutan', 'Deutéranopie'], ['tritan', 'Tritanopie']] },
+    { k: 'soundViz', label: 'Visualisation des sons (tirs, pas)', type: 'toggle' },
+    { k: 'subtitles', label: 'Sous-titres des événements', type: 'toggle' },
+    { k: 'dmgNumbers', label: 'Chiffres de dégâts', type: 'toggle' },
+    { k: 'reduceMotion', label: 'Réduire les mouvements (pas de secousses)', type: 'toggle' },
+    { k: 'highContrast', label: 'HUD contrasté', type: 'toggle' },
+    { k: 'uiScale', label: "Taille de l'interface", type: 'range', min: 0.75, max: 1.5, step: 0.05 },
+    { k: 'hudOpacity', label: 'Opacité du HUD', type: 'range', min: 0.4, max: 1, step: 0.05 },
+    { k: 'crosshair', label: 'Réticule', type: 'select', opts: [['cross', 'Croix dynamique'], ['dot', 'Point'], ['circle', 'Cercle'], ['chevron', 'Chevron']] },
+    { k: 'crossColor', label: 'Couleur du réticule', type: 'color' },
+    { k: 'crossSize', label: 'Taille du réticule', type: 'range', min: 0.5, max: 2, step: 0.05 },
+  ] },
+  { tab: 'Réseau', items: [
+    { type: 'info', html: 'ECHOFALL utilise WebRTC (pair-à-pair). Si un ami n’arrive pas à rejoindre (réseau mobile strict, entreprise…), ajoute un serveur TURN.' },
+    { k: 'turnUrl', label: 'Serveur TURN (ex. turn:mon-serveur:3478)', type: 'text' },
+    { k: 'turnUser', label: 'Identifiant TURN', type: 'text' },
+    { k: 'turnPass', label: 'Mot de passe TURN', type: 'text' },
+  ] },
+];
+
+const HOWTO = `
+<h3>Le principe</h3>
+<p>Tu sautes de <b>l'Arche</b> au-dessus d'un archipel de <b>19 secteurs flottants</b>. Ramasse armes et objets, élimine les autres <b>Voyageurs</b>, et sois le dernier debout. Pas de cercle de tempête ici : <b>ce sont les îles elles-mêmes qui tombent dans le Vide</b>.</p>
+<div class="cards">
+<div class="card"><b>⚠ La Chute</b><p>Régulièrement, des secteurs deviennent <span class="warnc">instables</span> (rideau rouge). 30 s plus tard, ils s'effondrent. Le dernier secteur restant, <b>le Cœur</b>, est révélé en milieu de partie. À la fin, le Vide inflige des dégâts continus.</p></div>
+<div class="card"><b>✧ L'Écho</b><p>Éliminé une première fois avant la fin de partie ? Tu deviens un <b>Écho</b> : un fantôme qui vole. Récupère <b>3 éclats</b> en 40 s pour renaître (50 PV + pistolet). Les ennemis peuvent voir et <b>disperser</b> ton Écho.</p></div>
+<div class="card"><b>⚓ L'Ancre</b><p>Grappin à 2 charges (recharge 9 s). Vise une surface à moins de 60 m pour t'y projeter : fuir un secteur qui tombe, prendre un toit, surprendre un ennemi.</p></div>
+<div class="card"><b>◉ La Résonance</b><p>Ta jauge se remplit avec le temps, les dégâts et les éliminations. À 100 %, lance une <b>Pulsation</b> qui révèle les ennemis à 75 m pendant 6 s… mais ils sauront qu'ils sont repérés et verront ta position.</p></div>
+<div class="card"><b>⬆ Les Courants</b><p>Les colonnes de vent turquoise te soulèvent dans les airs et rouvrent ton planeur : parfait pour traverser la carte.</p></div>
+<div class="card"><b>✦ Fusion & Reliquaires</b><p>Ramasse une arme <b>identique et de même rareté</b> que la tienne pour la <b>fusionner</b> au niveau supérieur. Deux <b>Reliquaires</b> dorés tombent pendant la partie : butin légendaire et l'arme <b>Orage</b>.</p></div>
+</div>
+<h3>Mouvement</h3>
+<p>Course, <b>glissade</b> (s'accroupir en courant), saut, planeur, Ancre. Aucun dégât de chute. L'<b>onde</b> d'une grenade à onde te projette aussi : sers-t'en pour sauter très haut !</p>
+<h3>Bouclier & soins</h3>
+<p>Les <b>plaques d'armure</b> donnent un bouclier max de 50 à 125 selon la rareté. Recharge-le avec les cellules et batteries. Les pansements et kits rendent des PV.</p>
+<h3>Multijoueur</h3>
+<p>Crée un salon et partage le <b>code à 5 lettres</b> ou le lien. Jusqu'à 24 joueurs ; les places libres sont complétées par des bots. Modes Solo, Duo, Trio. L'hôte fait tourner la partie : il doit garder le jeu au premier plan.</p>
+`;
+
+export class UI {
+  constructor(app) {
+    this.app = app; this.settings = app.settings;
+    this.root = document.getElementById('ui');
+    this.mapOpen = false; this.invOpen = false;
+    this.cache = {};
+    this.buildMenus();
+    this.buildHUD();
+    this.applyStyle();
+  }
+  applyStyle() {
+    const s = this.settings, r = document.documentElement.style;
+    r.setProperty('--ui-scale', s.uiScale);
+    r.setProperty('--hud-op', s.hudOpacity);
+    r.setProperty('--cross', s.crossColor);
+    r.setProperty('--cross-size', s.crossSize);
+    const pal = PALETTES[s.colorblind] || PALETTES.none;
+    r.setProperty('--enemy', pal.enemy); r.setProperty('--warn', pal.warn); r.setProperty('--ally', pal.ally); r.setProperty('--headc', pal.head);
+    document.body.classList.toggle('hc', !!s.highContrast);
+    document.body.classList.toggle('nosubs', !s.subtitles);
+    if (this.hud) this.hud.dataset.cross = s.crosshair;
+  }
+  click() { this.app.audio.play('ui'); }
+
+  // ================= MENUS =================
+  buildMenus() {
+    const m = document.createElement('div'); m.id = 'menus';
+    m.innerHTML = `
+    <section id="scr-main" class="screen">
+      <div class="logo"><h1>ECHO<span>FALL</span></h1><p>Battle royale au-dessus du Vide</p></div>
+      <div class="menu-grid">
+        <div class="panel profile">
+          <label>Ton nom de Voyageur</label>
+          <input id="in-name" maxlength="16" autocomplete="off" spellcheck="false">
+          <label>Couleur</label>
+          <div class="swatches" id="swatches"></div>
+        </div>
+        <div class="panel actions">
+          <button class="btn primary big" data-act="solo"><b>▶ Partie rapide</b><small>Toi contre 19 bots, tout de suite</small></button>
+          <button class="btn big" data-act="host"><b>⊕ Créer un salon</b><small>Joue avec tes amis (PC & mobile)</small></button>
+          <button class="btn big" data-act="join"><b>⇥ Rejoindre un salon</b><small>Avec un code à 5 lettres</small></button>
+          <div class="row3">
+            <button class="btn" data-act="howto">Comment jouer</button>
+            <button class="btn" data-act="arsenal">Arsenal</button>
+            <button class="btn" data-act="settings">Paramètres</button>
+          </div>
+        </div>
+      </div>
+      <div class="foot">v${VERSION} · ${IS_MOBILE ? 'Tourne ton téléphone en paysage pour jouer' : 'Clavier/souris, manette ou tactile'} · <a href="#" data-act="fs">Plein écran</a></div>
+    </section>
+    <section id="scr-join" class="screen">
+      <div class="panel narrow">
+        <h2>Rejoindre un salon</h2>
+        <p class="muted">Entre le code que l'hôte t'a donné.</p>
+        <input id="in-code" class="code-input" maxlength="5" placeholder="ABCDE" autocomplete="off" spellcheck="false">
+        <div class="err" id="join-err"></div>
+        <div class="row"><button class="btn" data-act="back">Retour</button><button class="btn primary" data-act="dojoin">Rejoindre</button></div>
+      </div>
+    </section>
+    <section id="scr-lobby" class="screen">
+      <div class="panel lobby">
+        <div class="lobby-head">
+          <div><h2>Salon</h2><p class="muted" id="lobby-sub"></p></div>
+          <div class="code-box"><small>CODE</small><b id="lobby-code">-----</b><button class="btn small" data-act="copy">Copier le lien</button></div>
+        </div>
+        <div class="lobby-body">
+          <div><h4>Voyageurs <span id="lobby-count"></span></h4><ul id="lobby-players"></ul></div>
+          <div id="lobby-cfg">
+            <h4>Réglages de la manche</h4>
+            <label>Mode</label><div class="seg" data-cfg="mode"><button data-v="1">Solo</button><button data-v="2">Duo</button><button data-v="3">Trio</button></div>
+            <label>Participants (bots en complément) : <b id="fill-v"></b></label><input type="range" min="1" max="32" step="1" data-cfg="fill">
+            <label>Niveau des bots</label><div class="seg" data-cfg="botLevel"><button data-v="0">Recrue</button><button data-v="1">Vétéran</button><button data-v="2">Élite</button></div>
+            <label>Rythme de La Chute</label><div class="seg" data-cfg="speed"><button data-v="0.7">Rapide</button><button data-v="1">Normal</button><button data-v="1.3">Long</button></div>
+          </div>
+        </div>
+        <div class="err" id="lobby-err"></div>
+        <div class="row"><button class="btn" data-act="leave">Quitter</button><button class="btn primary" data-act="start" id="btn-start">Lancer la manche</button></div>
+      </div>
+    </section>
+    <section id="scr-settings" class="screen"><div class="panel wide"><h2>Paramètres</h2><div class="tabs" id="set-tabs"></div><div class="set-body" id="set-body"></div>
+      <div class="row"><button class="btn" data-act="resetset">Réinitialiser</button><button class="btn primary" data-act="back">Terminé</button></div></div></section>
+    <section id="scr-howto" class="screen"><div class="panel wide scroll"><h2>Comment jouer</h2>${HOWTO}<div id="ctrl-help"></div><div class="row"><button class="btn primary" data-act="back">Compris !</button></div></div></section>
+    <section id="scr-arsenal" class="screen"><div class="panel wide scroll"><h2>Arsenal</h2><div id="arsenal"></div><div class="row"><button class="btn primary" data-act="back">Retour</button></div></div></section>
+    <section id="scr-loading" class="screen"><div class="loading"><div class="spinner"></div><p id="load-txt">Chargement…</p></div></section>
+    <section id="scr-pause" class="screen"><div class="panel narrow">
+      <h2>Pause</h2><p class="muted">La partie continue pendant la pause.</p>
+      <button class="btn primary" data-act="resume">Reprendre</button>
+      <button class="btn" data-act="inv">Inventaire</button>
+      <button class="btn" data-act="settings">Paramètres</button>
+      <button class="btn" data-act="howto">Comment jouer</button>
+      <button class="btn" data-act="endround" id="btn-endround">Terminer la manche (retour au salon)</button>
+      <button class="btn danger" data-act="quit">Quitter la partie</button>
+    </div></section>
+    <div id="rotate"><div>⟲</div><p>Tourne ton appareil en mode paysage</p></div>`;
+    this.root.appendChild(m);
+    this.menus = m;
+    // profil
+    const name = $('#in-name'); name.value = this.settings.name;
+    name.addEventListener('input', () => { this.settings.name = name.value.trim() || 'Voyageur'; this.app.saveSettings(); });
+    this.renderSwatches();
+    m.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      e.preventDefault(); this.click();
+      this.app.menuAction(b.dataset.act);
+    });
+    $('#in-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.app.menuAction('dojoin'); });
+    $('#in-code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+    // lobby cfg
+    m.querySelectorAll('.seg').forEach((seg) => seg.addEventListener('click', (e) => {
+      const btn = e.target.closest('button'); if (!btn) return; this.click();
+      this.app.sendCfg({ [seg.dataset.cfg]: +btn.dataset.v });
+    }));
+    const fill = m.querySelector('[data-cfg=fill]');
+    fill.addEventListener('input', () => { $('#fill-v').textContent = fill.value; });
+    fill.addEventListener('change', () => this.app.sendCfg({ fill: +fill.value }));
+    this.buildArsenal();
+  }
+  renderSwatches() {
+    const sw = $('#swatches');
+    sw.innerHTML = PLAYER_COLORS.map((c, i) => `<button style="background:${c}" class="${i === this.settings.color ? 'on' : ''}" data-c="${i}" aria-label="Couleur ${i + 1}"></button>`).join('');
+    sw.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { this.settings.color = +b.dataset.c; this.app.saveSettings(); this.renderSwatches(); this.click(); }));
+  }
+  show(name) {
+    this.menus.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === 'scr-' + name));
+    this.menus.classList.toggle('on', !!name);
+    this.current = name;
+    if (name === 'settings') this.renderSettings();
+    if (name === 'howto') this.renderControlsHelp();
+  }
+  loading(txt) { this.show('loading'); $('#load-txt').textContent = txt; }
+  setErr(id, txt) { const e = $('#' + id); if (e) e.textContent = txt || ''; }
+  renderLobby(d, isHost) {
+    $('#lobby-code').textContent = d.code || '—';
+    $('#lobby-sub').textContent = isHost ? 'Tu es l’hôte. Partage le code ou le lien à tes amis.' : "En attente du lancement par l'hôte…";
+    $('#lobby-count').textContent = `(${d.players.length}/24)`;
+    $('#lobby-players').innerHTML = d.players.map((p) => `<li><i style="background:${PLAYER_COLORS[p.color]}"></i>${esc(p.name)}${p.host ? ' <span class="tag">HÔTE</span>' : ''}</li>`).join('');
+    const s = d.settings;
+    this.menus.querySelectorAll('.seg').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.v === s[seg.dataset.cfg])));
+    const fill = this.menus.querySelector('[data-cfg=fill]');
+    fill.value = s.fill; $('#fill-v').textContent = Math.max(s.fill, d.players.length);
+    $('#lobby-cfg').classList.toggle('ro', !isHost);
+    $('#btn-start').style.display = isHost ? '' : 'none';
+    this.menus.querySelector('[data-act=copy]').style.display = d.code ? '' : 'none';
+  }
+  renderSettings() {
+    const tabs = $('#set-tabs'), body = $('#set-body');
+    this.setTab = this.setTab || 0;
+    tabs.innerHTML = SCHEMA.map((t, i) => `<button class="${i === this.setTab ? 'on' : ''}" data-i="${i}">${t.tab}</button>`).join('');
+    tabs.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { this.setTab = +b.dataset.i; this.click(); this.renderSettings(); }));
+    const s = this.settings;
+    body.innerHTML = SCHEMA[this.setTab].items.map((it) => {
+      if (it.type === 'binds') return `<h4>Touches</h4><div class="binds">${Object.keys(DEFAULT_BINDS).map((a) => `<div class="bind"><span>${BIND_LABELS[a]}</span><button data-bind="${a}">${this.app.input.keyLabel(s.binds[a])}</button></div>`).join('')}</div><p class="muted">Clique sur une touche puis appuie sur la nouvelle. Les touches suivent la position physique (AZERTY/QWERTY gérés automatiquement). Échap = annuler.</p>`;
+      if (it.type === 'info') return `<p class="info">${it.html}</p>`;
+      const v = s[it.k];
+      let ctl = '';
+      if (it.type === 'range') ctl = `<input type="range" min="${it.min}" max="${it.max}" step="${it.step}" value="${v}" data-k="${it.k}"><output>${(+v).toFixed(it.step < 1 ? 2 : 0)}</output>`;
+      else if (it.type === 'toggle') ctl = `<button class="toggle ${v ? 'on' : ''}" data-k="${it.k}" role="switch" aria-checked="${!!v}"><i></i></button>`;
+      else if (it.type === 'select') ctl = `<select data-k="${it.k}">${it.opts.map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+      else if (it.type === 'color') ctl = `<input type="color" value="${v}" data-k="${it.k}">`;
+      else if (it.type === 'text') ctl = `<input type="text" value="${esc(v || '')}" data-k="${it.k}" autocomplete="off">`;
+      return `<div class="set-row"><label>${it.label}${it.note ? `<small>${it.note}</small>` : ''}</label><div class="ctl">${ctl}</div></div>`;
+    }).join('');
+    body.querySelectorAll('input[type=range]').forEach((el) => el.addEventListener('input', () => { s[el.dataset.k] = +el.value; el.nextElementSibling.textContent = (+el.value).toFixed(+el.step < 1 ? 2 : 0); this.app.settingsChanged(); }));
+    body.querySelectorAll('.toggle').forEach((el) => el.addEventListener('click', () => { s[el.dataset.k] = !s[el.dataset.k]; el.classList.toggle('on', s[el.dataset.k]); this.click(); this.app.settingsChanged(); }));
+    body.querySelectorAll('select').forEach((el) => el.addEventListener('change', () => { s[el.dataset.k] = el.value; this.app.settingsChanged(); }));
+    body.querySelectorAll('input[type=color],input[type=text]').forEach((el) => el.addEventListener('change', () => { s[el.dataset.k] = el.value.trim(); this.app.settingsChanged(); }));
+    body.querySelectorAll('[data-bind]').forEach((el) => el.addEventListener('click', () => {
+      el.textContent = '…'; el.classList.add('wait');
+      this.app.input.rebinding = (code) => {
+        this.app.input.rebinding = null;
+        if (code !== 'Escape') { for (const k in s.binds) if (s.binds[k] === code) s.binds[k] = s.binds[el.dataset.bind]; s.binds[el.dataset.bind] = code; this.app.saveSettings(); }
+        this.renderSettings();
+      };
+    }));
+  }
+  renderControlsHelp() {
+    const s = this.settings, L = (a) => `<kbd>${this.app.input.keyLabel(s.binds[a])}</kbd>`;
+    $('#ctrl-help').innerHTML = `<h3>Contrôles</h3><div class="cards">
+      <div class="card"><b>Clavier / souris</b><p>${L('forward')}${L('left')}${L('back')}${L('right')} bouger · ${L('jump')} sauter/planer · ${L('sprint')} courir · ${L('crouch')} accroupi/glissade · ${L('fire')} tirer · ${L('ads')} viser · ${L('reload')} recharger · ${L('interact')} ramasser/ouvrir · ${L('grapple')} Ancre · ${L('pulse')} Résonance · ${L('slot1')}${L('slot2')}${L('slot3')} armes · ${L('heal1')}–${L('shield2')} soins · ${L('grenade')}/${L('smoke')} grenades · ${L('ping')} marquer · ${L('map')} carte · ${L('inventory')} inventaire</p></div>
+      <div class="card"><b>Tactile</b><p>Joystick à gauche (pousse à fond pour courir), glisse à droite pour viser. Le bouton de tir sert aussi à viser en glissant. Assistance à la visée et tir automatique réglables.</p></div>
+      <div class="card"><b>Manette</b><p>Sticks : bouger / viser · RT tirer · LT viser · A sauter · B accroupi · X recharger/ramasser · Y changer d'arme · LB Ancre · RB grenade · R3 Résonance · Croix : soins, ping, inventaire · Start : pause</p></div></div>`;
+  }
+  buildArsenal() {
+    const bar = (v, max) => `<span class="bar"><i style="width:${clamp(v / max * 100, 3, 100)}%"></i></span>`;
+    const ws = WEAPON_KEYS.map((k) => {
+      const W = WEAPONS[k]; const dps = W.dmg * (W.pellets || 1) * W.rpm / 60;
+      return `<div class="wcard"><div class="wh"><b>${W.name}</b><small>${W.cls}</small></div><p>${W.desc}</p>
+      <div class="stats"><span>Dégâts</span>${bar(W.dmg * (W.pellets || 1), 100)}<span>Cadence</span>${bar(W.rpm, 900)}<span>Portée</span>${bar(W.range, 420)}<span>DPS</span>${bar(dps, 200)}</div>
+      <small class="muted">Munitions : ${AMMO[W.ammo].name} · Chargeur ${W.mag}${W.special ? ' · <b class="r3">Reliquaire uniquement</b>' : ''}</small></div>`;
+    }).join('');
+    const items = ITEM_KEYS.map((k) => `<div class="icard"><b style="color:${ITEMS[k].color}">${ITEMS[k].icon} ${ITEMS[k].name}</b><small>${ITEMS[k].desc}</small></div>`).join('');
+    const rar = RARITY.map((r, i) => `<span class="rar" style="--c:${r.color}"><b>${r.key}</b> ${r.name} · ×${r.mult.toFixed(2)} dégâts · plaque ${ARMOR_MAX[i]}</span>`).join('');
+    $('#arsenal').innerHTML = `<h3>Raretés</h3><div class="rars">${rar}</div><p class="muted">Fusion : ramasse une arme identique de même rareté pour monter d'un cran.</p><h3>Armes</h3><div class="wgrid">${ws}</div><h3>Objets</h3><div class="igrid">${items}</div>`;
+  }
+
+  // ================= HUD =================
+  buildHUD() {
+    const h = document.createElement('div'); h.id = 'hud'; h.dataset.cross = this.settings.crosshair;
+    h.innerHTML = `
+    <div class="tl"><div class="info"><span class="alive" title="Voyageurs en vie">◉ <b>0</b></span><span class="kills" title="Éliminations">✖ <b>0</b></span></div>
+      <div class="timer"><small></small><b></b></div><div class="team"></div></div>
+    <div class="compass"><div class="strip"></div><div class="cmarks"></div><div class="needle"></div><div class="hdg"></div></div>
+    <div class="hexname"></div>
+    <div class="tr"><canvas class="minimap" width="220" height="220"></canvas><div class="feed"></div></div>
+    <div class="cross"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i><i class="dot"></i><i class="ring"></i></div>
+    <div class="hitm"></div>
+    <div class="aimname"></div>
+    <div class="prompt"></div>
+    <div class="usebar"><span></span><div><i></i></div></div>
+    <div class="notify"></div>
+    <div class="tip"></div>
+    <div class="selffeed"></div>
+    <div class="bl">
+      <div class="abil"><div class="res" title="Résonance"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" class="bg"/><circle cx="20" cy="20" r="17" class="fg"/></svg><span>◉</span><kbd class="k-pulse"></kbd></div>
+        <div class="grap" title="Ancre"><span>⚓</span><div class="ch"><i></i><i></i></div><kbd class="k-grapple"></kbd></div></div>
+      <div class="vitals"><div class="shield"><div class="segs"></div><b></b></div><div class="hp"><i></i><b></b></div><div class="armor"></div></div>
+    </div>
+    <div class="items"></div>
+    <div class="br"><div class="weps"></div><div class="ammo"></div></div>
+    <div class="dirs"></div><div class="svz"></div><div class="marks"></div><div class="nums"></div>
+    <div class="flash"></div><div class="scope"><div></div></div><div class="echo-ov"><div class="echo-box"><b>ÉCHO</b><span class="et"></span><span class="es"></span></div></div>
+    <div class="spect"></div>
+    <div class="fps"></div>`;
+    this.root.appendChild(h);
+    this.hud = h;
+    const big = document.createElement('div'); big.id = 'bigmap';
+    big.innerHTML = `<div class="bm-wrap"><canvas width="900" height="900"></canvas><div class="bm-side"><h3>Carte de l'archipel</h3><div class="legend">
+      <span><i style="background:var(--warn)"></i>Secteur instable</span><span><i style="border:2px solid #ffc24a"></i>Le Cœur</span><span><i class="cy"></i>Courant ascendant</span><span><i class="gd"></i>Reliquaire</span></div>
+      <div class="sched"></div><p class="muted">Touche/clique la carte pour poser un repère.</p><button class="btn" data-close>Fermer</button></div></div>`;
+    this.root.appendChild(big); this.big = big;
+    big.querySelector('[data-close]').addEventListener('click', () => this.toggleMap(this.app.game));
+    big.querySelector('canvas').addEventListener('click', (e) => {
+      const g = this.app.game; if (!g || !this.bmT) return;
+      const r = e.target.getBoundingClientRect();
+      const mx = (e.clientX - r.left) / r.width * 900, my = (e.clientY - r.top) / r.height * 900;
+      g.placeWaypoint((mx - this.bmT.ox) / this.bmT.s, (my - this.bmT.oy) / this.bmT.s);
+    });
+    const inv = document.createElement('div'); inv.id = 'inventory'; this.root.appendChild(inv); this.inv = inv;
+    const ov = document.createElement('div'); ov.id = 'overlay'; this.root.appendChild(ov); this.ov = ov;
+    h.querySelector('.items').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-use]'); if (b && this.app.game) { e.preventDefault(); this.app.game.startUse(b.dataset.use); } });
+    h.querySelector('.weps').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-w]'); if (b && this.app.game) { e.preventDefault(); this.app.game.switchTo(+b.dataset.w); } });
+    h.querySelector('.res').addEventListener('pointerdown', (e) => { const g = this.app.game; if (g && g.meA.res >= 100) { e.preventDefault(); g.net.send({ t: 'pulse' }); } });
+    // boussole
+    let strip = '';
+    const names = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SO', 270: 'O', 315: 'NO' };
+    for (let d = -180; d <= 540; d += 15) { const n = ((d % 360) + 360) % 360; strip += `<span style="left:${(d + 180) * 3}px" class="${names[n] ? 'cd' : ''}">${names[n] || n}</span>`; }
+    h.querySelector('.strip').innerHTML = strip;
+    this.mm = h.querySelector('.minimap').getContext('2d');
+    this.bm = big.querySelector('canvas').getContext('2d');
+    this.markEls = new Map();
+  }
+  showHUD(v) { this.hud.classList.toggle('on', v); if (!v) { this.big.classList.remove('on'); this.inv.classList.remove('on'); this.mapOpen = this.invOpen = false; } }
+  modalOpen() { return this.mapOpen || this.invOpen || this.app.paused; }
+  startMatch(g) {
+    this.showHUD(true); this.ov.className = ''; this.ov.innerHTML = '';
+    this.hud.querySelector('.feed').innerHTML = ''; this.hud.querySelector('.selffeed').innerHTML = '';
+    this.cache = {};
+    this.hud.querySelector('.k-pulse').textContent = this.app.input.keyLabel(this.settings.binds.pulse);
+    this.hud.querySelector('.k-grapple').textContent = this.app.input.keyLabel(this.settings.binds.grapple);
+    this.hud.classList.toggle('teams', g.teamMode > 1);
+    this.refreshInv(g);
+    for (const el of this.markEls.values()) el.remove(); this.markEls.clear();
+    this.setSpectate(null);
+  }
+  set(key, val, fn) { if (this.cache[key] === val) return; this.cache[key] = val; fn(val); }
+  setVitals(hp, sh, shMax, armor) {
+    this.set('hp', Math.ceil(hp), (v) => { const el = this.hud.querySelector('.hp'); el.querySelector('i').style.width = v + '%'; el.querySelector('b').textContent = v; el.classList.toggle('low', v <= 30); });
+    this.set('sh', Math.ceil(sh) + '/' + shMax, () => {
+      const el = this.hud.querySelector('.shield');
+      const n = shMax / 25;
+      el.querySelector('.segs').innerHTML = Array.from({ length: Math.max(n, 2) }, (_, i) => `<i class="${i >= n ? 'none' : ''}"><u style="width:${clamp((sh - i * 25) / 25 * 100, 0, 100)}%"></u></i>`).join('');
+      el.querySelector('b').textContent = shMax ? Math.ceil(sh) : '';
+      el.classList.toggle('empty', !shMax);
+    });
+    this.set('armor', armor, (v) => { const el = this.hud.querySelector('.armor'); el.innerHTML = v >= 0 ? `<span style="color:${RARITY[v].color}">⬢</span>${RARITY[v].key}` : '<span class="muted">⬡</span>'; el.title = v >= 0 ? `Plaque ${RARITY[v].name}` : 'Aucune plaque'; });
+  }
+  setRes(v) {
+    this.set('res', Math.floor(v), (x) => {
+      const el = this.hud.querySelector('.res'); el.querySelector('.fg').style.strokeDashoffset = 106.8 * (1 - x / 100); el.classList.toggle('ready', x >= 100);
+      const tp = document.querySelector('#touch .pulse'); if (tp) { tp.classList.toggle('ready', x >= 100); tp.querySelector('small').textContent = x >= 100 ? 'PRÊT' : x + '%'; }
+    });
+  }
+  setGrapple(ch, frac) {
+    this.set('grap', ch + ':' + Math.floor(frac * 20), () => {
+      const is = this.hud.querySelectorAll('.grap .ch i');
+      is.forEach((el, i) => { el.style.setProperty('--f', i < ch ? 1 : i === ch ? frac : 0); el.classList.toggle('full', i < ch); });
+      const tg = document.querySelector('#touch .grapple small'); if (tg) tg.textContent = 'Ancre ' + ch;
+    });
+  }
+  setWeapons(g) {
+    const inv = g.inv;
+    const sig = JSON.stringify([inv.slots, inv.active, inv.ammo, inv.items, g.ws.reload > 0]);
+    this.set('weps', sig, () => {
+      const lab = (a) => g.input.lastDevice === 'touch' ? '' : `<kbd>${g.input.keyLabel(this.settings.binds[a])}</kbd>`;
+      const slot = (s, i) => {
+        if (i === 2) return `<div class="wep fists ${inv.active === 2 ? 'on' : ''}" data-w="2">${lab('slot3')}<b>Poings</b></div>`;
+        if (!s) return `<div class="wep empty" data-w="${i}">${lab('slot' + (i + 1))}<b>—</b><small>Vide</small></div>`;
+        const W = WEAPONS[s.key];
+        return `<div class="wep ${inv.active === i ? 'on' : ''}" data-w="${i}" style="--rc:${RARITY[s.rarity].color}">${lab('slot' + (i + 1))}<b>${W.name}</b><small>${RARITY[s.rarity].key} · ${W.cls}</small><em>${s.mag}<span>/${inv.ammo[W.ammo]}</span></em></div>`;
+      };
+      this.hud.querySelector('.weps').innerHTML = slot(inv.slots[0], 0) + slot(inv.slots[1], 1) + slot(null, 2);
+      const its = ['pansement', 'kit', 'cellule', 'batterie', 'onde', 'brume'];
+      const binds = { pansement: 'heal1', kit: 'heal2', cellule: 'shield1', batterie: 'shield2', onde: 'grenade', brume: 'smoke' };
+      this.hud.querySelector('.items').innerHTML = its.map((k) => `<div class="it ${inv.items[k] ? '' : 'zero'}" data-use="${k}" title="${ITEMS[k].name}"><span style="color:${ITEMS[k].color}">${ITEMS[k].icon}</span><b>${inv.items[k]}</b>${lab(binds[k])}</div>`).join('');
+      if (g.input.touch) g.input.touch.setTray(its.map((k) => `<button data-use="${k}" class="${inv.items[k] ? '' : 'zero'}"><span style="color:${ITEMS[k].color}">${ITEMS[k].icon}</span><small>${ITEMS[k].name}</small><b>${inv.items[k]}</b></button>`).join(''), (k) => g.startUse(k));
+      const w = g.activeW();
+      this.hud.querySelector('.ammo').innerHTML = w ? `<b>${w.mag}</b><span>/ ${inv.ammo[WEAPONS[w.key].ammo]}</span><small>${AMMO[WEAPONS[w.key].ammo].short}</small>` : '<small>Mêlée</small>';
+    });
+  }
+  refreshInv(g) { this.cache.weps = null; if (this.invOpen) this.renderInv(g); }
+  setUse(label, frac) {
+    const el = this.hud.querySelector('.usebar');
+    el.classList.toggle('on', !!label);
+    if (label) { el.querySelector('span').textContent = label; el.querySelector('i').style.width = (frac * 100).toFixed(1) + '%'; }
+  }
+  setInfo(alive, kills, ti, teamMode) {
+    this.set('alive', alive, (v) => { this.hud.querySelector('.alive b').textContent = v; });
+    this.set('kills', kills, (v) => { this.hud.querySelector('.kills b').textContent = v; });
+    const txt = ti.state === 'void' ? '∞' : fmtTime(ti.time);
+    this.set('timer', ti.label + txt + ti.state, () => {
+      const el = this.hud.querySelector('.timer'); el.querySelector('small').textContent = ti.label; el.querySelector('b').textContent = txt; el.className = 'timer ' + ti.state;
+    });
+  }
+  setTeam(list) {
+    const html = list.map((a) => `<div class="mate ${a.st}"><i style="background:${PLAYER_COLORS[a.color]}"></i><span>${esc(a.name)}</span><div><u style="width:${a.st === 'dead' ? 0 : a.hp}%"></u><s style="width:${a.shMax ? a.sh / 125 * 100 : 0}%"></s></div>${a.st === 'echo' ? '<em>ÉCHO</em>' : a.st === 'dead' ? '<em>✖</em>' : ''}</div>`).join('');
+    this.set('team', html, (v) => { this.hud.querySelector('.team').innerHTML = v; });
+  }
+  setEcho(time, got) {
+    const el = this.hud.querySelector('.echo-ov');
+    el.classList.toggle('on', time != null);
+    if (time != null) { el.querySelector('.et').textContent = fmtTime(time); el.querySelector('.es').textContent = `Éclats ${got}/${ECHO.shards}`; }
+  }
+  setCrosshair(px, vis, name) {
+    const c = this.hud.querySelector('.cross');
+    c.style.display = vis ? '' : 'none';
+    c.style.setProperty('--sp', Math.min(120, px + 4) + 'px');
+    this.set('aimname', name || '', (v) => { const el = this.hud.querySelector('.aimname'); el.textContent = v; el.classList.toggle('on', !!v); });
+    c.classList.toggle('enemy', !!name);
+  }
+  setScope(v) { this.hud.querySelector('.scope').classList.toggle('on', !!v); }
+  setPrompt(html, key) {
+    this.set('prompt', html ? html + key : '', () => {
+      const el = this.hud.querySelector('.prompt');
+      el.classList.toggle('on', !!html);
+      if (html) el.innerHTML = `${key ? `<kbd>${key}</kbd>` : ''}<span>${html}</span>`;
+    });
+  }
+  hitmarker(kind) {
+    const el = this.hud.querySelector('.hitm');
+    el.className = 'hitm ' + kind; void el.offsetWidth; el.classList.add('show');
+  }
+  dmgNumber(x, y, amt, cls) {
+    const box = this.hud.querySelector('.nums');
+    const el = document.createElement('div'); el.className = 'num ' + cls; el.textContent = amt;
+    el.style.left = (x + (Math.random() - 0.5) * 30) + 'px'; el.style.top = y + 'px';
+    box.appendChild(el); setTimeout(() => el.remove(), 900);
+  }
+  damageDir(ang, kind) {
+    const box = this.hud.querySelector('.dirs');
+    const el = document.createElement('div'); el.className = 'dd ' + kind; el.style.transform = `rotate(${ang}rad)`;
+    box.appendChild(el); setTimeout(() => el.remove(), 1200);
+  }
+  soundViz(ang, kind, d) {
+    const box = this.hud.querySelector('.svz');
+    if (box.childElementCount > 14) return;
+    const el = document.createElement('div'); el.className = 'sv ' + kind; el.style.transform = `rotate(${ang}rad)`;
+    el.style.opacity = clamp(1.2 - d / (kind === 'step' ? 26 : 140), 0.25, 1);
+    box.appendChild(el); setTimeout(() => el.remove(), 700);
+  }
+  flash(color) { const el = this.hud.querySelector('.flash'); el.style.background = `radial-gradient(ellipse at center, transparent 40%, ${color} 100%)`; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
+  notify(txt, cls = '', dur = 2.5) {
+    const el = this.hud.querySelector('.notify');
+    el.innerHTML = `<div class="n ${cls}">${txt}</div>`;
+    clearTimeout(this.nTo); this.nTo = setTimeout(() => { el.innerHTML = ''; }, dur * 1000);
+  }
+  toast(txt, warn) {
+    const el = this.hud.querySelector('.hexname');
+    el.textContent = txt; el.className = 'hexname show' + (warn ? ' warn' : '');
+    clearTimeout(this.tTo); this.tTo = setTimeout(() => el.classList.remove('show'), 2500);
+  }
+  tip(txt, dur = 6) {
+    const el = this.hud.querySelector('.tip');
+    if (!txt) { el.classList.remove('on'); return; }
+    el.innerHTML = `<b>ASTUCE</b> ${txt}`; el.classList.add('on');
+    clearTimeout(this.tipTo); this.tipTo = setTimeout(() => el.classList.remove('on'), dur * 1000);
+  }
+  feed(html) {
+    const box = this.hud.querySelector('.feed');
+    const el = document.createElement('div'); el.innerHTML = html; box.prepend(el);
+    while (box.childElementCount > 6) box.lastChild.remove();
+    setTimeout(() => el.classList.add('fade'), 7000); setTimeout(() => el.remove(), 8000);
+  }
+  feedSelf(html) {
+    const box = this.hud.querySelector('.selffeed');
+    const el = document.createElement('div'); el.innerHTML = html; box.appendChild(el);
+    while (box.childElementCount > 4) box.firstChild.remove();
+    setTimeout(() => el.remove(), 3000);
+  }
+  setSpectate(name) {
+    this.set('spect', name || '', (v) => { const el = this.hud.querySelector('.spect'); el.classList.toggle('on', !!v); el.innerHTML = v ? `Spectateur : <b>${esc(v)}</b> <small>(tir/saut : joueur suivant)</small>` : ''; });
+  }
+  setCompass(g) {
+    const hd = ((-g.yaw * 180 / Math.PI) % 360 + 360) % 360;
+    const c = this.hud.querySelector('.compass');
+    const w = c.clientWidth || 360;
+    c.querySelector('.strip').style.transform = `translateX(${-(hd + 180) * 3 + w / 2}px)`;
+    this.set('hdg', Math.round(hd), (v) => { c.querySelector('.hdg').textContent = v + '°'; });
+    // repères
+    const out = [];
+    const b = g.body;
+    const add = (x, z, color, sym) => {
+      const ang = (Math.atan2(x - b.x, -(z - b.z)) * 180 / Math.PI + 360) % 360;
+      let rel = ang - hd; while (rel > 180) rel -= 360; while (rel < -180) rel += 360;
+      if (Math.abs(rel) > w / 6) return;
+      out.push(`<i style="left:${w / 2 + rel * 3}px;color:${color}">${sym}</i>`);
+    };
+    for (const p of g.pings) add(p.x, p.z, p.k === 'enemy' ? 'var(--enemy)' : p.color, p.k === 'wp' ? '⬇' : '◆');
+    for (const cr of g.crates.values()) if (cr.relic && !cr.opened) add(cr.d.x, cr.d.z, '#ffc24a', '✦');
+    if (g.schedule && g.phaseIdx.fall >= 1) { const f = g.world.hexes[g.schedule.final]; add(f.cx, f.cz, '#ffc24a', '◇'); }
+    this.set('cmarks', out.join(''), (v) => { c.querySelector('.cmarks').innerHTML = v; });
+  }
+  setMarkers(list) {
+    const box = this.hud.querySelector('.marks');
+    const seen = new Set();
+    for (const m of list) {
+      seen.add(m.key);
+      let el = this.markEls.get(m.key);
+      if (!el) { el = document.createElement('div'); box.appendChild(el); this.markEls.set(m.key, el); }
+      const sx = clamp(m.sx, 20, innerWidth - 20), sy = clamp(m.sy, 20, innerHeight - 20);
+      el.className = 'mk ' + m.cls + (m.on ? '' : ' off');
+      el.style.transform = `translate(${sx}px, ${sy}px)`;
+      el.style.color = m.color;
+      if (el._h !== m.html) { el.innerHTML = m.html; el._h = m.html; }
+    }
+    for (const [k, el] of this.markEls) if (!seen.has(k)) { el.remove(); this.markEls.delete(k); }
+  }
+
+  // ---------- cartes ----------
+  drawHexMap(ctx, g, ox, oy, s, size, big) {
+    const W = g.world, t = g.time(), now = performance.now() / 1000;
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = 'rgba(25,14,48,0.82)'; ctx.fillRect(0, 0, size, size);
+    const finalKnown = g.phaseIdx.fall >= 1;
+    for (const h of W.hexes) {
+      if (h.state === 'gone' || h.state === 'fall') continue;
+      const cs = hexCorners(h.cx, h.cz, HEX_R - 0.8);
+      ctx.beginPath(); cs.forEach(([x, z], i) => { const px = ox + x * s, py = oy + z * s; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }); ctx.closePath();
+      ctx.fillStyle = BIOMES[h.biome].ground[0]; ctx.globalAlpha = 0.55; ctx.fill(); ctx.globalAlpha = 1;
+      if (h.state === 'warn') { ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--warn') || '#ff5a5a'; ctx.globalAlpha = 0.35 + 0.25 * Math.sin(now * 5); ctx.fill(); ctx.globalAlpha = 1; }
+      ctx.strokeStyle = finalKnown && h.i === g.schedule.final ? '#ffc24a' : 'rgba(255,255,255,0.35)'; ctx.lineWidth = finalKnown && h.i === g.schedule.final ? 3 : 1; ctx.stroke();
+      if (big) { ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = '600 15px system-ui'; ctx.textAlign = 'center'; ctx.fillText(h.name, ox + h.cx * s, oy + h.cz * s); if (h.state === 'warn') { ctx.fillStyle = '#fff'; ctx.font = '700 13px system-ui'; ctx.fillText('⚠ ' + fmtTime(h.fallAt - t), ox + h.cx * s, oy + h.cz * s + 18); } }
+    }
+    // courants
+    ctx.fillStyle = '#8ff4ff';
+    for (const u of W.updrafts) { if (W.hexes[u.hex].state === 'gone') continue; ctx.beginPath(); ctx.arc(ox + u.x * s, oy + u.z * s, big ? 6 : 3, 0, 7); ctx.fill(); }
+    // trajectoire de l'Arche
+    if (t < g.path.dur) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.setLineDash([6, 6]); ctx.lineWidth = 2; ctx.beginPath();
+      ctx.moveTo(ox + g.path.x0 * s, oy + g.path.z0 * s); ctx.lineTo(ox + (g.path.x0 + g.path.dx * g.path.len) * s, oy + (g.path.z0 + g.path.dz * g.path.len) * s); ctx.stroke(); ctx.setLineDash([]);
+      const p = shipPos(g.path, t); ctx.fillStyle = '#ff7ae0'; ctx.beginPath(); ctx.arc(ox + p.x * s, oy + p.z * s, 5, 0, 7); ctx.fill();
+    }
+    const dot = (x, z, col, r, sym) => { const px = ox + x * s, py = oy + z * s; if (sym) { ctx.fillStyle = col; ctx.font = `700 ${r * 2.4}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(sym, px, py); ctx.textBaseline = 'alphabetic'; } else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill(); } };
+    for (const c of g.crates.values()) if (c.relic && !c.opened) dot(c.d.x, c.d.z, '#ffc24a', big ? 9 : 6, '✦');
+    for (const sh of g.shards.values()) if (sh.d.owner === g.me) dot(sh.d.x, sh.d.z, '#9ff6ff', big ? 7 : 5, '✧');
+    for (const p of g.pings) dot(p.x, p.z, p.k === 'enemy' ? (PALETTES[this.settings.colorblind] || PALETTES.none).enemy : p.color, big ? 8 : 5, p.k === 'wp' ? '⬇' : '◆');
+    for (const id of g.revealed.keys()) { const a = g.actors.get(id); if (a && a.st !== 'dead') dot(a.pos.x, a.pos.z, (PALETTES[this.settings.colorblind] || PALETTES.none).enemy, big ? 7 : 5, '◆'); }
+    for (const a of g.actors.values()) if (a.id !== g.me && a.team === g.myTeam && a.st !== 'dead') dot(a.pos.x, a.pos.z, PLAYER_COLORS[a.color], big ? 6 : 4);
+    // joueur
+    const b = g.body, px = ox + b.x * s, py = oy + b.z * s;
+    ctx.save(); ctx.translate(px, py); ctx.rotate(-g.yaw);
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#1a1030'; ctx.lineWidth = 2;
+    const k = big ? 1.6 : 1;
+    ctx.beginPath(); ctx.moveTo(0, -9 * k); ctx.lineTo(6 * k, 7 * k); ctx.lineTo(0, 3 * k); ctx.lineTo(-6 * k, 7 * k); ctx.closePath(); ctx.stroke(); ctx.fill();
+    ctx.restore();
+  }
+  drawMinimap(g) {
+    const S = 220, R = 130; // rayon visible en mètres
+    const s = S / (2 * R);
+    const ox = S / 2 - g.body.x * s, oy = S / 2 - g.body.z * s;
+    this.drawHexMap(this.mm, g, ox, oy, s, S, false);
+  }
+  drawBigMap(g) {
+    const S = 900, b = g.world.bounds, span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) + 20;
+    const s = S / span; const ox = S / 2, oy = S / 2;
+    this.bmT = { ox, oy, s };
+    this.drawHexMap(this.bm, g, ox, oy, s, S, true);
+    const t = g.time();
+    const rows = g.schedule.phases.map((p, i) => `<li class="${t > p.fall ? 'past' : t > p.warn ? 'now' : ''}"><b>Chute ${i + 1}</b> <span>${t > p.fall ? 'effondrée' : t > p.warn ? 'dans ' + fmtTime(p.fall - t) : 'alerte dans ' + fmtTime(p.warn - t)}</span><small>${t > p.warn ? p.hexes.map((h) => esc(g.world.hexes[h].name)).join(', ') : p.hexes.length + ' secteur(s) inconnu(s)'}</small></li>`).join('');
+    this.set('sched', rows, (v) => { this.big.querySelector('.sched').innerHTML = `<ol>${v}</ol>`; });
+  }
+  toggleMap(g) {
+    this.mapOpen = !this.mapOpen; this.big.classList.toggle('on', this.mapOpen);
+    if (this.mapOpen && g) { this.drawBigMap(g); if (this.app.input.locked) { this.app.input.unlockSoft = true; this.app.input.unlock(); } }
+    else if (g && !this.app.paused) this.app.relock();
+  }
+  toggleInv(g) {
+    this.invOpen = !this.invOpen; this.inv.classList.toggle('on', this.invOpen);
+    if (this.invOpen && g) { this.renderInv(g); if (this.app.input.locked) { this.app.input.unlockSoft = true; this.app.input.unlock(); } }
+    else if (g && !this.app.paused) this.app.relock();
+  }
+  renderInv(g) {
+    const inv = g.inv;
+    const wcard = (s, i) => {
+      if (!s) return `<div class="iw empty">Emplacement ${i + 1} vide</div>`;
+      const W = WEAPONS[s.key];
+      return `<div class="iw" style="--rc:${RARITY[s.rarity].color}"><b>${W.name}</b><small>${W.cls} · <span style="color:${RARITY[s.rarity].color}">${RARITY[s.rarity].name}</span></small><p>${W.desc}</p><small>Dégâts ${Math.round(W.dmg * RARITY[s.rarity].mult)}${W.pellets ? '×' + W.pellets : ''} · ${W.rpm} cps/min · chargeur ${s.mag}/${W.mag}</small><button class="btn small" data-drop="w${i}">Lâcher</button></div>`;
+    };
+    this.inv.innerHTML = `<div class="panel wide"><h2>Inventaire</h2>
+      <div class="inv-grid"><div><h4>Armes</h4>${wcard(inv.slots[0], 0)}${wcard(inv.slots[1], 1)}
+      <h4>Armure</h4><div class="iw" style="--rc:${inv.armor >= 0 ? RARITY[inv.armor].color : '#555'}">${inv.armor >= 0 ? `<b>Plaque ${RARITY[inv.armor].name}</b><small>Bouclier max ${ARMOR_MAX[inv.armor]}</small>` : '<b>Aucune plaque</b><small>Trouve une plaque pour avoir un bouclier.</small>'}</div></div>
+      <div><h4>Munitions</h4>${Object.keys(AMMO).map((k) => `<div class="irow"><span style="color:${AMMO[k].color}">■</span> ${AMMO[k].name}<b>${inv.ammo[k]} / ${AMMO[k].max}</b>${inv.ammo[k] ? `<button class="btn small" data-drop="a${k}">Lâcher</button>` : ''}</div>`).join('')}
+      <h4>Objets</h4>${ITEM_KEYS.map((k) => `<div class="irow"><span style="color:${ITEMS[k].color}">${ITEMS[k].icon}</span> ${ITEMS[k].name}<small>${ITEMS[k].desc}</small><b>${inv.items[k]} / ${ITEMS[k].max}</b>${inv.items[k] ? `<button class="btn small" data-usei="${k}">Utiliser</button><button class="btn small" data-drop="i${k}">Lâcher</button>` : ''}</div>`).join('')}</div></div>
+      <div class="row"><button class="btn primary" data-close>Fermer</button></div></div>`;
+    this.inv.querySelector('[data-close]').addEventListener('click', () => this.toggleInv(g));
+    this.inv.querySelectorAll('[data-usei]').forEach((b) => b.addEventListener('click', () => { this.toggleInv(g); g.startUse(b.dataset.usei); }));
+    this.inv.querySelectorAll('[data-drop]').forEach((b) => b.addEventListener('click', () => {
+      const d = b.dataset.drop, kind = d[0], key = d.slice(1);
+      if (kind === 'w') { const i = +key, s = inv.slots[i]; if (!s) return; const W = WEAPONS[s.key]; inv.ammo[W.ammo] = Math.min(AMMO[W.ammo].max, inv.ammo[W.ammo] + s.mag * (W.ammoPer || 1)); g.dropItems([{ k: 'w', key: s.key, rar: s.rarity, n: 1 }]); inv.slots[i] = null; if (inv.active === i) g.switchTo(inv.slots[1 - i] ? 1 - i : 2); }
+      else if (kind === 'a') { const n = Math.min(inv.ammo[key], AMMO[key].pack); inv.ammo[key] -= n; g.dropItems([{ k: 'a', key, n }]); }
+      else if (kind === 'i') { inv.items[key]--; g.dropItems([{ k: 'i', key, rar: 1, n: 1 }]); }
+      this.click(); this.refreshInv(g); this.renderInv(g);
+    }));
+  }
+
+  // ---------- fin / mort ----------
+  showDeath(g) {
+    const place = (g.alive || 0) + 1;
+    const how = this.deathHow;
+    const why = how === 'void' ? 'Tu es tombé dans le Vide' : how === 'storm' ? 'Le Vide t’a dévoré' : how === 'disperse' ? 'Ton Écho a été dispersé' + (this.deathBy ? ` par <b>${esc(this.deathBy)}</b>` : '') : how === 'fade' ? 'Ton Écho s’est dissipé' : this.deathBy ? `Éliminé par <b>${esc(this.deathBy)}</b>` : 'Éliminé';
+    this.ov.className = 'death on';
+    this.ov.innerHTML = `<div class="panel narrow"><h2>ÉLIMINÉ</h2><p>${why}</p><div class="bigplace">#${place}</div><p class="muted">${g.kills} élimination${g.kills > 1 ? 's' : ''}</p>
+      <button class="btn primary" data-o="spect">Regarder la fin (spectateur)</button>
+      ${this.app.isHost ? '<button class="btn" data-o="lobby">Retour au salon</button>' : ''}
+      <button class="btn danger" data-o="quit">Quitter</button></div>`;
+    this.bindOverlay();
+    this.app.input.unlock();
+  }
+  showEnd(g, m) {
+    const me = m.stats.find((s) => s.id === g.me) || { place: '?', kills: 0, dmg: 0 };
+    const win = me.place === 1;
+    this.ov.className = 'end on' + (win ? ' win' : '');
+    const rows = m.stats.slice(0, 12).map((s) => `<tr class="${s.id === g.me ? 'me' : ''} ${g.actors.get(s.id) && g.actors.get(s.id).team === g.myTeam ? 'mate' : ''}"><td>#${s.place}</td><td>${esc(s.name)}${s.bot ? ' <small>bot</small>' : ''}</td><td>${s.kills}</td><td>${s.dmg}</td></tr>`).join('');
+    this.ov.innerHTML = `<div class="panel wide"><h2 class="${win ? 'gold' : ''}">${win ? 'DERNIER ÉCHO !' : 'Manche terminée'}</h2>
+      <p>${win ? 'Ton équipe est la dernière debout au-dessus du Vide.' : `Classement final : <b>#${me.place}</b>`}</p>
+      <div class="stats3"><div><b>#${me.place}</b><small>Place</small></div><div><b>${me.kills}</b><small>Éliminations</small></div><div><b>${me.dmg}</b><small>Dégâts</small></div><div><b>${fmtTime(m.time)}</b><small>Durée</small></div></div>
+      <table class="tbl"><tr><th>Place</th><th>Voyageur</th><th>Élim.</th><th>Dégâts</th></tr>${rows}</table>
+      <div class="row">${this.app.isHost ? '<button class="btn primary" data-o="lobby">Nouvelle manche</button>' : '<p class="muted">En attente de l’hôte pour la prochaine manche…</p>'}<button class="btn danger" data-o="quit">Quitter</button></div></div>`;
+    this.bindOverlay();
+    this.app.input.unlock();
+  }
+  bindOverlay() {
+    this.ov.querySelectorAll('[data-o]').forEach((b) => b.addEventListener('click', () => {
+      this.click();
+      const o = b.dataset.o;
+      if (o === 'spect') { this.ov.className = ''; this.app.relock(); }
+      else if (o === 'lobby') this.app.net.send({ t: 'tolobby' });
+      else if (o === 'quit') this.app.quit();
+    }));
+  }
+  hideOverlay() { this.ov.className = ''; this.ov.innerHTML = ''; }
+  setFps(v) { const el = this.hud.querySelector('.fps'); el.style.display = this.settings.showFps ? '' : 'none'; if (this.settings.showFps) el.textContent = v + ' FPS'; }
+}
