@@ -166,6 +166,7 @@ export function stepBody(world, s, inp, dt) {
 
   let speed = s.crouch ? P.crouch : (inp.sprint && inp.mz > 0.2 ? P.sprint : P.walk);
   speed *= inp.speedMul || 1;
+  if (s.onGround && world.waterDepth(s.x, s.z, s.y) > 0.35) speed *= 0.72; // on patauge
   if (s.slide > 0) {
     s.slide -= dt;
     const fr = Math.exp(-1.1 * dt); s.vx *= fr; s.vz *= fr;

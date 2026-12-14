@@ -12,6 +12,8 @@ import {
   createSky, createClouds, createDistantIslands, buildWorldMeshes, makeAvatar, makeWeaponMesh, makeLootMesh, makeBeam, makeShip,
   makeCrateMesh, makeShardMesh, SUN_DIR, FOG_COLOR,
 } from './render.js';
+import { Grass, buildWater, Motes } from './nature.js';
+import { FIRE_MAT } from './render.js';
 import { Effects } from './effects.js';
 import { PALETTES } from './settings.js';
 
@@ -51,6 +53,13 @@ export class Game {
     } else app.renderer.shadowMap.enabled = false;
     this.scene.add(this.sun); this.scene.add(this.sun.target);
     this.worldMesh = buildWorldMeshes(this.world, q); this.scene.add(this.worldMesh);
+    // herbe animée, bassins, lucioles
+    const mobile = matchMedia('(pointer: coarse)').matches;
+    this.grass = new Grass(this.world, q, mobile); this.scene.add(this.grass.group);
+    this.water = buildWater(this.world);
+    for (const w of this.water) w.hex.group.add(w.mesh);
+    if (q === 'ultra' || q === 'high') { this.motes = new Motes(this.world, q === 'ultra' ? 520 : 320); this.scene.add(this.motes.points); }
+    this._pp = new THREE.Vector3();
     this.ship = makeShip(); this.scene.add(this.ship);
     this.ship.rotation.y = Math.atan2(-this.path.dx, -this.path.dz);
     this.fx = new Effects(this.scene, this.world);
@@ -183,7 +192,7 @@ export class Game {
   removeLoot(id) { const l = this.loot.get(id); if (!l) return; this.scene.remove(l.mesh); this.loot.delete(id); }
   addCrate(c, relic, landAt) {
     const mesh = makeCrateMesh(relic);
-    mesh.position.set(c.x, c.y, c.z); this.scene.add(mesh);
+    mesh.position.set(c.x, c.y, c.z); mesh.rotation.y = c.ry || 0; this.scene.add(mesh);
     let beam = null;
     if (relic) { beam = makeBeam('#ffc24a'); beam.scale.set(4, 40, 4); mesh.add(beam); }
     this.crates.set(c.id, { d: c, mesh, opened: false, relic, landAt: landAt || 0, beam });
@@ -899,6 +908,11 @@ export class Game {
       else h.terrainMat.emissive.setRGB(0, 0, 0);
     }
     for (const u of this.world.updrafts) if (u.mat) u.mat.uniforms.time.value = now;
+    const B = this.body, pp = this.dead || !B ? null : this._pp.set(B.x, B.y, B.z);
+    this.grass.update(now, this.camera.position, pp);
+    for (const w of this.water) w.mat.uniforms.time.value = now;
+    FIRE_MAT.uniforms.time.value = now;
+    if (this.motes) this.motes.update(now, this.camera.position, this.app.renderer.getPixelRatio());
     this.sky.material.uniforms.time.value = now;
     this.clouds.material.uniforms.time.value = now;
     this.clouds.material.uniforms.camPos.value.copy(this.camera.position);
@@ -1156,6 +1170,8 @@ export class Game {
   dispose() {
     if (!this.awarded) { try { const r = this.finishMatch(null); if (r) this.app.pendingAward = r; } catch (e) { console.error(e); } }
     this.fx.dispose();
+    this.grass.dispose(); if (this.motes) this.motes.dispose();
+    for (const w of this.water) w.mat.dispose();
     if (this.post) { this.post.dispose(); this.post = null; }
     this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     this.audio.onSpatial = null;

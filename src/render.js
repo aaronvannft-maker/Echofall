@@ -111,8 +111,9 @@ function pushTri(pos, col, a, b, c, color) {
 
 export function buildWorldMeshes(world, quality) {
   const root = new THREE.Group();
-  const n = quality === 'low' ? 14 : 18;
+  const n = quality === 'low' ? 14 : quality === 'med' ? 18 : quality === 'ultra' ? 26 : 22;
   const rockCol = new THREE.Color();
+  const wet = new THREE.Color('#4a9a92'), sand = new THREE.Color('#e9d6a8');
   for (const h of world.hexes) {
     const B = BIOMES[h.biome];
     const grp = new THREE.Group();
@@ -140,6 +141,13 @@ export function buildWorldMeshes(world, quality) {
             if (ny < 0.82) _c.lerp(rockCol, Math.min(1, (0.82 - ny) * 4));
             _c.multiplyScalar(0.9 + 0.12 * Math.sin(cx * 12.9898 + cz * 78.233) + Math.max(-0.15, Math.min(0.1, (cy - 4) * 0.012)));
             if (hexNorm(cx - h.cx, cz - h.cz) > 0.965) _c.lerp(edge, 0.5);
+            for (const pd of world.ponds) {
+              if (pd.hex !== h.i) continue;
+              const dd = Math.hypot(cx - pd.x, cz - pd.z) / pd.r;
+              if (dd > 1.5) continue;
+              if (cy < pd.y - 0.05) _c.lerp(wet, Math.min(1, (pd.y - cy) * 0.8 + 0.3));
+              else if (dd < 1.25) _c.lerp(sand, 0.35 * (1 - Math.max(0, dd - 0.9) / 0.35));
+            }
             pushTri(pos, col, a, b, c, _c);
           }
         }
@@ -209,6 +217,12 @@ export function buildWorldMeshes(world, quality) {
         } else {
           const b = new THREE.DodecahedronGeometry(1.4 * s, 0); b.scale(0.8, 1.5, 0.8); b.rotateY(p.ry); b.translate(p.x, p.y + 3.3 * s, p.z); solid.push(colorize(b, p.c1, false));
         }
+      } else if (p.t === 'prop') {
+        const geo = hasModel(p.m) && staticGeo(p.m);
+        if (geo) solid.push(placed(geo, p.x, p.y, p.z, p.ry, p.s));
+      } else if (p.t === 'palm') {
+        const geo = hasModel('tree_palm') && staticGeo('tree_palm');
+        if (geo) solid.push(placed(geo, p.x, p.y - 0.1, p.z, p.ry, TREE_H.tree_palm * p.s / (geo.boundingBox.max.y || 1.36)));
       } else if (p.t === 'rock') {
         const alt = Math.abs(Math.sin(p.x * 3.1 + p.z * 1.7)) > 0.5;
         const m = alt ? 'rock_tall' : 'crystal_rock';
@@ -224,6 +238,12 @@ export function buildWorldMeshes(world, quality) {
       }
     }
     for (const p of world.parts[h.i].glow) {
+      if (p.t === 'fire') { grp.add(makeFire(p.x, p.y, p.z)); continue; }
+      if (p.t === 'orb') {
+        const g = new THREE.IcosahedronGeometry(0.42, 1); g.translate(p.x, p.y, p.z); glow.push(colorize(g, p.c, true));
+        const r2 = new THREE.TorusGeometry(0.75, 0.06, 6, 28); r2.rotateX(Math.PI / 2); r2.translate(p.x, p.y, p.z); glow.push(colorize(r2, p.c, true));
+        continue;
+      }
       const cg = hasModel('crystal') && crystalGeo(p.c);
       if (cg) {
         const r = new RNG(p.seed);
@@ -296,6 +316,34 @@ export function buildWorldMeshes(world, quality) {
 }
 
 
+// Feu de camp : flammes en shader (plans croisés, additif) partagées par tous les feux
+export const FIRE_MAT = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  uniforms: { time: { value: 0 } },
+  vertexShader: `varying vec2 vUv; varying float vS; void main(){ vUv = uv; vS = position.x * 3.1 + position.z * 1.7; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `varying vec2 vUv; varying float vS; uniform float time;
+    float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+    float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y); }
+    void main(){
+      vec2 p = vUv; float n = vn(vec2(p.x*4.0 + vS, p.y*3.0 - time*3.2)) * 0.6 + vn(vec2(p.x*9.0 - vS, p.y*7.0 - time*5.0)) * 0.4;
+      float w = (1.0 - p.y) * 0.5 + 0.05; float d = abs(p.x - 0.5 + (n - 0.5) * 0.25 * p.y);
+      float a = smoothstep(w, w * 0.35, d) * smoothstep(1.0, 0.25, p.y + n * 0.35) * smoothstep(0.0, 0.08, p.y);
+      vec3 c = mix(vec3(1.0, 0.35, 0.08), vec3(1.0, 0.86, 0.45), smoothstep(0.2, 0.9, a));
+      gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(c, 1.0)).rgb * a * 0.85, a));
+    }`,
+});
+function makeFire(x, y, z) {
+  const g = new THREE.Group();
+  for (let k = 0; k < 3; k++) {
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.5), FIRE_MAT);
+    pl.position.set(0, 0.85, 0); pl.rotation.y = k * Math.PI / 3; g.add(pl);
+  }
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(1.6, 24), new THREE.MeshBasicMaterial({ color: '#ff9a4a', transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending }));
+  glow.rotation.x = -Math.PI / 2; glow.position.y = 0.06; g.add(glow);
+  g.position.set(x, y, z);
+  return g;
+}
+
 // ---------- Modèles du décor (Kenney / Quaternius, CC0) ----------
 const TREE_MODELS = {
   verdance: ['tree_pine', 'tree_oak', 'tree_fat'], cristaux: ['tree_pine_tall', 'tree_dark', 'tree_pine'],
@@ -350,7 +398,7 @@ const DECOR = {
 function addDecor(world, h, B, solid, glow, quality) {
   if (!hasModel('bush')) return;
   const rng = new RNG((world.seed * 7 + h.i * 104729 + 3) >>> 0);
-  const occ = (world._occ && world._occ[h.i] && world._occ[h.i].occ) || [];
+  const occ = (world.hexOcc && world.hexOcc[h.i]) || [];
   const mine = [];
   const spot = (r) => {
     for (let t = 0; t < 14; t++) {

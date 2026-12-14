@@ -145,7 +145,7 @@ export class Server {
     list.forEach((a, i) => { a.team = Math.floor(i / ts) + 1; });
     for (const a of list) this.actors.set(a.id, a);
     for (const s of this.world.lootSpots) if (this.rng.chance(s.inside ? 0.85 : 0.6)) this.spawnTable(s.x, s.y, s.z, 0, true);
-    for (const cr of this.world.crates) this.crates.set(cr.id, { id: cr.id, x: cr.x, y: cr.y, z: cr.z, hex: cr.hex, opened: false, landAt: 0, q: 1 });
+    for (const cr of this.world.crates) this.crates.set(cr.id, { id: cr.id, x: cr.x, y: cr.y, z: cr.z, sx: cr.sx, sz: cr.sz, tight: cr.tight, hex: cr.hex, opened: false, landAt: 0, q: 1 });
     this.relicTimes = RELIC_TIMES.map((t) => t * this.settings.speed);
     this.phase = 'match'; this.t0 = performance.now(); this.time = 0; this.snapAcc = 0; this.ended = false; this.countdownAt = 0;
     this.actorInfo = list.map((a) => ({ id: a.id, name: a.name, color: a.color, team: a.team, bot: a.bot, skin: a.skin | 0, glider: a.glider | 0, title: a.title || '', level: a.level || 0 }));
@@ -185,10 +185,10 @@ export class Server {
       this.addLoot(l, quiet);
     });
   }
-  spawnAround(items, x, y, z) {
+  spawnAround(items, x, y, z, tight) {
     const out = [];
     items.forEach((it, i) => {
-      const a = (i / Math.max(1, items.length)) * Math.PI * 2, d = items.length > 1 ? 1.0 + (i % 3) * 0.5 : 0;
+      const a = (i / Math.max(1, items.length)) * Math.PI * 2, d = (items.length > 1 ? 1.0 + (i % 3) * 0.5 : 0) * (tight ? 0.55 : 1);
       const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
       let gy = this.world.groundAt(px, pz);
       if (gy < -1e9 || Math.abs(gy - y) > 2.5) gy = y;
@@ -216,7 +216,7 @@ export class Server {
       }
     }
     const h = this.world.hexes[cr.hex];
-    this.spawnAround(items, cr.x, cr.y + (h ? h.offsetY : 0) + 0.1, cr.z);
+    this.spawnAround(items, cr.sx != null ? cr.sx : cr.x, cr.y + (h ? h.offsetY : 0) + 0.1, cr.sz != null ? cr.sz : cr.z, cr.tight);
   }
 
   // ---------- Messages de partie ----------

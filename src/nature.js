@@ -1,0 +1,364 @@
+// Nature : herbe animée (shader instancié), bassins d'eau, lucioles
+import * as THREE from 'three';
+import { BIOMES } from './config.js';
+import { hexNorm } from './world.js';
+import { SUN_DIR } from './render.js';
+
+// Teintes de l'herbe par biome : pied (mêlé au sol), pointe, hauteur (m), densité
+const GRASS = {
+  verdance: { base: '#3a9a5e', tip: '#b4ee8a', h: 0.5, d: 1 },
+  cristaux: { base: '#5a48b0', tip: '#c6a6ff', h: 0.42, d: 0.85 },
+  ruines: { base: '#a07a3e', tip: '#f2d690', h: 0.48, d: 0.8 },
+  cite: { base: '#58a67c', tip: '#c8f0b0', h: 0.3, d: 0.7 },
+  braise: { base: '#9a4a36', tip: '#ffc27a', h: 0.38, d: 0.55 },
+};
+
+const _c = new THREE.Color(), _c2 = new THREE.Color();
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// Textures de terrain partagées par l'herbe et l'eau (1 texel = 1 m)
+// A (float) : hauteur, secteur, densité d'herbe, roseaux — C (sRGB) : couleur du pied, hauteur relative
+export function buildGroundData(world) {
+  if (world._ground) return world._ground;
+  const W = world.hw, D = world.hd, H = world.H, b = world.bounds;
+  const A = new Float32Array(W * D * 4), C = new Uint8Array(W * D * 4);
+  const fires = [];
+  world.parts.forEach((p) => { for (const g of p.glow) if (g.t === 'fire') fires.push(g); });
+  const base = {};
+  for (const k in BIOMES) base[k] = BIOMES[k].ground.map((c) => new THREE.Color(c));
+  for (let j = 0; j < D; j++) {
+    for (let i = 0; i < W; i++) {
+      const x = b.minX + i, z = b.minZ + j, o = (j * W + i) * 4;
+      A[o] = H[j * W + i];
+      const h = world.hexAt(x, z);
+      if (!h) { A[o + 1] = -1; continue; }
+      A[o + 1] = h.i;
+      const G = GRASS[h.biome] || GRASS.verdance;
+      let dens = G.d, reed = 0;
+      const hn = hexNorm(x - h.cx, z - h.cz);
+      dens *= sm(0.985, 0.94, hn);
+      // pente
+      const i0 = Math.max(0, i - 1), i1 = Math.min(W - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(D - 1, j + 1);
+      const gx = (H[j * W + i1] - H[j * W + i0]) / (i1 - i0), gz = (H[j1 * W + i] - H[j0 * W + i]) / (j1 - j0);
+      const ny = 1 / Math.sqrt(1 + gx * gx + gz * gz);
+      dens *= sm(0.78, 0.88, ny);
+      // emprises des bâtiments
+      for (const f of world.foot[h.i]) if (x > f[0] && x < f[2] && z > f[1] && z < f[3]) { dens = 0; break; }
+      // bassins : rien dans l'eau, roseaux sur la berge
+      for (const p of world.ponds) {
+        const dd = Math.hypot(x - p.x, z - p.z) / p.r;
+        if (dd > 1.6) continue;
+        const shore = Math.sqrt(Math.max(0, 1 - 0.3 / p.depth));
+        if (dd < shore + 0.04) dens = 0;
+        else reed = Math.max(reed, sm(shore + 0.32, shore + 0.08, dd) * 0.8);
+      }
+      for (const f of fires) if ((x - f.x) ** 2 + (z - f.z) ** 2 < 2.2) dens = 0;
+      // prairies plus ou moins fournies
+      const n = world.noise.n2(x * 0.045 + 7.3, z * 0.045 - 3.1);
+      dens *= 0.35 + 0.65 * sm(-0.55, 0.25, n);
+      A[o + 2] = dens; A[o + 3] = reed;
+      // couleur du pied : sol du biome mêlé à la teinte de l'herbe
+      const nv = world.noise.n2(x * 0.05, z * 0.05);
+      const bc = base[h.biome][nv < -0.25 ? 1 : nv > 0.3 ? 2 : 0];
+      _c.copy(bc).lerp(_c2.set(G.base), 0.55);
+      if (reed > 0) _c.lerp(_c2.set('#3f8f5a'), reed * 0.5);
+      C[o] = Math.round(_c.r * 255); C[o + 1] = Math.round(_c.g * 255); C[o + 2] = Math.round(_c.b * 255);
+      C[o + 3] = Math.round(Math.min(1, G.h / 1.5 * (1 + reed * 0.9)) * 255);
+    }
+  }
+  const tA = new THREE.DataTexture(A, W, D, THREE.RGBAFormat, THREE.FloatType);
+  tA.minFilter = tA.magFilter = THREE.NearestFilter; tA.needsUpdate = true;
+  const tC = new THREE.DataTexture(C, W, D, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tC.minFilter = tC.magFilter = THREE.NearestFilter; tC.colorSpace = THREE.SRGBColorSpace; tC.needsUpdate = true;
+  world._ground = { tA, tC, W, D };
+  return world._ground;
+}
+
+// ---------- Herbe ----------
+// Un champ de brins instanciés qui suit la caméra (enroulement modulo la taille du champ) :
+// chaque brin garde une position fixe dans le monde, prend la hauteur du terrain et le
+// décalage de son secteur (les brins tombent avec les îles), se couche au vent et s'écarte du joueur.
+function bladeGeometry() {
+  const lv = [0, 0.28, 0.55, 0.8];
+  const pos = [], idx = [];
+  for (const t of lv) { const w = Math.pow(1 - t, 0.7); pos.push(-w, t, 0, w, t, 0); }
+  pos.push(0, 1, 0);
+  for (let k = 0; k < lv.length - 1; k++) { const a = k * 2; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+  const l = (lv.length - 1) * 2; idx.push(l, l + 1, l + 2);
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  g.setIndex(idx);
+  return g;
+}
+
+const GRASS_VERT_PARS = /* glsl */`
+uniform sampler2D gA; uniform sampler2D gC;
+uniform vec2 gOrigin; uniform vec2 gSize;
+uniform vec3 gCenter; uniform float gR; uniform float gTime; uniform float gWidth;
+uniform vec3 gPlayer;
+uniform float gHexOff[NHEX];
+uniform vec3 gTip[NHEX];
+attribute vec4 aBlade;
+varying vec3 vGCol; varying float vGT;
+float gHeight(vec2 p) {
+  vec2 f = p - gOrigin; vec2 i0 = floor(f); vec2 u = f - i0;
+  ivec2 c = ivec2(clamp(i0, vec2(0.0), gSize - 2.0));
+  float a = texelFetch(gA, c, 0).r, b = texelFetch(gA, c + ivec2(1, 0), 0).r;
+  float d = texelFetch(gA, c + ivec2(0, 1), 0).r, e = texelFetch(gA, c + ivec2(1, 1), 0).r;
+  return mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
+}
+`;
+const GRASS_VERT_MAIN = /* glsl */`
+  float S = 2.0 * gR;
+  vec2 rel = mod(aBlade.xy - gCenter.xz + 0.5 * S, S) - 0.5 * S;
+  vec2 wp = gCenter.xz + rel;
+  float dist = length(rel);
+  ivec2 ci = ivec2(clamp(floor(wp - gOrigin + 0.5), vec2(0.0), gSize - 1.0));
+  vec4 GA = texelFetch(gA, ci, 0);
+  vec4 GC = texelFetch(gC, ci, 0);
+  int hid = int(GA.g + 0.5);
+  float alive = step(0.0, GA.g) * step(aBlade.z, GA.b);
+  hid = clamp(hid, 0, NHEX - 1);
+  float r1 = fract(aBlade.z * 13.71 + aBlade.w * 3.17), r2 = fract(aBlade.w * 7.93 + aBlade.z * 1.61);
+  float fade = smoothstep(gR, gR * 0.62, dist);
+  float hgt = GC.a * 1.5 * (0.6 + 0.8 * aBlade.w) * alive * fade;
+  float y0 = gHeight(wp) + gHexOff[hid] - 0.04;
+  float ang = r1 * 6.2832;
+  vec2 dirB = vec2(cos(ang), sin(ang));
+  vec2 side = vec2(-dirB.y, dirB.x);
+  float t = position.y;
+  // vent : houle lente + rafales qui traversent la prairie
+  float gust = sin(dot(wp, vec2(0.045, 0.03)) - gTime * 0.85);
+  float wind = sin(gTime * 1.7 + wp.x * 0.21 + wp.y * 0.17 + r2 * 2.0) * 0.35 + sin(gTime * 3.3 + wp.x * 0.7 - wp.y * 0.5) * 0.12 + max(gust, 0.0) * 0.55;
+  vec2 lean = dirB * (0.12 + 0.28 * r2) + normalize(vec2(0.8, 0.6)) * wind * 0.7;
+  // le joueur couche l'herbe autour de lui
+  vec2 pd = wp - gPlayer.xz; float pl = length(pd);
+  float push = smoothstep(1.5, 0.25, pl) * step(abs(gPlayer.y - y0), 1.6);
+  lean += (pd / max(pl, 0.001)) * push * 1.3;
+  float bt = t * t;
+  float wdt = gWidth * (0.75 + 0.5 * r2) * (1.0 + dist / gR * 1.4) * step(0.003, hgt); // brin éteint = dégénéré
+  vec3 gp = vec3(wp.x + side.x * position.x * wdt * (1.0 - 0.2 * t), y0 + t * hgt, wp.y + side.y * position.x * wdt * (1.0 - 0.2 * t));
+  gp.xz += lean * bt * hgt;
+  gp.y -= min(length(lean), 1.2) * bt * hgt * 0.38;
+  vec3 tip = gTip[hid];
+  vec3 baseC = GC.rgb;
+  vGCol = mix(baseC * 0.68, mix(baseC, tip, 0.7) * 1.05, smoothstep(0.0, 1.0, t));
+  vGCol *= 0.86 + 0.28 * r1;
+  vGT = t;
+  vec3 objectNormal = normalize(vec3(dirB.x, 0.0, dirB.y) * 0.35 + vec3(lean.x * 0.3, 1.0, lean.y * 0.3));
+`;
+
+function makeGrassMaterial(world, data, R, width) {
+  const tips = world.hexes.map((h) => new THREE.Color((GRASS[h.biome] || GRASS.verdance).tip));
+  const uniforms = {
+    gA: { value: data.tA }, gC: { value: data.tC },
+    gOrigin: { value: new THREE.Vector2(world.bounds.minX, world.bounds.minZ) },
+    gSize: { value: new THREE.Vector2(data.W, data.D) },
+    gCenter: { value: new THREE.Vector3() }, gR: { value: R }, gTime: { value: 0 }, gWidth: { value: width },
+    gPlayer: { value: new THREE.Vector3(0, -999, 0) },
+    gHexOff: { value: world.hexes.map(() => 0) },
+    gTip: { value: tips },
+  };
+  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = `#define NHEX ${world.hexes.length}\n` + sh.vertexShader
+      .replace('#include <common>', '#include <common>\n' + GRASS_VERT_PARS)
+      .replace('#include <beginnormal_vertex>', GRASS_VERT_MAIN)
+      .replace('#include <begin_vertex>', 'vec3 transformed = gp;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGCol; varying float vGT;')
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( vGCol, opacity );')
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = gl_FrontFacing ? 1.0 : -1.0;\nvec3 normal = normalize( vNormal );\nvec3 nonPerturbedNormal = normal;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGCol * (0.05 + 0.15 * vGT * vGT);');
+  };
+  mat.customProgramCacheKey = () => 'grass' + world.hexes.length;
+  mat.userData.u = uniforms;
+  return mat;
+}
+
+const GRASS_Q = { ultra: [[60, 150000, 0.05], [15, 36000, 0.04]], high: [[46, 85000, 0.055], [13, 20000, 0.045]], med: [[32, 38000, 0.06]], low: [[22, 13000, 0.075]] };
+
+export class Grass {
+  constructor(world, quality, mobile) {
+    this.world = world;
+    const data = buildGroundData(world);
+    this.group = new THREE.Group();
+    this.mats = [];
+    const layers = GRASS_Q[quality] || GRASS_Q.high;
+    let seed = 1234567;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (const [R, N0, width] of layers) {
+      const N = Math.round(N0 * (mobile ? 0.55 : 1));
+      const geo = bladeGeometry();
+      const S = 2 * R, a = new Float32Array(N * 4);
+      // répartition stratifiée (pas de trous ni de paquets)
+      const g = Math.ceil(Math.sqrt(N)), cell = S / g;
+      for (let k = 0; k < N; k++) {
+        const gi = k % g, gj = Math.floor(k / g);
+        a[k * 4] = (gi + rnd()) * cell; a[k * 4 + 1] = (gj + rnd()) * cell; a[k * 4 + 2] = rnd(); a[k * 4 + 3] = rnd();
+      }
+      geo.setAttribute('aBlade', new THREE.InstancedBufferAttribute(a, 4));
+      geo.instanceCount = N;
+      const mat = makeGrassMaterial(world, data, R, width);
+      const m = new THREE.Mesh(geo, mat);
+      m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false;
+      this.group.add(m); this.mats.push(mat);
+    }
+  }
+  update(t, cam, player) {
+    const off = this.world.hexes;
+    for (const m of this.mats) {
+      const u = m.userData.u;
+      u.gTime.value = t; u.gCenter.value.copy(cam);
+      if (player) u.gPlayer.value.copy(player); else u.gPlayer.value.set(0, -999, 0);
+      const a = u.gHexOff.value;
+      for (let i = 0; i < off.length; i++) a[i] = off[i].state === 'gone' ? -9999 : off[i].offsetY;
+    }
+  }
+  dispose() { for (const c of this.group.children) { c.geometry.dispose(); c.material.dispose(); } }
+}
+
+// ---------- Eau ----------
+const WATER_VERT = /* glsl */`
+#include <common>
+#include <fog_pars_vertex>
+varying vec3 vW;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vW = wp.xyz;
+  vec4 mvPosition = viewMatrix * wp;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const WATER_FRAG = /* glsl */`
+#include <common>
+#include <fog_pars_fragment>
+uniform float time; uniform vec3 sunDir; uniform vec4 pond; uniform float bank; uniform float wy; uniform float kind;
+uniform vec3 cShallow; uniform vec3 cDeep;
+varying vec3 vW;
+float hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }
+float waves(vec2 p) {
+  return vn(p * 0.9 + vec2(time * 0.35, time * 0.2)) * 0.5 + vn(p * 2.1 - vec2(time * 0.5, -time * 0.3)) * 0.3 + vn(p * 4.7 + vec2(-time * 0.8, time * 0.6)) * 0.2;
+}
+vec3 skyCol(vec3 d) {
+  float y = d.y;
+  vec3 top = vec3(0.3, 0.22, 0.55), mid = vec3(0.6, 0.42, 0.72), hor = vec3(1.0, 0.68, 0.6);
+  vec3 c = mix(hor, mid, smoothstep(0.0, 0.35, y));
+  return mix(c, top, smoothstep(0.35, 1.0, y));
+}
+void main() {
+  vec2 p = vW.xz;
+  float e = 0.12;
+  float h0 = waves(p), hx = waves(p + vec2(e, 0.0)), hz = waves(p + vec2(0.0, e));
+  float far = smoothstep(18.0, 80.0, length(cameraPosition - vW));
+  vec3 N = normalize(vec3(-(hx - h0) / e * 0.22 * (1.0 - far * 0.85), 1.0, -(hz - h0) / e * 0.22 * (1.0 - far * 0.85)));
+  vec3 V = normalize(cameraPosition - vW);
+  float fres = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+  vec3 R = reflect(-V, N);
+  vec3 refl = skyCol(vec3(R.x, abs(R.y), R.z));
+  float spec = (pow(max(dot(R, sunDir), 0.0), 180.0) * 4.0 * (1.0 - far) + pow(max(dot(R, sunDir), 0.0), 18.0) * 0.25);
+  // profondeur analytique de la cuvette
+  float dd = length(p - pond.xy) / pond.z;
+  float bottom = bank - pond.w * max(0.0, 1.0 - dd * dd);
+  float depth = max(0.0, wy - bottom);
+  vec3 deep = sRGBTransferEOTF(vec4(cDeep, 1.0)).rgb, shal = sRGBTransferEOTF(vec4(cShallow, 1.0)).rgb;
+  vec3 body = mix(shal, deep, smoothstep(0.0, 1.6, depth));
+  // reflets de lumière sur le fond (caustiques)
+  float ca = vn(p * 3.0 + time * 0.6) * vn(p * 2.3 - time * 0.45);
+  body += shal * smoothstep(0.25, 0.6, ca) * (1.0 - smoothstep(0.3, 1.8, depth)) * 0.6 * (1.0 - far);
+  vec3 col = mix(body, sRGBTransferEOTF(vec4(refl, 1.0)).rgb, fres * 0.7) + vec3(1.0, 0.82, 0.62) * spec;
+  // écume au bord
+  float foam = smoothstep(0.34, 0.02, depth + (vn(p * 5.0 + time) - 0.5) * 0.12);
+  foam *= 0.55 + 0.45 * sin(time * 2.2 - dd * 40.0);
+  col = mix(col, vec3(1.0), clamp(foam, 0.0, 1.0) * 0.75);
+  // bassin de cristal : lueur interne
+  col += kind * shal * (0.35 + 0.25 * sin(time * 1.3 + dd * 9.0)) * (1.0 - smoothstep(0.0, 1.0, dd));
+  float a = mix(0.5, 0.9, smoothstep(0.0, 1.2, depth));
+  a = max(a, fres * 0.9);
+  a = max(a, foam * 0.9);
+  gl_FragColor = linearToOutputTexel(vec4(col, a));
+  #include <fog_fragment>
+}`;
+
+export function buildWater(world) {
+  const out = [];
+  for (const p of world.ponds) {
+    const h = world.hexes[p.hex];
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, fog: true,
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+        time: { value: 0 }, sunDir: { value: SUN_DIR.clone() }, pond: { value: new THREE.Vector4(p.x, p.z, p.r, p.depth) },
+        bank: { value: p.L - 0.15 }, wy: { value: p.y }, kind: { value: p.kind },
+        cShallow: { value: new THREE.Color(p.kind ? '#9ff6ff' : '#6af0dc') }, cDeep: { value: new THREE.Color(p.kind ? '#5a3fc0' : '#2a86b0') },
+      }]),
+      vertexShader: WATER_VERT, fragmentShader: WATER_FRAG,
+    });
+    const g = new THREE.CircleGeometry(p.r * 1.02, 56); g.rotateX(-Math.PI / 2); g.translate(p.x, p.y, p.z);
+    const m = new THREE.Mesh(g, mat); m.renderOrder = 2;
+    out.push({ mesh: m, mat, hex: h });
+  }
+  return out;
+}
+
+// ---------- Lucioles / pollen ----------
+// Particules lumineuses qui flottent autour de la caméra (enroulées comme l'herbe)
+export class Motes {
+  constructor(world, n = 420, R = 34) {
+    this.world = world; this.R = R;
+    const a = new Float32Array(n * 4);
+    let s = 98765; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    for (let i = 0; i < n; i++) { a[i * 4] = rnd() * 2 * R; a[i * 4 + 1] = rnd() * 2 * R; a[i * 4 + 2] = rnd(); a[i * 4 + 3] = rnd(); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute('aM', new THREE.Float32BufferAttribute(a, 4));
+    const data = buildGroundData(world);
+    this.mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      defines: { NHEX: world.hexes.length },
+      uniforms: {
+        gA: { value: data.tA }, gOrigin: { value: new THREE.Vector2(world.bounds.minX, world.bounds.minZ) }, gSize: { value: new THREE.Vector2(data.W, data.D) },
+        gCenter: { value: new THREE.Vector3() }, gR: { value: R }, gTime: { value: 0 }, gHexOff: { value: world.hexes.map(() => 0) }, pr: { value: 1 },
+      },
+      vertexShader: /* glsl */`
+        uniform sampler2D gA; uniform vec2 gOrigin; uniform vec2 gSize; uniform vec3 gCenter; uniform float gR; uniform float gTime; uniform float pr;
+        uniform float gHexOff[NHEX];
+        attribute vec4 aM; varying float vA; varying vec3 vC;
+        void main() {
+          float S = 2.0 * gR;
+          vec2 drift = vec2(sin(gTime * 0.3 + aM.z * 6.28), cos(gTime * 0.25 + aM.w * 6.28)) * 1.5;
+          vec2 rel = mod(aM.xy + drift - gCenter.xz + 0.5 * S, S) - 0.5 * S;
+          vec2 wp = gCenter.xz + rel;
+          ivec2 ci = ivec2(clamp(floor(wp - gOrigin + 0.5), vec2(0.0), gSize - 1.0));
+          vec4 A = texelFetch(gA, ci, 0);
+          int hid = clamp(int(A.g + 0.5), 0, NHEX - 1);
+          float y = A.r + gHexOff[hid] + 0.4 + aM.w * 3.2 + sin(gTime * (0.6 + aM.z) + aM.w * 9.0) * 0.35;
+          vec4 mv = viewMatrix * vec4(wp.x, y, wp.y, 1.0);
+          gl_Position = projectionMatrix * mv;
+          float tw = 0.5 + 0.5 * sin(gTime * (1.5 + aM.z * 2.0) + aM.w * 40.0);
+          vA = tw * smoothstep(gR, gR * 0.5, length(rel)) * step(0.0, A.g) * step(0.08, A.b + 0.08);
+          vC = mix(vec3(1.0, 0.85, 0.45), vec3(0.55, 1.0, 0.95), step(0.6, aM.z));
+          gl_PointSize = (2.0 + 3.0 * tw) * pr * 18.0 / max(1.0, -mv.z) + 1.0;
+        }`,
+      fragmentShader: /* glsl */`
+        varying float vA; varying vec3 vC;
+        void main() {
+          vec2 d = gl_PointCoord - 0.5; float r = length(d);
+          float a = smoothstep(0.5, 0.0, r);
+          gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(vC, 1.0)).rgb * a * vA * 1.6, a * vA));
+        }`,
+    });
+    this.points = new THREE.Points(g, this.mat);
+    this.points.frustumCulled = false; this.points.renderOrder = 6;
+  }
+  update(t, cam, pixelRatio) {
+    const u = this.mat.uniforms;
+    u.gTime.value = t; u.gCenter.value.copy(cam); u.pr.value = pixelRatio || 1;
+    const a = u.gHexOff.value, hx = this.world.hexes;
+    for (let i = 0; i < hx.length; i++) a[i] = hx[i].state === 'gone' ? -9999 : hx[i].offsetY;
+  }
+  dispose() { this.points.geometry.dispose(); this.mat.dispose(); }
+}
