@@ -14,6 +14,8 @@ export const P = {
   voidY: -90, maxHp: 100,
 };
 
+// Zones de tir (hauteur du centre, rayon) calées sur les personnages (tête volumineuse)
+export const HITBOX = { head: [1.37, 0.37], body: [0.72, 0.36], legs: [0.28, 0.3] };
 export const GRAPPLE = { range: 60, speed: 30, charges: 2, recharge: 9, maxTime: 1.8 };
 export const RESONANCE = { perKill: 40, perDmg: 0.2, passive: 0.35, radius: 75, duration: 6 };
 export const ECHO = { time: 40, hp: 40, shards: 3, reviveHp: 50 };

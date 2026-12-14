@@ -1,0 +1,16 @@
+ECHOFALL — modèles 3D
+
+Tous les modèles de ce dossier sont sous licence CC0 1.0 (domaine public),
+voir CC0-1.0.txt. Aucune attribution n'est exigée ; nous créditons quand même.
+
+Auteurs :
+- Kenney (https://www.kenney.nl) — CC0 1.0
+  packs Mini Characters (personnages), Blaster Kit (armes, grenade),
+  Nature Kit (arbres, buissons, rochers, fleurs…), Space Kit (vaisseau, roches)
+- Quaternius (https://quaternius.com) — CC0 1.0
+  modèles et accessoires low-poly
+
+Les fichiers .glb sont les copies optimisées (compression meshopt) distribuées
+par le paquet npm @netforge/asset-library-files, qui recense la provenance CC0
+de chaque modèle. La sélection et l'optimisation de ce paquet sont sous licence
+MIT (voir LICENSE-netforge.txt) ; les œuvres elles-mêmes restent sous CC0.

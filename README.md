@@ -67,4 +67,11 @@ C'est un site 100 % statique : aucun serveur à maintenir.
 
 ## Technique
 
-Vite + three.js, audio 100 % synthétisé (WebAudio), monde procédural généré à partir d'une graine partagée — aucun asset externe.
+Vite + three.js, audio 100 % synthétisé (WebAudio), monde procédural généré à partir d'une graine partagée.
+
+## Crédits des modèles 3D
+
+Personnages, armes, végétation, caisses et vaisseau : packs **CC0 (domaine public)** de
+[Kenney](https://www.kenney.nl) (Mini Characters, Blaster Kit, Nature Kit, Space Kit) et
+[Quaternius](https://quaternius.com). Détails dans `public/models/CREDITS.txt`.
+Les bâtiments restent générés par le code pour pouvoir y entrer.

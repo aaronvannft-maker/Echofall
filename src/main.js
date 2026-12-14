@@ -9,6 +9,22 @@ import { LoopbackNet, PeerHost, PeerClient, BCHost, BCClient, makeRoomCode } fro
 import { Game } from './game.js';
 import { World } from './world.js';
 import { createSky, createClouds, buildWorldMeshes, createDistantIslands, SUN_DIR, FOG_COLOR, makeShip } from './render.js';
+import { loadAssets } from './assets.js';
+
+// Empêche tout zoom de page sur mobile (iOS ignore user-scalable=no) :
+// pincement, double-tap, gestes Safari. Les contrôles du jeu passent par les pointer events, non affectés.
+(() => {
+  const stop = (e) => e.preventDefault();
+  for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, stop, { passive: false });
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || (e.scale !== undefined && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+  let lastEnd = 0;
+  document.addEventListener('touchend', (e) => {
+    const now = performance.now();
+    if (now - lastEnd < 320 && !(e.target.closest && e.target.closest('input,select,textarea'))) e.preventDefault();
+    lastEnd = now;
+  }, { passive: false });
+  document.addEventListener('dblclick', stop, { passive: false });
+})();
 
 const params = new URLSearchParams(location.search);
 const LOCAL = params.has('local');
@@ -28,7 +44,9 @@ class App {
     this.input.onUnlock = () => this.onUnlock();
     document.body.classList.toggle('touch', this.useTouch);
     this.game = null; this.server = null; this.net = null; this.host = null; this.paused = false; this.stack = [];
-    this.buildMenuScene();
+    this.assetPct = 0;
+    this.assetsP = loadAssets((k) => { this.assetPct = k; if (this.waitingAssets) this.ui.loading(`Chargement des modèles… ${Math.round(k * 100)} %`); });
+    this.assetsP.then(() => this.buildMenuScene());
     this.ui.show('main');
     if (params.get('room')) { this.ui.show('join'); document.getElementById('in-code').value = params.get('room').toUpperCase().slice(0, 5); }
     window.addEventListener('resize', () => this.onResize());
@@ -67,6 +85,7 @@ class App {
   }
   renderMenu(dt) {
     const m = this.menu, t = performance.now() / 1000;
+    if (!m) { this.renderer.setClearColor('#2a1d52'); this.renderer.clear(); return; }
     const a = t * 0.04;
     m.cam.position.set(Math.cos(a) * 380, 140 + Math.sin(t * 0.1) * 20, Math.sin(a) * 380);
     m.cam.lookAt(0, -10, 0);
@@ -172,8 +191,13 @@ class App {
   }
   startGame(m) {
     this.endGame();
-    this.ui.loading("Génération de l'archipel…");
-    setTimeout(() => {
+    this.waitingAssets = this.assetPct < 1;
+    this.ui.loading(this.waitingAssets ? `Chargement des modèles… ${Math.round(this.assetPct * 100)} %` : "Génération de l'archipel…");
+    this.assetsP.then(() => { this.waitingAssets = false; this.ui.loading("Génération de l'archipel…"); setTimeout(() => this.launchGame(m), 30); });
+  }
+  launchGame(m) {
+    if (!this.net) return;
+    {
       try {
         this.game = new Game(this, m, this.isHost && this.server ? this.server.world : null);
       } catch (e) { console.error(e); alert('Erreur au lancement : ' + e.message); this.quit(); return; }
@@ -182,7 +206,7 @@ class App {
       if (this.input.touch) this.input.touch.setVisible(true);
       document.getElementById('btn-endround').style.display = this.isHost && !this.soloQuick ? '' : 'none';
       if (!this.useTouch) { this.input.lock(); setTimeout(() => { if (!this.input.locked && this.game) this.pause(true, true); }, 300); }
-    }, 30);
+    }
   }
   endGame() {
     if (!this.game) return;
@@ -223,7 +247,7 @@ class App {
   }
   onResize() {
     this.renderer.setSize(innerWidth, innerHeight);
-    this.menu.cam.aspect = innerWidth / innerHeight; this.menu.cam.updateProjectionMatrix();
+    if (this.menu) { this.menu.cam.aspect = innerWidth / innerHeight; this.menu.cam.updateProjectionMatrix(); }
     if (this.game) this.game.resize();
   }
   loop(now) {

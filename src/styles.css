@@ -8,7 +8,7 @@
   --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1238; color: var(--txt);
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: #1b1238; color: var(--txt);
   font-family: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
 #app canvas { display: block; position: fixed; inset: 0; }
 #ui { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
@@ -416,7 +416,7 @@ body.touch .prompt { top: calc(50% + 50px); }
   .menu-grid { gap: 8px; }
   .panel { padding: 10px 12px; }
   .panel h2 { font-size: 20px; }
-  .profile input { padding: 7px 10px; font-size: 15px; margin-bottom: 8px; }
+  .profile input { padding: 7px 10px; font-size: 16px; margin-bottom: 8px; }
   .swatches { gap: 5px; grid-template-columns: repeat(12, 1fr); }
   .actions { gap: 6px; }
   .btn.big { padding: 7px 12px; } .btn.big b { font-size: 14px; } .btn.big small { font-size: 10px; }
@@ -451,3 +451,7 @@ body.touch .hexname { top: 46px; font-size: 15px; }
   .tbtn.ping { left: calc(50% - 225px); bottom: 8px; }
   .tbtn.fireL { top: 52%; }
 }
+
+/* iOS zoome automatiquement sur un champ < 16px : on l'interdit partout */
+body.touch input, body.touch select, body.touch textarea { font-size: max(16px, 1em) !important; }
+body.touch .screen, body.touch .panel.scroll, body.touch .panel.wide { touch-action: pan-y; }

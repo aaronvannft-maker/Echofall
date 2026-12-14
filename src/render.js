@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HEX_R, RARITY, AMMO, ITEMS, BIOMES } from './config.js';
 import { hexCorners, hexNorm, INR } from './world.js';
 import { RNG } from './util.js';
+import { staticGeo, makeGunModel, makeCharAvatar, makeCrateModel, makeShipModel, makeGrenadeModel, makeGlider, hasModel } from './assets.js';
 
 const _c = new THREE.Color();
 export const SUN_DIR = new THREE.Vector3(-0.55, 0.32, -0.77).normalize();
@@ -189,6 +190,13 @@ export function buildWorldMeshes(world, quality) {
         const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
         solid.push(colorize(g, p.c, false));
       } else if (p.t === 'tree') {
+        const m = TREE_MODELS[h.biome][p.v % 3];
+        const geo = hasModel(m) && treeGeo(m, p.c1, B.trunk);
+        if (geo) {
+          const hgt = geo.boundingBox.max.y, k = (TREE_H[m] || 4.6) * p.s / hgt;
+          solid.push(placed(geo, p.x, p.y - 0.15, p.z, p.ry, k));
+          continue;
+        }
         const s = p.s;
         const tr = new THREE.CylinderGeometry(0.18 * s, 0.3 * s, 2.2 * s, 5); tr.translate(p.x, p.y + 1.1 * s, p.z); solid.push(colorize(tr, p.trunk, false));
         if (p.v === 0) {
@@ -201,11 +209,28 @@ export function buildWorldMeshes(world, quality) {
           const b = new THREE.DodecahedronGeometry(1.4 * s, 0); b.scale(0.8, 1.5, 0.8); b.rotateY(p.ry); b.translate(p.x, p.y + 3.3 * s, p.z); solid.push(colorize(b, p.c1, false));
         }
       } else if (p.t === 'rock') {
+        const alt = Math.abs(Math.sin(p.x * 3.1 + p.z * 1.7)) > 0.5;
+        const m = alt ? 'rock_tall' : 'crystal_rock';
+        const geo = hasModel(m) && rockGeo(m, p.c, B.ground[1], B.crystal[0]);
+        if (geo) {
+          const bb = geo.boundingBox;
+          if (m === 'crystal_rock') solid.push(placed(geo, p.x, p.y - 0.12 * p.s, p.z, p.ry, 2.05 * p.s));
+          else solid.push(placed(geo, p.x, p.y - 0.1 * p.s, p.z, p.ry, 1.75 * p.s / (bb.max.x - bb.min.x), 1.15 * p.s / bb.max.y, 1.75 * p.s / (bb.max.z - bb.min.z)));
+          continue;
+        }
         const g = new THREE.DodecahedronGeometry(p.s, 0); g.scale(1, 0.7, 1.15); g.rotateY(p.ry); g.translate(p.x, p.y + 0.25 * p.s, p.z);
         solid.push(colorize(g, p.c, false));
       }
     }
     for (const p of world.parts[h.i].glow) {
+      const cg = hasModel('crystal') && crystalGeo(p.c);
+      if (cg) {
+        const r = new RNG(p.seed);
+        const hgt = cg.boundingBox.max.y, wid = cg.boundingBox.max.x - cg.boundingBox.min.x;
+        const ky = (p.big ? 26 : 3.4 * p.s) / hgt, kx = (p.big ? 7 : 1.5 * p.s) / wid;
+        glow.push(placed(cg, p.x, p.y - 0.25, p.z, r.range(0, 6.28), kx, ky, kx));
+        continue;
+      }
       const r = new RNG(p.seed);
       for (let k = 0; k < p.n; k++) {
         const len = p.s * (k === 0 ? 3.2 : r.range(1.4, 2.6)) * (p.big ? 1.6 : 1);
@@ -217,6 +242,7 @@ export function buildWorldMeshes(world, quality) {
         glow.push(colorize(g, p.c, true));
       }
     }
+    addDecor(world, h, B, solid, glow, quality);
     if (solid.length) {
       const m = new THREE.Mesh(mergeGeometries(solid), new THREE.MeshLambertMaterial({ vertexColors: true }));
       m.castShadow = true; m.receiveShadow = true; grp.add(m);
@@ -268,6 +294,114 @@ export function buildWorldMeshes(world, quality) {
   return root;
 }
 
+
+// ---------- Modèles du décor (Kenney / Quaternius, CC0) ----------
+const TREE_MODELS = {
+  verdance: ['tree_pine', 'tree_oak', 'tree_fat'], cristaux: ['tree_pine_tall', 'tree_dark', 'tree_pine'],
+  ruines: ['tree_autumn', 'tree_fat', 'tree_oak'], cite: ['tree_pine', 'tree_oak', 'tree_fat'], braise: ['tree_dark', 'tree_autumn', 'tree_pine_tall'],
+};
+const TREE_H = { tree_pine: 5.4, tree_pine_tall: 6.2, tree_oak: 4.6, tree_fat: 4.4, tree_dark: 5, tree_autumn: 5, tree_palm: 5 };
+const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pv = new THREE.Vector3(), _ps = new THREE.Vector3(), _pe = new THREE.Euler();
+function placed(geo, x, y, z, ry, sx, sy = sx, sz = sx) {
+  const g = geo.clone();
+  _pm.compose(_pv.set(x, y, z), _pq.setFromEuler(_pe.set(0, ry, 0)), _ps.set(sx, sy, sz));
+  g.applyMatrix4(_pm);
+  return g;
+}
+const _tc = new THREE.Color();
+function treeGeo(name, leaf, trunk) {
+  return staticGeo(name, (mat, c) => {
+    if (/leaf|leafs/i.test(mat)) c.set(leaf);
+    else if (/wood|bark/i.test(mat)) c.lerp(_tc.set(trunk), 0.55);
+  }, leaf + trunk);
+}
+function rockGeo(name, rock, ground, crystal) {
+  return staticGeo(name, (mat, c) => {
+    if (/grass/i.test(mat)) c.set(ground).multiplyScalar(0.92);
+    else if (/crystal/i.test(mat)) c.set(crystal);
+    else c.set(rock).multiplyScalar(/track/i.test(mat) ? 0.8 : 1);
+  }, rock + ground + crystal);
+}
+const crystalCache = new Map();
+function crystalGeo(color) {
+  if (crystalCache.has(color)) return crystalCache.get(color);
+  const base = staticGeo('crystal'); if (!base) return null;
+  const g = base.clone();
+  const n = g.attributes.normal, p = g.attributes.position, c = g.attributes.color.clone();
+  const top = g.boundingBox.max.y || 1;
+  _tc.set(color);
+  for (let i = 0; i < c.count; i++) {
+    const k = 0.62 + 0.28 * n.getY(i) + 0.14 * (n.getX(i) * SUN_DIR.x + n.getZ(i) * SUN_DIR.z) + 0.35 * (p.getY(i) / top);
+    c.setXYZ(i, _tc.r * k, _tc.g * k, _tc.b * k);
+  }
+  g.setAttribute('color', c);
+  crystalCache.set(color, g);
+  return g;
+}
+const FLOWER_COLS = ['#ff7ae0', '#ffd27a', '#9ff6ff', '#ff8a8a', '#c9a4ff'];
+const DECOR = {
+  verdance: { bush: 22, flower: 12, mushroom: 6, pebble: 4, stump: 3 },
+  cristaux: { bush: 8, flower: 4, pebble: 10, shard: 10 },
+  ruines: { bush: 10, flower: 3, pebble: 12, stump: 4 },
+  cite: { bush: 12, flower: 8, pebble: 3 },
+  braise: { bush: 5, pebble: 16, stump: 2, shard: 5 },
+};
+function addDecor(world, h, B, solid, glow, quality) {
+  if (!hasModel('bush')) return;
+  const rng = new RNG((world.seed * 7 + h.i * 104729 + 3) >>> 0);
+  const occ = (world._occ && world._occ[h.i] && world._occ[h.i].occ) || [];
+  const mine = [];
+  const spot = (r) => {
+    for (let t = 0; t < 14; t++) {
+      const x = h.cx + rng.range(-HEX_R, HEX_R), z = h.cz + rng.range(-HEX_R, HEX_R);
+      if (hexNorm(x - h.cx, z - h.cz) > 0.9) continue;
+      let ok = true;
+      for (const o of occ) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r + 0.4) ** 2) { ok = false; break; }
+      if (ok) for (const o of mine) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2) { ok = false; break; }
+      if (!ok) continue;
+      mine.push({ x, z, r });
+      return { x, z, y: world.terrainH(x, z) };
+    }
+    return null;
+  };
+  const D = DECOR[h.biome] || {};
+  const q = quality === 'low' ? 0.5 : quality === 'medium' ? 0.75 : 1;
+  const leafOf = () => B.leaf[rng.int(0, B.leaf.length - 1)];
+  for (let k = 0; k < Math.round((D.bush || 0) * q); k++) {
+    const p = spot(0.6); if (!p) continue;
+    const big = rng.chance(0.4), leaf = leafOf();
+    const geo = staticGeo(big ? 'bush_large' : 'bush', (m, c) => c.set(leaf).multiplyScalar(0.85), leaf);
+    if (geo) solid.push(placed(geo, p.x, p.y - 0.05, p.z, rng.range(0, 6.28), rng.range(1.9, 2.8)));
+  }
+  for (let k = 0; k < Math.round((D.flower || 0) * q); k++) {
+    const p = spot(0.3); if (!p) continue;
+    const fc = FLOWER_COLS[rng.int(0, FLOWER_COLS.length - 1)], leaf = leafOf();
+    const geo = staticGeo('flower_red', (m, c) => { if (/grass/i.test(m)) c.set(leaf); else c.set(fc); }, fc + leaf);
+    if (geo) solid.push(placed(geo, p.x, p.y - 0.03, p.z, rng.range(0, 6.28), rng.range(1.8, 2.6)));
+  }
+  for (let k = 0; k < Math.round((D.mushroom || 0) * q); k++) {
+    const p = spot(0.3); if (!p) continue;
+    const fc = FLOWER_COLS[rng.int(0, FLOWER_COLS.length - 1)];
+    const geo = staticGeo('mushroom_red', (m, c) => { if (/red/i.test(m)) c.set(fc); }, fc);
+    if (geo) solid.push(placed(geo, p.x, p.y - 0.03, p.z, rng.range(0, 6.28), rng.range(1.8, 2.8)));
+  }
+  for (let k = 0; k < Math.round((D.pebble || 0) * q); k++) {
+    const p = spot(0.4); if (!p) continue;
+    const geo = staticGeo('rock_small', (m, c) => { if (/grass/i.test(m)) c.set(B.ground[1]).multiplyScalar(0.9); else c.set(B.rock); }, B.rock + B.ground[1]);
+    if (geo) solid.push(placed(geo, p.x, p.y - 0.06, p.z, rng.range(0, 6.28), rng.range(1.1, 1.8)));
+  }
+  for (let k = 0; k < Math.round((D.stump || 0) * q); k++) {
+    const p = spot(0.5); if (!p) continue;
+    const geo = staticGeo('stump', (m, c) => { if (/bark/i.test(m)) c.lerp(_tc.set(B.trunk), 0.55); }, B.trunk);
+    if (geo) solid.push(placed(geo, p.x, p.y - 0.08, p.z, rng.range(0, 6.28), rng.range(1.6, 2.1)));
+  }
+  for (let k = 0; k < Math.round((D.shard || 0) * q); k++) {
+    const p = spot(0.4); if (!p) continue;
+    const cg = crystalGeo(B.crystal[rng.int(0, B.crystal.length - 1)]);
+    if (cg) glow.push(placed(cg, p.x, p.y - 0.1, p.z, rng.range(0, 6.28), rng.range(0.25, 0.4), rng.range(0.3, 0.55), rng.range(0.25, 0.4)));
+  }
+}
+
 // ---------- Modèles ----------
 const boxG = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g; };
 const MAT_CACHE = new Map();
@@ -285,6 +419,8 @@ const WSHAPES = {
   orage: () => [[boxG(0.16, 0.16, 0.62, 0, 0.04, -0.2), 'b'], [boxG(0.2, 0.2, 0.1, 0, 0.04, -0.52), 'a'], [boxG(0.07, 0.18, 0.09, 0, -0.1, -0.05), 'd'], [boxG(0.08, 0.08, 0.08, 0, 0.16, -0.25), 'a']],
 };
 export function makeWeaponMesh(key, rarity) {
+  const real = makeGunModel(key, rarity, RARITY[rarity || 0].color);
+  if (real) return real;
   const g = new THREE.Group();
   const acc = RARITY[rarity || 0].color;
   for (const [geo, k] of (WSHAPES[key] || WSHAPES.aiguille)()) {
@@ -296,13 +432,14 @@ export function makeWeaponMesh(key, rarity) {
 
 export function makeLootMesh(l) {
   const g = new THREE.Group();
-  if (l.k === 'w') { const w = makeWeaponMesh(l.key, l.rar); w.scale.setScalar(1.5); w.rotation.y = Math.PI / 2; g.add(w); }
+  if (l.k === 'w') { const w = makeWeaponMesh(l.key, l.rar); w.scale.setScalar(w.userData.len ? 1.25 : 1.5); w.rotation.y = Math.PI / 2; g.add(w); }
   else if (l.k === 'a') { const m = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.24), lam(AMMO[l.key].color)); const s = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.26), lam('#2a2540')); s.position.y = 0.06; g.add(m, s); }
   else if (l.k === 'r') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 6), basic(RARITY[l.rar].color)); m.rotation.x = Math.PI / 2; const b = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.1, 6), lam('#2a2540')); b.rotation.x = Math.PI / 2; g.add(m, b); }
   else if (l.k === 'i') {
     const it = ITEMS[l.key];
     if (it.kind === 'heal') { const m = new THREE.Mesh(new THREE.BoxGeometry(l.key === 'kit' ? 0.4 : 0.22, 0.16, 0.26), lam(l.key === 'kit' ? '#ff4d6d' : '#f4f0f8')); const c = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.17, 0.04), basic(l.key === 'kit' ? '#ffffff' : '#ff4d6d')); c.position.z = 0.12; g.add(m, c); }
     else if (it.kind === 'shield') { const r = l.key === 'batterie' ? 0.17 : 0.1; const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.32, 8), basic(it.color)); const c = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.1, r * 1.1, 0.06, 8), lam('#2a2540')); c.position.y = 0.16; g.add(m, c); }
+    else if (hasModel('grenade')) { g.add(makeGrenadeModel(it.color)); }
     else { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), lam(it.color)); const c = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.06), lam('#2a2540')); c.position.y = 0.15; g.add(m, c); }
   }
   return g;
@@ -314,7 +451,12 @@ export function makeBeam(color) {
   return m;
 }
 
-export function makeAvatar(color) {
+export function makeAvatar(color, variant = 0) {
+  const real = makeCharAvatar(variant, color);
+  if (real) return real;
+  return makeBoxAvatar(color);
+}
+function makeBoxAvatar(color) {
   const g = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({ color });
   const dark = new THREE.MeshLambertMaterial({ color: '#2b2440' });
@@ -340,16 +482,29 @@ export function makeAvatar(color) {
   body.add(armR, armL);
   const hold = new THREE.Group(); hold.position.set(0.18, 1.3, -0.48); body.add(hold);
   // planeur
-  const wingG = new THREE.BufferGeometry();
-  wingG.setAttribute('position', new THREE.Float32BufferAttribute([-1.6, 0, 0.4, 1.6, 0, 0.4, 0, 0.2, -0.9, -1.6, 0, 0.4, 0, 0.2, -0.9, 1.6, 0, 0.4], 3));
-  wingG.computeVertexNormals();
-  const glider = new THREE.Mesh(wingG, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, emissive: new THREE.Color(color).multiplyScalar(0.3) }));
+  const glider = makeGlider(color);
   glider.position.y = 2.5; glider.visible = false;
   g.add(hipL, hipR, body, glider);
-  return { group: g, hipL, hipR, body, armR, armL, hold, glider, mats: [mat, dark, visorMat] };
+  let phase = 0;
+  return {
+    group: g, hipL, hipR, body, armR, armL, hold, glider, mats: [mat, dark, visorMat], kind: 'box',
+    setColor(c) { mat.color.set(c); glider.material.color.set(c); },
+    setEcho(on, col) { for (const m of this.mats) { m.transparent = on; m.opacity = on ? 0.35 : 1; m.depthWrite = !on; } mat.color.set(on ? col : color); },
+    animate(dt, st) {
+      phase += dt * st.spd * 1.7;
+      const sw = Math.sin(phase) * 0.7 * Math.min(1, st.spd / 5);
+      hipL.rotation.x = st.fall ? 0.3 : sw; hipR.rotation.x = st.fall ? -0.3 : -sw;
+      armR.rotation.x = -1.35 + st.pitch * 0.8; armL.rotation.x = -1.4 + st.pitch * 0.8;
+      g.scale.y = st.crouch ? 0.68 : 1;
+      hold.visible = st.armed;
+    },
+    dispose() {},
+  };
 }
 
 export function makeShip() {
+  const real = makeShipModel();
+  if (real) return real;
   const g = new THREE.Group();
   const hull = new THREE.Mesh(new THREE.CylinderGeometry(4, 6, 46, 8), new THREE.MeshLambertMaterial({ color: '#3d3270', flatShading: true }));
   hull.rotation.x = Math.PI / 2; g.add(hull);
@@ -366,13 +521,18 @@ export function makeShip() {
 }
 
 export function makeCrateMesh(relic) {
+  const real = makeCrateModel(relic);
+  if (real) return real;
   const g = new THREE.Group();
   const base = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 0.9), lam(relic ? '#4a3a20' : '#3d3566')); base.position.y = 0.3;
   const lid = new THREE.Group(); lid.position.set(0, 0.6, 0.45);
   const lidM = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.3, 0.92), lam(relic ? '#6a5430' : '#51468a')); lidM.position.set(0, 0.15, -0.45); lid.add(lidM);
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.08, 0.94), new THREE.MeshBasicMaterial({ color: relic ? '#ffc24a' : '#7af0ff' })); stripe.position.y = 0.55;
   g.add(base, lid, stripe);
-  g.userData = { lid, stripe };
+  g.userData = {
+    open() { lid.rotation.x = -1.9; stripe.material = new THREE.MeshBasicMaterial({ color: '#4a4466' }); },
+    tick() {},
+  };
   return g;
 }
 export function makeShardMesh() {

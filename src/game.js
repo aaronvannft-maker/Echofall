@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { World, makeSchedule, shipPath, shipPos } from './world.js';
 import { makeBody, stepBody, startGrapple } from './physics.js';
 import {
-  P, WEAPONS, WEAPON_IDS, ITEMS, AMMO, RARITY, ARMOR_MAX, GRAPPLE, RESONANCE, ECHO, F, ST_NAMES, PLAYER_COLORS, falloff, HEX_R,
+  P, WEAPONS, WEAPON_IDS, ITEMS, AMMO, RARITY, ARMOR_MAX, GRAPPLE, RESONANCE, ECHO, F, ST_NAMES, PLAYER_COLORS, falloff, HEX_R, HITBOX,
 } from './config.js';
 import { clamp, lerp, raySphere, angDiff, fmtTime, esc } from './util.js';
 import {
@@ -63,7 +63,7 @@ export class Game {
     // --- acteurs ---
     this.actors = new Map();
     for (const a of start.actors) {
-      const av = makeAvatar(PLAYER_COLORS[a.color] || '#ffffff');
+      const av = makeAvatar(PLAYER_COLORS[a.color] || '#ffffff', a.color + (a.bot ? a.id : 0));
       av.group.visible = false; this.scene.add(av.group);
       this.actors.set(a.id, { ...a, av, buf: [], st: 'alive', hp: 100, sh: 0, shMax: 0, f: F.ship, w: 0, r: 0, res: 0, gp: null,
         pos: new THREE.Vector3(), yaw: 0, pitch: 0, phase: 0, wkey: null, line: null, lastPos: new THREE.Vector3(), spd: 0, kills: 0 });
@@ -90,7 +90,7 @@ export class Game {
     this.sendAcc = 0; this.voidSent = false; this.spectate = 0; this.dead = false; this.ended = false;
     this.lastHex = -1; this.phaseIdx = { warn: -1, fall: -1, voidT: false, final: false };
     this.kills = 0; this.lastHitT = -9; this.aimTarget = null; this.hpView = 100;
-    this.myAv = makeAvatar(PLAYER_COLORS[this.meA.color]); this.myAv.group.visible = false; this.scene.add(this.myAv.group);
+    this.myAv = makeAvatar(PLAYER_COLORS[this.meA.color], this.meA.color + (this.meA.bot ? this.meA.id : 0)); this.myAv.group.visible = false; this.scene.add(this.myAv.group);
     this.grapLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#9ff6ff' }));
     this.grapLine.frustumCulled = false; this.grapLine.visible = false; this.scene.add(this.grapLine);
     this.tips = !this.settings.tutorialDone;
@@ -185,7 +185,7 @@ export class Game {
   }
   openCrateView(id) {
     const c = this.crates.get(id); if (!c) return;
-    c.opened = true; c.mesh.userData.lid.rotation.x = -1.9; c.mesh.userData.stripe.material = new THREE.MeshBasicMaterial({ color: '#4a4466' });
+    c.opened = true; c.mesh.userData.open();
     if (c.beam) c.beam.visible = false;
     this.audio.play('crate', [c.d.x, c.d.y, c.d.z]);
     this.fx.spark(c.d.x, c.d.y + 1, c.d.z, c.relic ? '#ffc24a' : '#7af0ff', 16, 4, 0.6, 2);
@@ -305,9 +305,9 @@ export class Game {
       if (a.id === this.me || a.st === 'dead' || !a.av.group.visible) continue;
       if (a.team === this.myTeam) continue;
       const p = a.pos, cf = (a.f & (F.crouch | F.slide)) ? 0.66 : 1;
-      const th = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, p.x, p.y + 1.68 * cf, p.z, 0.26 + meleeBoost);
-      const tb = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, p.x, p.y + 1.15 * cf, p.z, 0.5 + meleeBoost);
-      const tl = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, p.x, p.y + 0.5 * cf, p.z, 0.38 + meleeBoost);
+      const th = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, p.x, p.y + HITBOX.head[0] * cf, p.z, HITBOX.head[1] + meleeBoost);
+      const tb = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, p.x, p.y + HITBOX.body[0] * cf, p.z, HITBOX.body[1] + meleeBoost);
+      const tl = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, p.x, p.y + HITBOX.legs[0] * cf, p.z, HITBOX.legs[1] + meleeBoost);
       const t = Math.min(th, tb, tl);
       if (t < best) { best = t; actor = a; head = th <= tb && th <= tl && !meleeBoost; }
     }
@@ -451,6 +451,7 @@ export class Game {
   onKill(m) {
     const k = this.actors.get(m.k), v = this.actors.get(m.v);
     if (!v) return;
+    if (!m.e && m.w !== 'fade' && m.w !== 'disperse' && v.st === 'alive') v.deadAt = performance.now() / 1000;
     if (k) k.kills = (k.kills || 0) + 1;
     const nameOf = (a) => `<b style="color:${a.team === this.myTeam ? this.pal.ally : '#fff'}">${esc(a.name)}</b>`;
     let html;
@@ -550,6 +551,7 @@ export class Game {
 
   // ---------- Boucle ----------
   update(dt) {
+    this.frameN = (this.frameN || 0) + 1;
     const I = this.input, S = this.settings, now = performance.now() / 1000;
     const t = this.time();
     this.world.updateHexes(t);
@@ -805,38 +807,37 @@ export class Game {
         a.yaw = s0.yaw + angDiff(s0.yaw, s1.yaw) * k; a.pitch = lerp(s0.pitch, s1.pitch, k);
       }
       const av = a.av, g = av.group;
-      const vis = a.st !== 'dead' && !(a.f & F.ship) && buf.length > 0;
+      const dying = a.st === 'dead' && a.deadAt && now - a.deadAt < 1.8;
+      const vis = (a.st !== 'dead' || dying) && !(a.f & F.ship) && buf.length > 0;
       g.visible = vis;
       if (!vis) { if (a.line) a.line.visible = false; continue; }
       g.position.copy(a.pos); g.rotation.y = a.yaw;
-      const spd = a.pos.distanceTo(a.lastPos) / Math.max(dt, 1e-3); a.lastPos.copy(a.pos);
+      const dxz = Math.hypot(a.pos.x - a.lastPos.x, a.pos.z - a.lastPos.z), vy = (a.pos.y - a.lastPos.y) / Math.max(dt, 1e-3);
+      const spd = dxz / Math.max(dt, 1e-3); a.lastPos.copy(a.pos);
       a.spd += (Math.min(spd, 12) - a.spd) * Math.min(1, dt * 8);
+      a.vy = (a.vy || 0) + (vy - (a.vy || 0)) * Math.min(1, dt * 10);
       // échos translucides
       const isEcho = a.st === 'echo';
-      if (isEcho !== a.echoVis) {
-        a.echoVis = isEcho;
-        for (const m of av.mats) { m.transparent = isEcho; m.opacity = isEcho ? 0.35 : 1; m.depthWrite = !isEcho; }
-        av.mats[0].color.set(isEcho ? '#9ff6ff' : PLAYER_COLORS[a.color]);
-      }
+      if (isEcho !== a.echoVis) { a.echoVis = isEcho; av.setEcho(isEcho, '#9ff6ff'); }
       // pose
       const fall = a.f & F.fall, glide = a.f & F.glide;
       g.rotation.x = fall ? -1.2 : glide ? -0.25 : 0;
       av.glider.visible = !!glide;
       const crouch = a.f & (F.crouch | F.slide);
-      g.scale.y = crouch ? 0.68 : 1;
-      a.phase += dt * a.spd * 1.7;
-      const sw = Math.sin(a.phase) * 0.7 * Math.min(1, a.spd / 5);
-      av.hipL.rotation.x = fall ? 0.3 : sw; av.hipR.rotation.x = fall ? -0.3 : -sw;
-      av.armR.rotation.x = -1.35 + a.pitch * 0.8; av.armL.rotation.x = -1.4 + a.pitch * 0.8;
-      av.body.rotation.x = 0;
+      // animation : on économise les personnages lointains (mise à jour 1 image sur 3)
+      const far = this.camera.position.distanceToSquared(a.pos) > 110 * 110;
+      a.animAcc = (a.animAcc || 0) + dt;
+      if (!far || (this.frameN + a.id) % 3 === 0) {
+        av.animate(a.animAcc, { spd: a.spd, pitch: a.pitch, fall: !!fall, glide: !!glide, crouch: !!crouch, vy: a.vy, armed: a.w > 0 && !isEcho, dead: a.st === 'dead' });
+        a.animAcc = 0;
+      }
       if (isEcho) g.position.y += Math.sin(now * 2 + a.id) * 0.15;
       // arme
       const wk = WEAPON_IDS[a.w] + ':' + a.r;
       if (a.wkey !== wk) {
         a.wkey = wk; av.hold.clear();
-        if (a.w > 0 && !isEcho) { const m = makeWeaponMesh(WEAPON_IDS[a.w], a.r); m.scale.setScalar(1.3); av.hold.add(m); }
+        if (a.w > 0 && !isEcho) { const m = makeWeaponMesh(WEAPON_IDS[a.w], a.r); if (!m.userData.len) m.scale.setScalar(1.3); av.hold.add(m); }
       }
-      av.hold.visible = !isEcho;
       // câble d'ancre
       if (a.gp) {
         if (!a.line) { a.line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#9ff6ff' })); a.line.frustumCulled = false; this.scene.add(a.line); }
@@ -888,6 +889,7 @@ export class Game {
       if (c.relic && t < c.landAt) { const k = (c.landAt - t) / 14; y += k * k * 160; c.mesh.rotation.y += dt; if (Math.random() < 0.5) this.fx.spark(c.d.x, y + 1, c.d.z, '#ffc24a', 1, 2, 0.6, -1); }
       else if (c.relic && !c.landed) { c.landed = true; this.fx.ring(c.d.x, c.d.y + 0.3, c.d.z, '#ffc24a', 8, 1); this.audio.play('boom', [c.d.x, c.d.y, c.d.z], 0.6); }
       c.mesh.position.y = y;
+      if (c.opened && c.mesh.userData.tick) c.mesh.userData.tick(dt);
     }
     for (const s of this.shards.values()) { s.mesh.rotation.y += dt * 2; s.mesh.position.y = s.d.y + Math.sin(now * 3) * 0.2; s.mesh.visible = true; }
     const pn = performance.now() / 1000;
@@ -917,6 +919,7 @@ export class Game {
     if (this.myAv.group.visible) {
       const g = this.myAv.group; g.position.set(b.x, b.y, b.z); g.rotation.y = this.yaw;
       g.rotation.x = b.mode === 'fall' ? -1.2 : -0.25; this.myAv.glider.visible = b.mode === 'glide';
+      this.myAv.animate(dt, { spd: Math.hypot(b.vx, b.vz), pitch: 0, fall: b.mode === 'fall', glide: b.mode === 'glide', crouch: false, vy: b.vy, armed: false, dead: false });
     }
     if (third) {
       const f = this.forward(new THREE.Vector3());
@@ -951,14 +954,14 @@ export class Game {
       if (this.activeKey() === 'fists') {
         const mk = (x) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.13), new THREE.MeshLambertMaterial({ color: PLAYER_COLORS[this.meA.color] })); m.position.set(x, -0.15, -0.42); return m; };
         this.fistL = mk(-0.15); this.fistR = mk(0.15); this.vm.add(this.fistL, this.fistR);
-      } else { const m = makeWeaponMesh(this.activeKey(), this.activeW().rarity); m.scale.setScalar(0.45); this.vm.add(m); this.vmWeapon = m; }
+      } else { const m = makeWeaponMesh(this.activeKey(), this.activeW().rarity); m.scale.setScalar(m.userData.len ? 0.36 : 0.45); this.vm.add(m); this.vmWeapon = m; }
     }
     const ws = this.ws, hs = Math.hypot(b.vx, b.vz);
     const ads = ws.ads;
     const t = performance.now() / 1000;
     const swayX = S.reduceMotion ? 0 : Math.cos(this.bob) * 0.012 * Math.min(1, hs / 6) * (1 - ads);
     const swayY = S.reduceMotion ? 0 : Math.abs(Math.sin(this.bob)) * 0.012 * Math.min(1, hs / 6) * (1 - ads) + Math.sin(t * 1.5) * 0.003;
-    let px = lerp(0.2, 0, ads) + swayX, py = lerp(-0.18, -0.052, ads) - swayY, pz = lerp(-0.52, -0.38, ads) + ws.kick * 0.04;
+    let px = lerp(0.16, 0, ads) + swayX, py = lerp(-0.15, -0.05, ads) - swayY, pz = lerp(-0.5, -0.38, ads) + ws.kick * 0.04;
     let rx = ws.kick * 0.12, ry = 0;
     if (ws.reload > 0) { const k = Math.sin(Math.PI * (1 - ws.reload / ws.reloadMax)); py -= k * 0.15; rx -= k * 0.6; ry += k * 0.3; }
     if (ws.swap > 0) py -= ws.swap * 0.6;
