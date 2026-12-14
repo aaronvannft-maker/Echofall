@@ -11,20 +11,70 @@ import { World } from './world.js';
 import { createSky, createClouds, buildWorldMeshes, createDistantIslands, SUN_DIR, FOG_COLOR, makeShip } from './render.js';
 import { loadAssets } from './assets.js';
 
-// Empêche tout zoom de page sur mobile (iOS ignore user-scalable=no) :
-// pincement, double-tap, gestes Safari. Les contrôles du jeu passent par les pointer events, non affectés.
+// Empêche tout zoom de page sur mobile (iOS ignore user-scalable=no) : pincement, double-tap, gestes Safari.
+// - Contrôles du jeu (zones tactiles, boutons, canvas 3D) : 100 % pointer events, donc on annule toute action tactile par défaut.
+// - Ailleurs : un 2e appui rapide est annulé (c'est lui qui déclenche le zoom) et on renvoie nous-mêmes le clic,
+//   pour que les boutons réagissent quand même aux appuis rapides.
 (() => {
-  const stop = (e) => e.preventDefault();
+  const field = (t) => t && t.closest && t.closest('input,select,textarea,[contenteditable]');
+  const pad = (t) => t && t.closest && t.closest('#touch .tzone, #touch .tbtn, #app canvas');
+  const stop = (e) => { if (e.cancelable) e.preventDefault(); };
   for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, stop, { passive: false });
-  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || (e.scale !== undefined && e.scale !== 1)) e.preventDefault(); }, { passive: false });
-  let lastEnd = 0;
-  document.addEventListener('touchend', (e) => {
-    const now = performance.now();
-    if (now - lastEnd < 320 && !(e.target.closest && e.target.closest('input,select,textarea'))) e.preventDefault();
-    lastEnd = now;
-  }, { passive: false });
   document.addEventListener('dblclick', stop, { passive: false });
+  const QUICK = 400;
+  let lastEnd = 0, synth = false, sx = 0, sy = 0;
+  document.addEventListener('touchstart', (e) => {
+    const t = e.target;
+    if (pad(t)) { stop(e); return; }
+    if (field(t)) return;
+    const p = e.touches[0]; sx = p.clientX; sy = p.clientY;
+    if (e.touches.length > 1) { stop(e); synth = false; }
+    else if (performance.now() - lastEnd < QUICK && e.cancelable) { e.preventDefault(); synth = true; }
+  }, { passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length > 1 || (e.scale !== undefined && e.scale !== 1)) stop(e);
+    const p = e.touches[0]; if (synth && p && Math.hypot(p.clientX - sx, p.clientY - sy) > 12) synth = false;
+  }, { passive: false });
+  document.addEventListener('touchend', (e) => {
+    const now = performance.now(), t = e.target, quick = now - lastEnd < QUICK, doSynth = synth;
+    lastEnd = now; synth = false;
+    if (pad(t)) { stop(e); return; }
+    if (field(t) || !e.cancelable) return;
+    if (doSynth || quick) {
+      e.preventDefault(); // annule le double-tap → zoom
+      const p = e.changedTouches[0];
+      if (e.touches.length === 0 && p && Math.hypot(p.clientX - sx, p.clientY - sy) < 12) {
+        t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: p.clientX, clientY: p.clientY, screenX: p.screenX, screenY: p.screenY }));
+      }
+    }
+  }, { passive: false });
+  // Filet de sécurité : si la page est quand même zoomée, on la remet à l'échelle 1.
+  const vv = window.visualViewport, meta = document.querySelector('meta[name=viewport]');
+  if (vv && meta) {
+    const base = meta.getAttribute('content'); let flip = false;
+    vv.addEventListener('resize', () => {
+      if (vv.scale > 1.02) { flip = !flip; meta.setAttribute('content', flip ? base.replace('initial-scale=1,', 'initial-scale=1.0,') : base); }
+    });
+  }
 })();
+
+// ===== Plein écran =====
+const IS_IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+const fsAvailable = () => { const el = document.documentElement; return !!(el.requestFullscreen || el.webkitRequestFullscreen) && (document.fullscreenEnabled || document.webkitFullscreenEnabled) !== false; };
+const isStandalone = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches);
+function enterFullscreen() {
+  if (fsElement() || isStandalone() || !fsAvailable()) return;
+  const el = document.documentElement;
+  const lock = () => { try { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (e) { /* ignore */ } };
+  try {
+    const r = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen();
+    if (r && r.then) r.then(lock, () => {}); else setTimeout(lock, 300);
+  } catch (e) { /* ignore */ }
+}
+function exitFullscreen() {
+  try { const r = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen && document.webkitExitFullscreen(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ }
+}
 
 const params = new URLSearchParams(location.search);
 const LOCAL = params.has('local');
@@ -55,6 +105,12 @@ class App {
       if (e.code === 'Escape' && this.game) { if (this.ui.mapOpen) this.ui.toggleMap(this.game); else if (this.ui.invOpen) this.ui.toggleInv(this.game); }
     });
     window.addEventListener('pointerdown', () => { this.audio.init(); this.audio.startMusic(); }, { once: false });
+    // Mobile : chaque appui (geste « utilisateur » autorisé par le navigateur) remet le plein écran s'il a été quitté.
+    window.addEventListener('touchend', () => { this.audio.init(); this.audio.startMusic(); this.requestFS(); }, { passive: true });
+    document.addEventListener('fullscreenchange', () => this.onResize());
+    document.addEventListener('webkitfullscreenchange', () => this.onResize());
+    if (isStandalone()) document.querySelectorAll('[data-act=fs]').forEach((e) => e.remove());
+    else if (IS_IOS && this.useTouch && !fsAvailable() && !this.settings.iosFsHelpSeen) this.ui.showIosFsHelp(true);
     this.renderer.domElement.addEventListener('click', () => { if (this.game && !this.paused && !this.input.locked && !this.useTouch && !this.ui.modalOpen() && !this.ui.ov.classList.contains('on')) this.input.lock(); });
     this.input.enabled = true;
     this.last = performance.now(); this.fpsAcc = 0; this.fpsN = 0;
@@ -121,14 +177,17 @@ class App {
       case 'inv': this.paused = false; this.ui.show(null); if (this.game) this.ui.toggleInv(this.game); break;
       case 'endround': this.net.send({ t: 'tolobby' }); break;
       case 'quit': this.quit(); break;
-      case 'fs': this.requestFS(); break;
+      case 'fs': this.toggleFS(); break;
+      case 'fshelp-close': this.ui.showIosFsHelp(false); this.settings.iosFsHelpSeen = true; this.saveSettings(); break;
       case 'resetset': { const keep = { name: this.settings.name, color: this.settings.color, tutorialDone: this.settings.tutorialDone }; Object.assign(this.settings, JSON.parse(JSON.stringify(DEFAULTS)), keep, { binds: { ...DEFAULT_BINDS } }); this.settingsChanged(); this.ui.renderSettings(); break; }
     }
   }
-  requestFS() {
-    if (!IS_MOBILE) return;
-    const el = document.documentElement;
-    if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* ignore */ } }).catch(() => {});
+  // Plein écran automatique sur mobile (réglage « Plein écran automatique »)
+  requestFS() { if (this.useTouch && this.settings.autoFullscreen) enterFullscreen(); }
+  toggleFS() {
+    if (fsElement()) { exitFullscreen(); return; }
+    if (fsAvailable() && !isStandalone()) { enterFullscreen(); return; }
+    if (IS_IOS && !isStandalone()) this.ui.showIosFsHelp(true);
   }
   sendCfg(s) { if (this.net) this.net.send({ t: 'cfg', s }); }
   hello() { this.net.send({ t: 'hello', name: this.settings.name, color: this.settings.color }); }

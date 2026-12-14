@@ -27,7 +27,7 @@ export const DEFAULTS = {
   master: 0.8, sfx: 1, music: 0.35,
   colorblind: 'none', soundViz: true, reduceMotion: false, uiScale: 1, hudOpacity: 1,
   crosshair: 'cross', crossColor: '#ffffff', crossSize: 1, highContrast: false, dmgNumbers: true, subtitles: true,
-  touchMode: 'auto', touchOpacity: 0.55, buttonSize: 1, leftFire: true,
+  touchMode: 'auto', touchOpacity: 0.55, buttonSize: 1, leftFire: true, autoFullscreen: true, iosFsHelpSeen: false,
   turnUrl: '', turnUser: '', turnPass: '',
   binds: { ...DEFAULT_BINDS },
   tutorialDone: false,

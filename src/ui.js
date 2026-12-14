@@ -23,6 +23,7 @@ const SCHEMA = [
   ] },
   { tab: 'Tactile', items: [
     { k: 'touchMode', label: 'Contrôles tactiles', type: 'select', opts: [['auto', 'Automatique'], ['on', 'Toujours'], ['off', 'Jamais']] },
+    { k: 'autoFullscreen', label: 'Plein écran automatique', type: 'toggle', note: "Sur iPhone : installe le jeu sur l'écran d'accueil (Partager → Sur l'écran d'accueil)" },
     { k: 'touchSens', label: 'Sensibilité tactile', type: 'range', min: 0.2, max: 3, step: 0.05 },
     { k: 'autoFire', label: 'Tir automatique sur cible', type: 'toggle' },
     { k: 'leftFire', label: 'Bouton de tir à gauche', type: 'toggle' },
@@ -109,6 +110,7 @@ export class UI {
     if (this.hud) this.hud.dataset.cross = s.crosshair;
   }
   click() { this.app.audio.play('ui'); }
+  showIosFsHelp(on) { const el = document.getElementById('fs-help'); if (el) el.classList.toggle('hidden', !on); }
 
   // ================= MENUS =================
   buildMenus() {
@@ -176,9 +178,20 @@ export class UI {
       <button class="btn" data-act="inv">Inventaire</button>
       <button class="btn" data-act="settings">Paramètres</button>
       <button class="btn" data-act="howto">Comment jouer</button>
+      <button class="btn" data-act="fs">Plein écran</button>
       <button class="btn" data-act="endround" id="btn-endround">Terminer la manche (retour au salon)</button>
       <button class="btn danger" data-act="quit">Quitter la partie</button>
     </div></section>
+    <div id="fs-help" class="fs-help hidden"><div class="panel narrow">
+      <h2>Plein écran sur iPhone</h2>
+      <p>Safari ne laisse pas les sites passer en plein écran sur iPhone. La solution : installer ECHOFALL comme une app, sans barre d'adresse.</p>
+      <ol>
+        <li>Dans Safari, touche <b>Partager</b> <span class="kbd">⬆︎</span> (en bas de l'écran, ou dans le menu <b>•••</b>).</li>
+        <li>Choisis <b>« Sur l'écran d'accueil »</b>, puis <b>Ajouter</b>.</li>
+        <li>Lance ECHOFALL depuis sa nouvelle icône : le jeu s'ouvre en plein écran.</li>
+      </ol>
+      <button class="btn primary" data-act="fshelp-close">Compris</button>
+    </div></div>
     <div id="rotate"><div>⟲</div><p>Tourne ton appareil en mode paysage</p></div>`;
     this.root.appendChild(m);
     this.menus = m;
