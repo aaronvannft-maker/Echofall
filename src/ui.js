@@ -63,7 +63,8 @@ const SCHEMA = [
     { k: 'soundViz', label: 'Visualisation des sons (tirs, pas)', type: 'toggle' },
     { k: 'subtitles', label: 'Sous-titres des événements', type: 'toggle' },
     { k: 'dmgNumbers', label: 'Chiffres de dégâts', type: 'toggle' },
-    { k: 'reduceMotion', label: 'Réduire les mouvements (pas de secousses)', type: 'toggle' },
+    { k: 'reduceMotion', label: 'Réduire les mouvements (pas de secousses ni ralentis)', type: 'toggle' },
+    { k: 'vibrate', label: 'Vibrations du téléphone', type: 'toggle' },
     { k: 'highContrast', label: 'HUD contrasté', type: 'toggle' },
     { k: 'uiScale', label: "Taille de l'interface", type: 'range', min: 0.75, max: 1.5, step: 0.05 },
     { k: 'hudOpacity', label: 'Opacité du HUD', type: 'range', min: 0.4, max: 1, step: 0.05 },
@@ -576,7 +577,7 @@ export class UI {
     <div class="br"><div class="weps"></div><div class="ammo"></div></div>
     <div class="dirs"></div><div class="svz"></div><div class="marks"></div><div class="nums"></div>
     <div class="flash"></div><div class="scope"><div></div></div><div class="echo-ov"><div class="echo-box"><b>ÉCHO</b><span class="et"></span><span class="es"></span></div></div>
-    <div class="spect"></div><div class="banner"></div><button class="cre-btn" title="Mode créatif">✦ Créatif</button>
+    <div class="spect"></div><div class="banner"></div><div class="killcam"></div><div class="cine"><b></b><small></small></div><button class="cre-btn" title="Mode créatif">✦ Créatif</button>
     <div class="fps"></div>`;
     this.root.appendChild(h);
     this.hud = h;
@@ -745,11 +746,36 @@ export class UI {
     const el = this.hud.querySelector('.hitm');
     el.className = 'hitm ' + kind; void el.offsetWidth; el.classList.add('show');
   }
+  // chiffre de dégâts qui s'envole en arc (vers la gauche ou la droite) puis retombe
   dmgNumber(x, y, amt, cls) {
     const box = this.hud.querySelector('.nums');
-    const el = document.createElement('div'); el.className = 'num ' + cls; el.textContent = amt;
-    el.style.left = (x + (Math.random() - 0.5) * 30) + 'px'; el.style.top = y + 'px';
-    box.appendChild(el); setTimeout(() => el.remove(), 900);
+    while (box.childElementCount > 14) box.firstChild.remove();
+    const el = document.createElement('div'); el.className = 'num ' + cls;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    el.style.setProperty('--dx', side * (26 + Math.random() * 44) + 'px');
+    el.style.setProperty('--h', -(38 + Math.random() * 26 + (cls === 'head' ? 18 : 0)) + 'px');
+    el.innerHTML = `<span>${amt}</span>`;
+    el.style.left = (x + (Math.random() - 0.5) * 16) + 'px'; el.style.top = y + 'px';
+    box.appendChild(el); setTimeout(() => el.remove(), 1000);
+  }
+  // vibration du téléphone (si permis par le réglage et le navigateur)
+  vibrate(S, pattern) {
+    if (!S || S.vibrate === false || !navigator.vibrate || !document.body.classList.contains('touch')) return;
+    try { navigator.vibrate(pattern); } catch (e) { /* ignoré */ }
+  }
+  killcam(name, weapon, hp, head) {
+    const el = this.hud.querySelector('.killcam');
+    el.classList.toggle('on', !!name);
+    el.innerHTML = name ? `<span class="kc-tag">KILLCAM</span><p>Éliminé par <b>${esc(name)}</b></p><small>${weapon ? esc(weapon) : ''}${head ? ' · tir à la tête' : ''}${hp != null ? ` · <i>❤ ${hp}</i>` : ''}</small><em>${this.app.input.lastDevice === 'touch' ? 'Touche' : 'Tir'} pour passer</em>` : '';
+    document.body.classList.toggle('kc', !!name);
+    el.onclick = name ? () => { const g = this.app.game; if (g && g.killcam) g.endKillcam(); } : null;
+  }
+  // titre « cinéma » (bandes noires + grand texte), utilisé pour le dernier effondrement
+  cinematic(title, sub, dur = 2.5) {
+    const el = this.hud.querySelector('.cine');
+    el.querySelector('b').textContent = title; el.querySelector('small').textContent = sub || '';
+    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    clearTimeout(this.cineT); this.cineT = setTimeout(() => el.classList.remove('on'), dur * 1000);
   }
   damageDir(ang, kind) {
     const box = this.hud.querySelector('.dirs');

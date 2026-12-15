@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { World, makeSchedule, shipPath, shipPos } from './world.js';
 import { makeBody, stepBody, startGrapple } from './physics.js';
 import {
-  P, WEAPONS, WEAPON_IDS, ITEMS, AMMO, RARITY, ARMOR_MAX, GRAPPLE, RESONANCE, ECHO, F, ST_NAMES, PLAYER_COLORS, falloff, HEX_R, HITBOX,
+  P, WEAPONS, WEAPON_IDS, ITEMS, AMMO, RARITY, ARMOR_MAX, GRAPPLE, RESONANCE, ECHO, F, ST_NAMES, PLAYER_COLORS, falloff, HEX_R, HITBOX, BIOMES,
 } from './config.js';
 import { clamp, lerp, raySphere, angDiff, fmtTime, esc } from './util.js';
 import {
@@ -117,6 +117,8 @@ export class Game {
     this.grapLine.frustumCulled = false; this.grapLine.visible = false; this.scene.add(this.grapLine);
     this.tips = !this.settings.tutorialDone;
     this.slowT = 0;
+    // « juice » : arrêt sur image, ralenti visuel, killcam
+    this.hitstop = 0; this.slowK = 1; this.slowUntil = 0; this.killcam = null; this.fallVis = null;
     this.audio.onSpatial = (pos, kind) => this.onSoundViz(pos, kind);
     this.ui.startMatch(this);
     this.resize();
@@ -186,7 +188,7 @@ export class Game {
       case 'vadd': this.addVehicle(m.v); break;
       case 'veh': this.onVeh(m); break;
       case 'round': this.onRound(m); break;
-      case 'respawn': { const a = this.actors.get(m.id); if (a) { a.st = 'alive'; a.deadAt = 0; a.buf.length = 0; } break; }
+      case 'respawn': { const a = this.actors.get(m.id); if (a) { a.st = 'alive'; a.deadAt = 0; a.burst = false; a.buf.length = 0; } if (m.id === this.me && this.killcam) this.endKillcam(true); break; }
     }
   }
   onSnap(m) {
@@ -625,7 +627,8 @@ export class Game {
       this.use = null; this.ws.reload = 0;
       if (this.mode === 'sandbox') this.ui.notify('ÉLIMINÉ · réapparition dans 4 s', 'warn', 3.5);
       else if (this.mode === 'arena') this.ui.notify('ÉLIMINÉ · tu reviens à la prochaine manche', 'warn', 3.5);
-      else if (!this.ended) this.ui.showDeath(this);
+      else if (!this.ended && !this.killcam) this.ui.showDeath(this);
+      if (this.killcam) this.killcam.pending = this.mode !== 'sandbox' && this.mode !== 'arena';
     } else if (st === 'alive' && prev === 'echo') {
       // filet de sécurité : si le message 'revive' a été perdu, on ressuscite quand même localement
       if (this.body.mode === 'echo') this.reviveLocal();
@@ -634,7 +637,13 @@ export class Game {
   onKill(m) {
     const k = this.actors.get(m.k), v = this.actors.get(m.v);
     if (!v) return;
-    if (!m.e && m.w !== 'fade' && m.w !== 'disperse' && v.st === 'alive') v.deadAt = performance.now() / 1000;
+    if (!m.e && m.w !== 'fade' && m.w !== 'disperse' && v.st === 'alive') { v.deadAt = performance.now() / 1000; v.burst = false; }
+    // impact visuel : éclats colorés (ou lumière d'Écho quand on devient un Écho / quand un Écho est dispersé)
+    if (v.id !== this.me && v.av && v.av.group.visible && m.w !== 'fade' && m.w !== 'leave') {
+      const x = v.pos.x, y = v.pos.y + 1, z = v.pos.z;
+      if (m.e || m.w === 'disperse') this.burstAt(x, y, z, '#9ff6ff', m.w === 'disperse');
+      else { this.fx.debris(x, y, z, PLAYER_COLORS[v.color], 6, 4, 0.16, 1); this.fx.spark(x, y, z, '#ffffff', 10, 6, 0.3, 4); }
+    }
     if (k) k.kills = (k.kills || 0) + 1;
     const nameOf = (a) => `<b style="color:${a.team === this.myTeam ? this.pal.ally : '#fff'}">${esc(a.name)}</b>`;
     let html;
@@ -647,6 +656,8 @@ export class Game {
       this.kills++; this.ms.kills++; if (WEAPONS[m.w]) this.ms.wk[m.w] = (this.ms.wk[m.w] || 0) + 1;
       this.audio.play('kill');
       this.ui.hitmarker('kill');
+      if (!this.settings.reduceMotion) { this.hitstop = 0.045; this.fovKick -= 7; }
+      this.input.rumble(0.4, 0.8, 90); this.ui.vibrate(this.settings, [25, 30, 40]);
       this.ui.notify(m.w === 'disperse' ? `ÉCHO DISPERSÉ · ${esc(v.name)}` : m.e ? `${esc(v.name)} devient un Écho` : `ÉLIMINATION · ${esc(v.name)}`, 'kill', 2);
     }
     if (m.v === this.me && !m.e && this.deathT == null) {
@@ -657,6 +668,7 @@ export class Game {
     }
     if (m.v === this.me) {
       this.killer = m.k;
+      if (!m.e) this.startKillcam(m);
       const inv = this.inv, items = [];
       inv.slots.forEach((s) => { if (s) items.push({ k: 'w', key: s.key, rar: s.rarity, n: 1 }); });
       for (const a in inv.ammo) if (inv.ammo[a] > 0) items.push({ k: 'a', key: a, n: inv.ammo[a] });
@@ -668,6 +680,32 @@ export class Game {
       this.ui.deathBy = k ? k.name : null;
       this.ui.deathHow = m.w;
     }
+  }
+  // éclatement : cubes colorés + lumière d'Écho (fin d'une élimination)
+  burstAt(x, y, z, color, big) {
+    if (Math.hypot(x - this.camera.position.x, z - this.camera.position.z) > 160) return;
+    this.fx.debris(x, y, z, color, big ? 26 : 12, big ? 7 : 5, 0.2, 1.5);
+    this.fx.debris(x, y, z, '#9ff6ff', big ? 10 : 6, 5, 0.13, 1.2);
+    this.fx.spark(x, y, z, '#9ff6ff', big ? 40 : 22, 7, 0.9, -1.5);
+    this.fx.ring(x, y - 0.6, z, '#9ff6ff', big ? 3.5 : 2.2, 0.7);
+    this.fx.puff(x, y - 0.4, z, '#d8fbff', 6, 1.2, 0.8, 1.4, 1.2, 0.6, 0.35);
+  }
+  // Killcam : 3 s sur celui qui nous a éliminé (il faut qu'il existe et soit encore là)
+  startKillcam(m) {
+    const k = this.actors.get(m.k);
+    if (!k || m.k === this.me || this.ended || !k.av) return;
+    const b = this.body;
+    this.killcam = { id: m.k, until: performance.now() / 1000 + 3, t0: performance.now() / 1000, from: new THREE.Vector3(b.x, b.y + 1.7, b.z), skip: false, pending: false };
+    setTimeout(() => { if (this.killcam) this.killcam.skip = true; }, 600);
+    if (this.ui.ov.classList.contains('death')) { this.ui.hideOverlay(); this.killcam.pending = true; }
+    const w = WEAPONS[m.w] ? WEAPONS[m.w].name : m.w === 'veh' ? 'Véhicule' : m.w === 'onde' ? 'Onde' : '';
+    this.ui.killcam(k.name, w, k.hp != null ? Math.max(0, Math.round(k.hp)) : null, m.h);
+    this.burstAt(b.x, b.y + 1, b.z, PLAYER_COLORS[this.meA.color], true);
+  }
+  endKillcam(quiet) {
+    const kc = this.killcam; if (!kc) return;
+    this.killcam = null; this.ui.killcam(null);
+    if (!quiet && kc.pending && this.meA.st === 'dead' && !this.ended) this.ui.showDeath(this);
   }
   onRevive(m) {
     const a = this.actors.get(m.id);
@@ -714,6 +752,7 @@ export class Game {
     if (m.w === 'lava') { this.ui.flash('rgba(255,110,30,0.3)'); return; }
     this.audio.play(m.sb ? 'shieldbreak' : 'hurt');
     this.input.rumble(0.7, 0.4, 180);
+    this.ui.vibrate(this.settings, m.sb ? [40, 40, 60] : Math.round(Math.min(70, 18 + m.amt)));
     if (m.a) this.ui.damageDir(this.dirAngle(m.x, m.z), 'hit');
     this.ui.flash(m.sb ? 'rgba(80,180,255,0.25)' : 'rgba(255,40,60,0.22)');
     if (!this.settings.reduceMotion) this.shake = Math.min(0.6, this.shake + m.amt / 60);
@@ -789,11 +828,17 @@ export class Game {
     if (me.st === 'dead') this.updateSpectate(dt);
     else this.updateLocal(dt, t, uiBlock, alive, echo);
 
+    // --- temps visuel : arrêt sur image (élimination) et ralenti (dernier secteur) ---
+    if (this.hitstop > 0) this.hitstop -= dt;
+    const slowTgt = now < this.slowUntil ? 0.25 : 1;
+    this.slowK += (slowTgt - this.slowK) * Math.min(1, dt * (slowTgt < 1 ? 8 : 2));
+    const vdt = this.hitstop > 0 ? 0 : dt * this.slowK;
+    if (this.killcam && (now > this.killcam.until || (this.killcam.skip && I.hit('fire')))) this.endKillcam();
     // --- acteurs distants ---
-    this.updateActors(dt, t);
+    this.updateActors(dt, t, vdt);
     this.updateVehicles(dt, t);
-    this.updateWorldVisuals(dt, t);
-    this.fx.update(dt);
+    this.updateWorldVisuals(dt, t, vdt);
+    this.fx.update(vdt);
     this.updateCamera(dt);
     this.audio.setListener(this.camera.position.x, this.camera.position.y, this.camera.position.z, this.yaw);
     this.updateAnnouncements(t);
@@ -1011,10 +1056,10 @@ export class Game {
       const list = [...this.actors.values()].filter(valid);
       if (list.length) { const i = list.findIndex((x) => x.id === this.spectate); this.spectate = list[(i + 1) % list.length].id; }
     }
-    this.ui.setSpectate(a ? a.name : null);
+    this.ui.setSpectate(a && !this.killcam ? a.name : null);
   }
 
-  updateActors(dt, t) {
+  updateActors(dt, t, adt = dt) {
     const rt = t - 0.11;
     const now = performance.now() / 1000;
     for (const a of this.actors.values()) {
@@ -1030,7 +1075,9 @@ export class Game {
         a.yaw = s0.yaw + angDiff(s0.yaw, s1.yaw) * k; a.pitch = lerp(s0.pitch, s1.pitch, k);
       }
       const av = a.av, g = av.group;
-      const dying = a.st === 'dead' && a.deadAt && now - a.deadAt < 1.8;
+      const dying = a.st === 'dead' && a.deadAt && now - a.deadAt < 0.85;
+      // fin de l'animation de chute : le corps éclate en cubes et en lumière d'Écho
+      if (a.st === 'dead' && a.deadAt && !dying && !a.burst) { a.burst = true; if (a.av.group.visible) this.burstAt(a.pos.x, a.pos.y + 0.9, a.pos.z, PLAYER_COLORS[a.color], true); }
       const vis = (a.st !== 'dead' || dying) && !(a.f & F.ship) && buf.length > 0;
       g.visible = vis;
       if (!vis) { if (a.line) a.line.visible = false; continue; }
@@ -1051,7 +1098,7 @@ export class Game {
       const crouch = a.f & (F.crouch | F.slide);
       // animation : on économise les personnages lointains (mise à jour 1 image sur 3)
       const far = this.camera.position.distanceToSquared(a.pos) > 110 * 110;
-      a.animAcc = (a.animAcc || 0) + dt;
+      a.animAcc = (a.animAcc || 0) + adt;
       if (!far || (this.frameN + a.id) % 3 === 0) {
         const inVeh = !!(a.f & F.veh);
         av.animate(a.animAcc, { spd: inVeh ? 0 : a.spd, pitch: inVeh ? 0 : a.pitch, turn: inVeh ? 0 : a.turn, fall: !!fall, glide: !!glide, crouch: !!crouch, vy: a.vy, armed: a.w > 0 && !isEcho, dead: a.st === 'dead' });
@@ -1072,13 +1119,37 @@ export class Game {
     }
   }
 
-  updateWorldVisuals(dt, t) {
-    const now = performance.now() / 1000;
+  updateWorldVisuals(dt, t, vdt = dt) {
+    const now = performance.now() / 1000, RM = this.settings.reduceMotion;
+    const cam = this.camera.position, myHx = this.world.hexAt(this.body.x, this.body.z);
+    // chute ralentie du dernier secteur : horloge visuelle qui prend du retard puis rattrape
+    const fv = this.fallVis;
+    if (fv) { const real = t - fv.t0; fv.vt = this.slowK < 0.98 ? fv.vt + vdt : Math.min(real, fv.vt + dt * 1.8); if (fv.vt >= real && now > this.slowUntil) this.fallVis = null; }
     for (const h of this.world.hexes) {
       if (!h.group) continue;
       h.group.visible = h.state !== 'gone';
-      h.group.position.y = h.offsetY;
-      if (h.state === 'fall') { const d = t - h.fallAt; if (d < 1.2) { h.group.position.x = (Math.random() - 0.5) * 0.3; h.group.position.z = (Math.random() - 0.5) * 0.3; } else { h.group.position.x = 0; h.group.position.z = 0; } }
+      let oy = h.offsetY;
+      if (fv && h.state === 'fall' && h !== myHx && Math.abs(h.fallAt - fv.t0) < 0.01) { const d = Math.max(0, fv.vt); oy = -0.5 * 7 * d * d - 0.6 * d; }
+      h.group.position.y = oy;
+      const near = Math.hypot(h.cx - cam.x, h.cz - cam.z) < 420;
+      let jit = 0;
+      if (h.state === 'fall') {
+        const d = t - h.fallAt; jit = d < 1.2 ? 0.15 : 0;
+        if (!h.debrisDone && near && d < 1.5) { h.debrisDone = true; this.hexDebris(h); }
+        if (near && d < 2.5 && Math.random() < 0.5) this.hexDust(h, 2);
+      } else if (h.state === 'warn') {
+        const left = h.fallAt - t, dur = Math.max(1, h.fallAt - h.warnAt), prog = clamp(1 - left / dur, 0, 1);
+        if (!h.cracks && near) this.buildCracks(h);
+        if (h.cracks) h.cracks.material.uniforms.prog.value = 0.15 + prog * 0.85, h.cracks.material.uniforms.time.value = now;
+        if (left < 4) {
+          const k = (1 - left / 4) ** 2; jit = k * 0.16;
+          if (near && Math.random() < k * 0.9) this.hexDust(h, 1);
+          if (h === myHx && !RM) this.shake = Math.max(this.shake, k * 0.22);
+        }
+      }
+      if (RM) jit = 0;
+      h.group.position.x = jit ? (Math.random() - 0.5) * jit * 2 : 0; h.group.position.z = jit ? (Math.random() - 0.5) * jit * 2 : 0;
+      if (h.cracks && h.state !== 'warn') { h.group.remove(h.cracks); h.cracks.geometry.dispose(); h.cracks.material.dispose(); h.cracks = null; }
       const warn = h.state === 'warn';
       h.curtain.visible = warn;
       if (warn) { const k = 0.55 + 0.45 * Math.sin(now * 4); h.curtain.material.opacity = k; h.curtain.material.color.set(this.pal.warn); h.terrainMat.emissive.set(this.pal.warn).multiplyScalar(0.08 + 0.08 * k); }
@@ -1136,11 +1207,83 @@ export class Game {
     } else this.grapLine.visible = false;
   }
 
+  // Fissures lumineuses qui s'étendent sur un secteur condamné (rubans posés sur le terrain)
+  buildCracks(h) {
+    const W = this.world, pos = [], gv = [], idx = [];
+    let seed = (h.i + 1) * 7919; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const pts = h.crackPts = [];
+    const crack = (x, z, a, n, w0, g0) => {
+      let prev = null;
+      for (let i = 0; i <= n; i++) {
+        const g = g0 + (1 - g0) * (i / n), w = w0 * (1 - i / (n + 1)) + 0.04;
+        const nx = Math.cos(a + Math.PI / 2) * w, nz = Math.sin(a + Math.PI / 2) * w;
+        const base = pos.length / 3;
+        for (const sgn of [-1, 1]) { const px = x + nx * sgn, pz = z + nz * sgn; pos.push(px, W.terrainH(px, pz) + 0.14, pz); gv.push(g); }
+        if (prev != null) idx.push(prev, prev + 1, base, prev + 1, base + 1, base);
+        prev = base;
+        if (i % 3 === 0) pts.push([x, z]);
+        if (i > 2 && i < n - 2 && rnd() < 0.12 && w0 > 0.2) crack(x, z, a + (rnd() < 0.5 ? -1 : 1) * (0.6 + rnd() * 0.6), Math.floor((n - i) * 0.6), w0 * 0.55, g);
+        const st = 1.3 + rnd() * 0.7; a += (rnd() - 0.5) * 0.7; x += Math.cos(a) * st; z += Math.sin(a) * st;
+        if (Math.hypot(x - h.cx, z - h.cz) > HEX_R * 0.9) break;
+      }
+    };
+    // grandes failles depuis le centre + fissures plus courtes un peu partout
+    const n = 6 + Math.floor(rnd() * 3);
+    for (let c = 0; c < n; c++) {
+      const r = rnd() * HEX_R * 0.2, a0 = (c / n) * Math.PI * 2 + rnd() * 0.5;
+      crack(h.cx + Math.cos(a0) * r, h.cz + Math.sin(a0) * r, a0, 30 + Math.floor(rnd() * 12), 0.5 + rnd() * 0.3, rnd() * 0.15);
+    }
+    for (let c = 0; c < 12; c++) {
+      const r = HEX_R * (0.3 + rnd() * 0.55), a0 = rnd() * Math.PI * 2;
+      crack(h.cx + Math.cos(a0) * r, h.cz + Math.sin(a0) * r, rnd() * Math.PI * 2, 8 + Math.floor(rnd() * 8), 0.28 + rnd() * 0.2, 0.25 + rnd() * 0.45);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('gv', new THREE.Float32BufferAttribute(gv, 1)); g.setIndex(idx);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      uniforms: { prog: { value: 0 }, time: { value: 0 }, color: { value: new THREE.Color(this.pal.warn) } },
+      vertexShader: 'attribute float gv; varying float vG; void main(){ vG = gv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'uniform float prog; uniform float time; uniform vec3 color; varying float vG; void main(){ if (vG > prog) discard; float edge = smoothstep(prog, prog - 0.06, vG); float p = 0.75 + 0.25 * sin(time * 9.0 + vG * 30.0); gl_FragColor = vec4(color * p * (0.35 + 0.45 * prog) + vec3(1.0, 0.75, 0.45) * 0.45 * edge, 1.0); }',
+    });
+    h.cracks = new THREE.Mesh(g, mat); h.cracks.frustumCulled = false; h.cracks.renderOrder = 3; h.group.add(h.cracks);
+  }
+  hexDust(h, n) {
+    const W = this.world, col = (BIOMES[h.biome] && BIOMES[h.biome].rock) || '#b59a86';
+    for (let i = 0; i < n; i++) {
+      const p = h.crackPts && h.crackPts.length && Math.random() < 0.7 ? h.crackPts[(Math.random() * h.crackPts.length) | 0] : [h.cx + (Math.random() - 0.5) * HEX_R * 1.4, h.cz + (Math.random() - 0.5) * HEX_R * 1.4];
+      const y = W.terrainH(p[0], p[1]) + h.group.position.y;
+      this.fx.puff(p[0], y, p[1], col, 1, 1.5, 1.5, 2.4, 1.6, 0.8, 0.4);
+      if (Math.random() < 0.35) this.fx.debris(p[0], y + 0.2, p[1], col, 1, 1.2, 0.18, 0.9, 0.7);
+    }
+  }
+  // Effondrement : blocs de roche arrachés au bord et nuage de poussière tout autour
+  hexDebris(h) {
+    const W = this.world, B = BIOMES[h.biome] || {}, cols = [B.rock || '#9a8aa6', (B.ground && B.ground[0]) || '#8c7a6a'];
+    for (let k = 0; k < 18; k++) {
+      const a = Math.random() * Math.PI * 2, r = HEX_R * (0.75 + Math.random() * 0.2), x = h.cx + Math.cos(a) * r, z = h.cz + Math.sin(a) * r;
+      const y = W.terrainH(x, z) + h.offsetY;
+      this.fx.debris(x, y, z, cols[k & 1], 3, 5, 0.9, 2.4, 1.3);
+      this.fx.puff(x, y, z, cols[0], 2, 4, 2, 6, 2.4, 1.2, 0.45);
+    }
+    for (let k = 0; k < 8; k++) { const x = h.cx + (Math.random() - 0.5) * HEX_R, z = h.cz + (Math.random() - 0.5) * HEX_R; this.fx.debris(x, W.terrainH(x, z) + h.offsetY, z, cols[1], 2, 3, 0.5, 1.8, 1.6); }
+  }
   updateCamera(dt) {
     const b = this.body, S = this.settings, cam = this.camera, me = this.meA;
     const W = WEAPONS[this.activeKey()];
     this.shake = Math.max(0, this.shake - dt * 1.8);
     let third = null;
+    const kc = this.killcam, ka = kc && this.actors.get(kc.id);
+    if (kc && ka) {
+      // depuis l'endroit où l'on est tombé, la caméra glisse vers le tireur et zoome sur lui
+      const k = clamp((performance.now() / 1000 - kc.t0) / 3, 0, 1), e = 1 - (1 - k) * (1 - k);
+      const tx = ka.pos.x, ty = ka.pos.y + 1.2, tz = ka.pos.z;
+      cam.position.set(lerp(kc.from.x, tx, e * 0.35), lerp(kc.from.y, ty, e * 0.35) + 0.8 * e, lerp(kc.from.z, tz, e * 0.35));
+      cam.lookAt(tx, ty, tz);
+      cam.fov = S.fov * (1 - 0.45 * e); cam.updateProjectionMatrix();
+      this.myAv.group.visible = false; this.vm.visible = false;
+      this.fx.fMat.uniforms.scale.value = innerHeight * this.app.renderer.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360));
+      return;
+    }
     if (me.st === 'dead') {
       const a = this.actors.get(this.spectate);
       if (a) third = { x: a.pos.x, y: a.pos.y + 1.6, z: a.pos.z, dist: 4.5 };
@@ -1180,6 +1323,7 @@ export class Game {
       cam.fov = THREE.MathUtils.radToDeg(vfov);
     }
     cam.updateProjectionMatrix();
+    this.fx.fMat.uniforms.scale.value = innerHeight * this.app.renderer.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360));
     // viewmodel
     const showVM = !third && me.st === 'alive' && (b.mode === 'walk' || b.mode === 'grapple') && !(W.scope && this.ws.ads > 0.85);
     this.vm.visible = showVM;
@@ -1232,6 +1376,12 @@ export class Game {
         if (!this.settings.reduceMotion) this.shake = Math.min(0.7, this.shake + 0.4);
         for (const hi of p.hexes) { const h = this.world.hexes[hi]; for (let k = 0; k < 4; k++) this.fx.spark(h.cx + (Math.random() - 0.5) * 80, this.world.terrainH(h.cx, h.cz), h.cz + (Math.random() - 0.5) * 80, '#b59a86', 12, 6, 1.2, 12); }
         if (i === 1) { const fh = this.world.hexes[sc.final]; ui.notify(`Le Cœur est révélé : ${fh.name}`, 'relic', 4); ui.feed(`<span class="gold">◆ Le Cœur</span> (dernier secteur) : ${esc(fh.name)}`); }
+        // dernier effondrement : tout tombe autour du Cœur, au ralenti
+        if (i === sc.phases.length - 1 && t - p.fall < 2) {
+          if (!this.settings.reduceMotion) { this.slowUntil = performance.now() / 1000 + 1.8; this.fallVis = { t0: p.fall, vt: t - p.fall }; this.shake = Math.min(0.9, this.shake + 0.4); }
+          ui.cinematic('LE DERNIER SECTEUR TOMBE', 'Seul le Cœur tient encore au-dessus du Vide', 2.6);
+          this.audio.play('boom'); this.input.rumble(1, 1, 600); ui.vibrate(this.settings, [80, 60, 160]);
+        }
       }
     });
     if (t >= sc.voidStart && !this.phaseIdx.voidT) { this.phaseIdx.voidT = true; ui.notify('LE VIDE S’ÉVEILLE · dégâts continus', 'warn', 4); this.audio.play('warn'); }
