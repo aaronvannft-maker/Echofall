@@ -1060,7 +1060,10 @@ export class Game {
     const teams = new Set([...this.actors.values()].map((a) => a.team));
     const place = meS ? meS.place : (this.deathPlace || teams.size);
     const seconds = this.deathT != null ? this.deathT : (end ? end.time : this.time());
-    this.awarded = this.app.progress.award({ ...this.ms, dmg: meS ? meS.dmg : this.ms.dmg, kills: meS ? meS.kills : this.ms.kills, place, total: teams.size, seconds: Math.max(0, seconds), ranked: this.ranked && !!end, mode: this.mode });
+    // cotes ELO des adversaires (équipes adverses) pour le calcul de la nouvelle cote
+    const field = [...this.actors.values()].filter((a) => a.id !== this.me && a.team !== this.myTeam && a.elo).map((a) => a.elo);
+    this.awarded = this.app.progress.award({ ...this.ms, dmg: meS ? meS.dmg : this.ms.dmg, kills: meS ? meS.kills : this.ms.kills, place, total: teams.size, seconds: Math.max(0, seconds), ranked: this.ranked && !!end, mode: this.mode, field });
+    if (this.ranked && this.awarded && this.awarded.ranked && this.net) this.net.send({ t: 'look', ...this.app.lookMsg() }); // l'hôte connaît la nouvelle cote
     return this.awarded;
   }
   dirAngle(x, z) { const dx = x - this.body.x, dz = z - this.body.z; return Math.atan2(dx, -dz) + this.yaw; }

@@ -190,7 +190,7 @@ export class UI {
         <div class="cfg-sec" data-sec="ranked">
           <div class="rk-card" id="rk-card"></div>
           <label>Taille des équipes</label><div class="seg" data-cfg="mode"><button data-v="1">Solo</button><button data-v="2">Duo</button><button data-v="3">Trio</button></div>
-          <p class="muted small">On cherche d'autres joueurs en classé pendant 30 s, puis des bots redoutables complètent la partie (30 participants). Aucune autre option : les mêmes règles pour tout le monde.</p>
+          <p class="muted small">On cherche pendant 30 s d'autres joueurs classés, en priorité ceux de cote ELO proche, puis des bots réglés sur la cote du salon complètent la partie (30 participants). Carte tirée au hasard, mêmes règles pour tout le monde.</p>
         </div>
         <div class="cfg-sec" data-sec="arena">
           <label>Format</label><div class="seg" data-cfg="aSize"><button data-v="1">1v1</button><button data-v="2">2v2</button><button data-v="3">3v3</button><button data-v="4">4v4</button></div>
@@ -372,6 +372,7 @@ export class UI {
       <div class="pf-top"><span class="lv big">${i.level}</span><div class="pf-xp"><b>${esc(P.titleName())}</b><i class="xpbar"><i style="width:${(i.into / i.need) * 100}%"></i></i><small>${i.into} / ${i.need} XP pour le niveau ${i.level + 1}${nx ? ` · Prochain skin : <b style="color:${RARITIES[nx.rar].color}">${esc(nx.name)}</b> au niveau ${nx.lvl}` : ''}</small></div></div>
       <h4>Défis du jour <small class="muted">(nouveaux dans ${P.resetIn()})</small></h4>${ch.filter((c) => !c.weekly).map(chRow).join('')}
       <h4>Défis de la semaine</h4>${ch.filter((c) => c.weekly).map(chRow).join('')}
+      ${this.eloSection(p.ranked)}
       <h4>Carrière</h4><div class="stats3 pf-stats">${stat(st.matches, 'Manches')}${stat(st.wins, 'Victoires')}${stat(st.top3, 'Top 3')}${stat(st.kills, 'Éliminations')}${stat(kd, 'Élim. / mort')}${stat(st.bestKills, 'Record d’élim.')}${stat(st.head, 'Tirs à la tête')}${stat(st.relics, 'Reliquaires')}${stat(st.echo, 'Retours d’Écho')}${stat(`${h} h ${mn}`, 'Temps de jeu')}</div>
       <h4>Maîtrise des armes</h4><div class="pf-mast">${mast}</div>
       <h4>Titre affiché</h4><div class="pf-titles">${TITLES.map((t) => { const ok = P.titleUnlocked(t); return `<button class="btn small ${p.title === t.id ? 'primary' : ''}" data-title="${t.id}" ${ok ? '' : 'disabled'}>${ok ? '' : '🔒 '}${esc(t.name)}${ok ? '' : ` <small>(${esc(P.unlockText(t))})</small>`}</button>`; }).join('')}</div>
@@ -392,7 +393,8 @@ export class UI {
     if (!k) return '';
     const P = this.app.progress.p.ranked, T = TIERS[k.after.tier];
     const msg = k.promoted ? `<p class="aw-new rk-promo">PROMOTION : <b style="color:${T.color}">${esc(T.name)}</b> !${SKINS.some((x) => x.rank === T.id) ? ' Nouveau skin exclusif débloqué dans le Casier.' : ''}</p>` : k.demoted ? `<p class="aw-new">Rétrogradé en ${esc(T.name)}.</p>` : '';
-    return `<div class="aw-ranked"><span class="rk-delta ${k.delta >= 0 ? 'up' : 'down'}">${k.delta >= 0 ? '+' : ''}${k.delta} PC</span>${this.rankCard(P, true)}</div>${msg}`;
+    const why = k.avg ? `<p class="rk-why">Cote moyenne des adversaires : <b>${k.avg}</b> · résultat attendu ${Math.round(k.expected * 100)} %, obtenu ${Math.round(k.score * 100)} %</p>` : '';
+    return `<div class="aw-ranked"><span class="rk-delta ${k.delta >= 0 ? 'up' : 'down'}">${k.delta >= 0 ? '+' : ''}${k.delta} ELO</span>${this.rankCard(P, true)}</div>${why}${msg}`;
   }
   // Petit bandeau d'XP après une partie : compact, disparaît tout seul (ou au toucher)
   showAwardBanner(r) {
@@ -400,7 +402,7 @@ export class UI {
     const old = document.getElementById('aw-banner'); if (old) old.remove();
     const L0 = r.before.level, L1 = r.after.level, extra = [];
     if (L1 > L0) extra.push(`<em class="up">Niveau ${L1} !</em>`);
-    if (r.ranked) extra.push(`<em class="${r.ranked.delta >= 0 ? 'up' : 'down'}">${r.ranked.delta >= 0 ? '+' : ''}${r.ranked.delta} PC</em>`);
+    if (r.ranked) extra.push(`<em class="${r.ranked.delta >= 0 ? 'up' : 'down'}">${r.ranked.delta >= 0 ? '+' : ''}${r.ranked.delta} ELO</em>`);
     if (r.newSkins.length) extra.push(`<em>🎁 ${r.newSkins.length} skin${r.newSkins.length > 1 ? 's' : ''}</em>`);
     const el = document.createElement('div'); el.id = 'aw-banner'; el.className = 'aw-toast';
     el.innerHTML = `<span class="lv">${L1}</span><div><p><b>+${r.gained} XP</b>${extra.join('')}</p><i class="xpbar"><i style="width:${(r.after.into / r.after.need) * 100}%"></i></i></div>`;
@@ -462,11 +464,26 @@ export class UI {
     if (ranked) $('#rk-card').innerHTML = this.rankCard(app.progress.p.ranked);
     this.menus.querySelector('[data-act=copy]').style.display = d.code ? '' : 'none';
   }
+  // Profil : cote ELO, courbe des dernières parties classées, historique
+  eloSection(r) {
+    const hist = (r.history || []).filter((h) => h.elo != null).slice(0, 15).reverse();
+    let svg = '';
+    if (hist.length >= 2) {
+      const vals = [hist[0].elo - hist[0].d, ...hist.map((h) => h.elo)], lo = Math.min(...vals) - 10, hi = Math.max(...vals) + 10, W = 300, H = 70;
+      const pts = vals.map((v, i) => `${(i / (vals.length - 1) * W).toFixed(1)},${(H - (v - lo) / (hi - lo) * H).toFixed(1)}`).join(' ');
+      const lines = TIERS.filter((x) => x.elo > lo && x.elo < hi).map((x) => { const y = (H - (x.elo - lo) / (hi - lo) * H).toFixed(1); return `<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="${x.color}" stroke-dasharray="4 4" opacity=".7"/><text x="4" y="${y - 3}" fill="${x.color}" font-size="9">${x.name}</text>`; }).join('');
+      svg = `<svg class="elo-graph" viewBox="-4 -4 ${W + 8} ${H + 8}" preserveAspectRatio="none">${lines}<polyline points="${pts}" fill="none" stroke="#7af0ff" stroke-width="2.5" stroke-linejoin="round"/>${vals.map((v, i) => `<circle cx="${(i / (vals.length - 1) * W).toFixed(1)}" cy="${(H - (v - lo) / (hi - lo) * H).toFixed(1)}" r="2.6" fill="#fff"/>`).join('')}</svg>`;
+    }
+    const rows = (r.history || []).filter((h) => h.elo != null).slice(0, 5).map((h) => `<div class="elo-row"><b>#${h.place}<small>/${h.total}</small></b><span>${h.kills} élim.</span><span class="muted">adv. ~${h.avg || '?'}</span><em class="${h.d >= 0 ? 'up' : 'down'}">${h.d >= 0 ? '+' : ''}${h.d}</em></div>`).join('');
+    return `<h4>Classé <small class="muted">cote ELO · record ${r.peak || r.elo} · ${r.wins || 0} victoire${(r.wins || 0) > 1 ? 's' : ''}</small></h4>${this.rankCard(r)}
+      ${svg || '<p class="muted small">Joue des parties classées pour voir ta courbe ELO ici.</p>'}${rows ? `<div class="elo-hist">${rows}</div>` : ''}
+      <p class="muted small">La cote ELO compare ton classement final à celui attendu face à la cote de tes adversaires : battre plus fort que soi rapporte beaucoup, finir loin derrière des joueurs moins bien classés coûte cher.</p>`;
+  }
   // carte de rang classé (salon, profil, fin de partie)
   rankCard(r, small) {
     const t = tierOf(r), pr = tierProgress(r);
-    return `<div class="rk ${small ? 'sm' : ''}" style="--tc:${t.color};--tg:${t.glow}"><div class="rk-ico">${RANK_ICO[t.id]}</div><div class="rk-txt"><small>Ton rang</small><b>${esc(rankLabel(r))}</b>
-      <div class="rk-bar"><i style="width:${Math.round(pr.k * 100)}%"></i></div><small>${t.id === 0 ? `encore ${pr.left} partie${pr.left > 1 ? 's' : ''} de placement` : t.id === 4 ? 'Rang maximum' : `${r.rp} PC · ${pr.left} PC avant ${TIERS[t.id + 1].name}`}</small>
+    return `<div class="rk ${small ? 'sm' : ''}" style="--tc:${t.color};--tg:${t.glow}"><div class="rk-ico">${RANK_ICO[t.id]}</div><div class="rk-txt"><small>Ton rang</small><b>${esc(rankLabel(r))}<span class="rk-elo">${r.elo} ELO</span></b>
+      <div class="rk-bar"><i style="width:${Math.round(pr.k * 100)}%"></i></div><small>${t.id === 0 ? `encore ${pr.left} partie${pr.left > 1 ? 's' : ''} de placement` : t.id === 4 ? `Rang maximum · record ${r.peak || r.elo}` : `encore ${pr.left} ELO avant ${TIERS[t.id + 1].name}`}</small>
       ${small ? '' : `<small class="rk-season">Saison ${seasonNow().n} · fin dans ${seasonNow().daysLeft} j</small>`}</div></div>`;
   }
   // Emblème de rang en SVG : six éclats autour du symbole (forgé pendant la cérémonie de promotion)
@@ -502,7 +519,7 @@ export class UI {
   // Fin de saison : petit récapitulatif au retour sur le menu
   showSeasonEnd(d) {
     const t = TIERS[d.tier];
-    this.notifyMenu(`<b>Saison ${d.n} terminée</b> · rang final <b style="color:${t.color}">${esc(t.name)}</b> (${d.rp} PC). La saison ${seasonNow().n} commence : 3 parties de placement, tes skins sont gardés.`);
+    this.notifyMenu(`<b>Saison ${d.n} terminée</b> · rang final <b style="color:${t.color}">${esc(t.name)}</b> (${d.elo != null ? d.elo + ' ELO' : d.rp + ' PC'}). La saison ${seasonNow().n} commence : 3 parties de placement, tes skins sont gardés.`);
   }
   notifyMenu(html) {
     const el = document.createElement('div'); el.className = 'aw-toast season'; el.innerHTML = `<span class="lv">✦</span><div><p>${html}</p></div>`;

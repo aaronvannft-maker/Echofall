@@ -20,6 +20,10 @@ const BOT = {
   acc: [0.09, 0.16, 0.22, 0.27],
   head: [0.04, 0.06, 0.08, 0.1],
 };
+// valeur du tableau BOT pour un niveau fractionnaire (classé : niveau calé sur la cote ELO du bot)
+const bv = (k, l) => { const A = BOT[k], i = Math.max(0, Math.min(A.length - 2, Math.floor(l))), f = Math.max(0, Math.min(1, l - i)); return A[i] + (A[i + 1] - A[i]) * f; };
+// cote ELO → niveau de bot (1000 ≈ entre Vétéran et Élite, 1650+ = Élite renforcée)
+export const eloLvl = (e) => Math.max(0.6, Math.min(3, 0.8 + (e - 800) / 360));
 const PREF = { fists: 1.5, aiguille: 18, tonnerre: 16, ruche: 12, eventail: 7, refracteur: 14, faucheuse: 22, vigie: 50, strate: 28, lancier: 70, orage: 30 };
 const WEAPON_WEIGHTS = { aiguille: 22, tonnerre: 11, ruche: 19, strate: 17, faucheuse: 9, eventail: 15, vigie: 8, lancier: 7, refracteur: 11 };
 const RAR_WEIGHTS = [[60, 27, 10, 3], [22, 40, 27, 11], [0, 0, 25, 75]];
@@ -74,7 +78,7 @@ export class Server {
     const c = this.clients.get(cid); if (!c || !m || typeof m !== 'object') return;
     switch (m.t) {
       case 'probe': // matchmaking : ce salon cherche-t-il des joueurs ?
-        this.send(cid, { t: 'probe', ok: this.phase === 'lobby' && !!this.mm && this.mm.size === (m.size | 0) && [...this.clients.values()].filter((x) => x.joined).length < 20 });
+        this.send(cid, { t: 'probe', ok: this.phase === 'lobby' && !!this.mm && this.mm.size === (m.size | 0) && [...this.clients.values()].filter((x) => x.joined).length < 20, elo: this.avgElo() });
         break;
       case 'hello': {
         if (this.phase !== 'lobby') { this.send(cid, { t: 'reject', reason: 'Une manche est en cours. Réessaie dans quelques minutes.' }); return; }
@@ -125,7 +129,8 @@ export class Server {
       case 'ready':
         if (this.phase === 'lobby' && c.joined && !this.mm && this.settings.game !== 'ranked') { c.ready = !!m.v; this.checkReady(); this.sendLobby(); }
         break;
-      case 'look': // skin / couleur / titre changés dans le salon
+      case 'look': // skin / couleur / titre changés dans le salon (la cote ELO, elle, peut changer en fin de partie)
+        if (Number.isFinite(m.elo) && c.joined) c.elo = clamp(Math.round(m.elo), 100, 4000);
         if (this.phase === 'lobby' && c.joined) { if (Number.isFinite(m.color)) c.color = clamp(m.color | 0, 0, PLAYER_COLORS.length - 1); this.setLook(c, m); this.sendLobby(); }
         break;
       case 'loaded': c.loaded = true; break;
@@ -139,7 +144,10 @@ export class Server {
     if (Number.isFinite(m.glider)) c.glider = clamp(m.glider | 0, 0, 99);
     if (typeof m.title === 'string') c.title = m.title.replace(/[<>]/g, '').slice(0, 28);
     if (Number.isFinite(m.level)) c.level = clamp(m.level | 0, 1, 999);
+    if (Number.isFinite(m.elo)) c.elo = clamp(Math.round(m.elo), 100, 4000);
   }
+  // cote ELO moyenne des joueurs du salon (matchmaking et niveau des bots en classé)
+  avgElo() { const l = [...this.clients.values()].filter((c) => c.joined); return l.length ? Math.round(l.reduce((a, c) => a + (c.elo || 1000), 0) / l.length) : 1000; }
   sendLobby() {
     const players = [...this.clients.values()].filter((c) => c.joined).map((c) => ({ cid: c.cid, name: c.name, color: c.color, skin: c.skin, glider: c.glider | 0, title: c.title, level: c.level, ready: c.ready, host: c.cid === this.hostCid }));
     const cd = this.countdownAt ? Math.max(0, (this.countdownAt - performance.now()) / 1000) : null;
@@ -198,10 +206,16 @@ export class Server {
     this.lootId = 1; this.shardId = 1; this.relicN = 0; this.stormAcc = 0;
     const humans = [...this.clients.values()].filter((c) => c.joined);
     const list = []; let id = 1;
-    for (const c of humans) { const a = this.newActor(id++, c.name, c.color, false); a.cid = c.cid; a.skin = c.skin; a.glider = c.glider | 0; a.title = c.title; a.level = c.level; c.actor = a.id; list.push(a); }
+    for (const c of humans) { const a = this.newActor(id++, c.name, c.color, false); a.cid = c.cid; a.skin = c.skin; a.glider = c.glider | 0; a.title = c.title; a.level = c.level; a.elo = c.elo || 1000; c.actor = a.id; list.push(a); }
+    const avg = this.avgElo();
     const total = G === 'arena' ? Math.max(2 * S.aSize, humans.length) : G === 'sandbox' ? humans.length + (S.sbBots ? S.sbCount : 0) : G === 'ranked' ? Math.max(30, humans.length) : Math.max(S.fill, humans.length);
     const names = this.rng.shuffle(BOT_NAMES.slice());
-    for (let k = humans.length; k < total; k++) { const b = this.newActor(id++, names[k % names.length], this.rng.int(0, PLAYER_COLORS.length - 1), true); b.skin = this.rng.int(0, 999); b.glider = this.rng.int(0, 99); list.push(b); }
+    for (let k = humans.length; k < total; k++) {
+      const b = this.newActor(id++, names[k % names.length], this.rng.int(0, PLAYER_COLORS.length - 1), true); b.skin = this.rng.int(0, 999); b.glider = this.rng.int(0, 99);
+      // classé : chaque bot a une cote proche de celle du salon, et le niveau qui va avec
+      if (this.ranked) { b.elo = Math.round(avg + this.rng.range(-170, 170) * this.rng.range(0.4, 1)); b.lvl = eloLvl(b.elo); }
+      list.push(b);
+    }
     const ts = G === 'sandbox' ? 1 : S.mode;
     if (G === 'arena') list.forEach((a, i) => { a.team = (i % 2) + 1; });
     else this.packTeams(list, ts);
@@ -219,7 +233,7 @@ export class Server {
     this.evKinds = this.rng.shuffle(MAPS[this.map].events.slice());
     this.evNext = G === 'arena' ? Infinity : (G === 'sandbox' ? 45 : 100 * this.speed);
     if (G === 'arena') { this.arena = { round: 0, score: [0, 0, 0], need: Math.ceil(S.rounds / 2), max: S.rounds, liveAt: 0, nextAt: 0, endAt: 0 }; this.startRound(); }
-    this.actorInfo = list.map((a) => ({ id: a.id, name: a.name, color: a.color, team: a.team, bot: a.bot, skin: a.skin | 0, glider: a.glider | 0, title: a.title || '', level: a.level || 0 }));
+    this.actorInfo = list.map((a) => ({ id: a.id, name: a.name, color: a.color, team: a.team, bot: a.bot, skin: a.skin | 0, glider: a.glider | 0, title: a.title || '', level: a.level || 0, elo: this.ranked ? a.elo || 1000 : 0 }));
     for (const c of humans) { c.ready = false; c.loaded = c.cid === this.hostCid; c.startTries = 0; this.sendStart(c); }
   }
   // Équipes : les amis venus ensemble restent groupés, puis les bots complètent les équipes incomplètes
@@ -236,7 +250,7 @@ export class Server {
     for (const b of list.filter((a) => a.bot)) place([b]);
     teams.forEach((t, i) => { for (const a of t) a.team = i + 1; });
   }
-  botLvl() { return this.ranked ? 3 : this.settings.botLevel; }
+  botLvl(a) { return this.ranked ? (a && a.lvl != null ? a.lvl : 2) : this.settings.botLevel; }
   // ---------- Véhicules ----------
   addVehicle(k, x, z, yaw, y) {
     if (!VEH[k]) return null;
@@ -786,7 +800,7 @@ export class Server {
 
   // ---------- IA des bots ----------
   botWeapon(a) { const w = a.inv.w[a.inv.active] || a.inv.w[0] || a.inv.w[1]; return w || null; }
-  botFireRange(key) { const W = WEAPONS[key]; return W.melee ? 2.4 : Math.min(W.range * 1.05, BOT.fire[this.botLvl()] * (W.scope ? 1.5 : 1)); }
+  botFireRange(key, a) { const W = WEAPONS[key]; return W.melee ? 2.4 : Math.min(W.range * 1.05, bv('fire', this.botLvl(a)) * (W.scope ? 1.5 : 1)); }
   updateBot(a, dt, t) {
     const b = a.brain, s = a.body, W = this.world;
     if (a.st === 'dead') return;
@@ -817,7 +831,7 @@ export class Server {
     else if (tgt && b.engage && tgt.st !== 'dead') {
       const ex = tgt.x - s.x, ez = tgt.z - s.z, d = Math.hypot(ex, ez) || 1;
       const wk = this.botWeapon(a) ? this.botWeapon(a).key : 'fists';
-      const pref = Math.min(PREF[wk], this.botFireRange(wk) * 0.7);
+      const pref = Math.min(PREF[wk], this.botFireRange(wk, a) * 0.7);
       const fwd = d > pref * 1.3 ? 1 : d < pref * 0.6 ? -0.8 : 0;
       b.strafeT -= dt; if (b.strafeT <= 0) { b.strafeT = 0.5 + Math.random() * 1.1; b.strafe = Math.random() < 0.5 ? -1 : 1; if (Math.random() < 0.15) inp.jump = true; }
       dx = ex / d * fwd + (-ez / d) * b.strafe * 0.85; dz = ez / d * fwd + (ex / d) * b.strafe * 0.85;
@@ -845,7 +859,7 @@ export class Server {
       faceYaw = Math.atan2(-(tgt.x - s.x), -(tgt.z - s.z));
       facePitch = Math.atan2(tgt.y + 1.1 - (s.y + 1.6), Math.hypot(tgt.x - s.x, tgt.z - s.z));
     } else if (dl > 0.01) faceYaw = Math.atan2(-dx, -dz);
-    const turn = BOT.turn[this.botLvl()] * dt;
+    const turn = bv('turn', this.botLvl(a)) * dt;
     s.yaw += clamp(angDiff(s.yaw, faceYaw), -turn, turn);
     s.pitch += clamp(facePitch - s.pitch, -turn, turn);
     // on ne tire que face à la cible (fini les tirs pendant le demi-tour)
@@ -951,10 +965,10 @@ export class Server {
       b.goalSafe = true; b.urgent = true; b.lootId = null;
     } else b.goalSafe = false;
     // cibles
-    const lvl = this.botLvl();
+    const lvl = this.botLvl(a);
     const wk = inv.w[0] || inv.w[1] ? (this.botWeapon(a) || inv.w[0] || inv.w[1]).key : 'fists';
     const armed = wk !== 'fists';
-    const range = armed ? Math.min(BOT.see[lvl] * (WEAPONS[wk].scope ? 1.4 : 1), WEAPONS[wk].range * 1.15 + 10) : (b.hurtBy && t - b.hurtT < 2 ? 12 : 7);
+    const range = armed ? Math.min(bv('see', lvl) * (WEAPONS[wk].scope ? 1.4 : 1), WEAPONS[wk].range * 1.15 + 10) : (b.hurtBy && t - b.hurtT < 2 ? 12 : 7);
     const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw);
     const cands = [];
     for (const o of this.actors.values()) {
@@ -965,7 +979,7 @@ export class Server {
       // champ de vision : devant soi, ou tout près, ou trahi par ses tirs, ou déjà suivi, ou c'est lui qui nous touche
       const hd = Math.hypot(o.x - s.x, o.z - s.z) || 1, cs = ((o.x - s.x) * fx + (o.z - s.z) * fz) / hd;
       const known = (b.engage && b.target === o.id) || (b.hurtBy === o.id && t - b.hurtT < 2);
-      if (!known && cs < BOT.fov[lvl] && d > BOT.hear[lvl] && !((o.f & F.fire) && d < 40)) continue;
+      if (!known && cs < bv('fov', lvl) && d > bv('hear', lvl) && !((o.f & F.fire) && d < 40)) continue;
       cands.push({ o, d });
     }
     cands.sort((p, q) => p.d - q.d);
@@ -973,7 +987,7 @@ export class Server {
     if (b.hurtBy && t - b.hurtT < 1.5) { const h = cands.find((c) => c.o.id === b.hurtBy); if (h && this.losTo(a, h.o)) seen = h.o; }
     if (!seen) for (let i = 0; i < Math.min(2, cands.length); i++) if (this.losTo(a, cands[i].o)) { seen = cands[i].o; break; }
     if (seen) {
-      if (b.target !== seen.id || !b.engage) { b.reactT = t + BOT.react[lvl] + Math.random() * 0.35; b.engageT = b.reactT; b.tspd = 0; }
+      if (b.target !== seen.id || !b.engage) { b.reactT = t + bv('react', lvl) + Math.random() * 0.35; b.engageT = b.reactT; b.tspd = 0; }
       else if (b.lastSeenPos && t > b.lastSeen) b.tspd = Math.hypot(seen.x - b.lastSeenPos.x, seen.z - b.lastSeenPos.z) / (t - b.lastSeen);
       b.target = seen.id; b.engage = true; b.lastSeen = t; b.lastSeenPos = { x: seen.x, z: seen.z };
     } else if (b.target && t - b.lastSeen < 4 && b.lastSeenPos && !b.urgent) {
@@ -1058,15 +1072,15 @@ export class Server {
     b.fireCd -= dt; if (b.fireCd > 0) return;
     const dx = tgt.x - a.x, dy = tgt.y - a.y, dz = tgt.z - a.z;
     const d = Math.hypot(dx, dy, dz);
-    const FR = this.botFireRange(key);
+    const FR = this.botFireRange(key, a);
     if (d > FR) return;
     if (wp && wp.mag <= 0) { b.reloadT = W.reload; return; }
     b.fireCd = 60 / W.rpm * (W.auto ? 1 : 1.3 + Math.random() * 0.7);
     // rafales courtes puis pause pour recaler la visée
     if (W.auto && !W.melee) { b.burst = (b.burst || 0) + 1; if (b.burst >= (b.burstN || 5)) { b.burst = 0; b.burstN = 3 + ((Math.random() * 5) | 0); b.fireCd += 0.35 + Math.random() * 0.55; } }
     if (wp) wp.mag--;
-    const lvl = this.botLvl();
-    let acc = BOT.acc[lvl];
+    const lvl = this.botLvl(a);
+    let acc = bv('acc', lvl);
     acc *= clamp(1.15 - 0.9 * d / FR, 0.15, 1);                      // de loin, ça rate beaucoup
     acc *= 0.35 + 0.65 * clamp((t - (b.engageT || 0)) / 1.5, 0, 1);  // premières balles imprécises
     if (b.tspd > 6.5) acc *= 0.7; else if (b.tspd > 4) acc *= 0.85;  // cible qui court
@@ -1081,7 +1095,7 @@ export class Server {
     for (let i = 0; i < pel; i++) {
       if (Math.random() < acc) {
         let dm = W.dmg * mult * falloff(W, d) * (W.beam ? 1.3 : 1);
-        if (!W.melee && Math.random() < BOT.head[lvl]) { dm *= W.head; head = true; }
+        if (!W.melee && Math.random() < bv('head', lvl)) { dm *= W.head; head = true; }
         total += dm;
       }
     }

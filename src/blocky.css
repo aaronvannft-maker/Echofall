@@ -688,3 +688,13 @@ body.touch .wep.fists .wico { height: 22px; max-width: 34px; }
 .lb-cfg .cfg-map > label { display: block; margin-bottom: 4px; }
 .lb-cfg .seg-map { flex-wrap: wrap; }
 .lb-cfg .seg-map button { flex: 1 1 45%; font-size: 12px; padding: 7px 4px; }
+/* Classé : cote ELO */
+.rk-txt b .rk-elo { margin-left: 8px; font: 700 12px/1 var(--font); color: #fff; -webkit-text-stroke: 0; text-shadow: none; background: rgba(0,0,0,.35); border: 2px solid var(--tc); border-radius: 999px; padding: 3px 8px; vertical-align: 3px; white-space: nowrap; }
+.rk.sm .rk-txt b .rk-elo { font-size: 11px; padding: 2px 6px; }
+.rk-why { margin: 6px 0 0; font: 600 12px/1.35 var(--font); color: #cfc6ee; }
+.elo-graph { display: block; flex: 0 0 auto; min-height: 90px; width: 100%; height: 90px; margin: 8px 0 4px; background: rgba(0,0,0,.22); border-radius: 12px; border: 2px solid rgba(255,255,255,.08); }
+.elo-graph text { font-family: var(--font); font-weight: 700; }
+.elo-hist { flex: 0 0 auto; display: grid; gap: 4px; margin: 6px 0; }
+.elo-row { display: grid; grid-template-columns: 70px 1fr 1fr 60px; align-items: center; gap: 6px; padding: 5px 10px; background: rgba(0,0,0,.2); border-radius: 10px; font: 600 13px var(--font); }
+.elo-row b { font: 400 17px var(--font-d); } .elo-row b small { font-size: 11px; opacity: .7; }
+.elo-row em { font-style: normal; text-align: right; font-weight: 800; } .elo-row em.up { color: var(--ok); } .elo-row em.down { color: #ff6b81; }

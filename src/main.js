@@ -285,7 +285,9 @@ class App {
     let res = {};
     try { res = await probeRooms(codes, size, this.settings); } catch (e) { console.warn('matchmaking', e); }
     if (this.server !== srv || !this.mmLocal) return; // annulé ou salon quitté
-    const open = codes.find((c) => res[c] === 'open');
+    // salon ouvert le plus proche de sa cote ELO (tous restent acceptés : la cote tient compte de l'écart)
+    const myElo = this.progress.p.ranked.elo, elo = res._elo || {};
+    const open = codes.filter((c) => res[c] === 'open').sort((a, b) => Math.abs((elo[a] || 1000) - myElo) - Math.abs((elo[b] || 1000) - myElo))[0];
     if (open) {
       this.mmLocal = false;
       if (this.lobby.players.length <= 1) { this.joinRoom(open, { party: '', found: true }); return; }
@@ -305,7 +307,7 @@ class App {
     this.ui.loading('Partie classée trouvée ! Connexion…');
     setTimeout(() => this.joinRoom(code, { party, found: true }), this.isHost ? 500 : 0);
   }
-  lookMsg() { return { skin: this.settings.skin | 0, glider: this.settings.glider | 0, title: this.progress.titleName(), level: this.progress.level }; }
+  lookMsg() { return { skin: this.settings.skin | 0, glider: this.settings.glider | 0, title: this.progress.titleName(), level: this.progress.level, elo: this.progress.p.ranked.elo }; }
   // ---------- Vitrine 3D (salon, casier) ----------
   updateShowcase() {
     if (!this.showcase) return;

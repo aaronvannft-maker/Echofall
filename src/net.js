@@ -195,7 +195,7 @@ export async function probeRooms(codes, size, settings, timeout = 9000) {
         conns.push(conn);
         const rx = new Reassembler();
         conn.on('open', () => conn.send({ t: 'probe', size }));
-        conn.on('data', (d) => { const m = rx.push(d); if (m && m.t === 'probe') set(code, m.ok ? 'open' : 'busy'); });
+        conn.on('data', (d) => { const m = rx.push(d); if (m && m.t === 'probe') { if (Number.isFinite(m.elo)) (res._elo || (res._elo = {}))[code] = m.elo; set(code, m.ok ? 'open' : 'busy'); } });
         conn.on('error', () => set(code, 'busy'));
       }
     });
