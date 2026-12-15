@@ -16,6 +16,17 @@ const GRASS = {
   lagon: { base: '#9a9a52', tip: '#ece4a4', h: 0.36, d: 0.3 },
   ville: { base: '#4f9e70', tip: '#c2f0a8', h: 0.32, d: 1 },
   volcan: { base: '#4a3a3a', tip: '#a07a5a', h: 0.22, d: 0.04 },
+  toundra: { base: '#93a8a4', tip: '#eef4f2', h: 0.26, d: 0.04 },
+  sapins: { base: '#86a09a', tip: '#e8f0ee', h: 0.24, d: 0 },
+  pics: { base: '#8aa29c', tip: '#eef4f2', h: 0.22, d: 0 },
+  glacier: { base: '#9ab0ac', tip: '#eef4f2', h: 0.2, d: 0 },
+  village: { base: '#8aa29c', tip: '#e8f0ee', h: 0.22, d: 0 },
+  sources: { base: '#3f8a62', tip: '#a8e08a', h: 0.4, d: 0.75 },
+  dunes: { base: '#b08e4e', tip: '#ecd48e', h: 0.45, d: 0.07 },
+  canyon: { base: '#a07a3e', tip: '#ecca7a', h: 0.4, d: 0.22 },
+  oasis: { base: '#3a9a5e', tip: '#b4ee8a', h: 0.5, d: 0.95 },
+  kasbah: { base: '#a08a4e', tip: '#e2d08a', h: 0.3, d: 0.1 },
+  salines: { base: '#c8bca8', tip: '#f2ece2', h: 0.2, d: 0 },
 };
 
 const _c = new THREE.Color(), _c2 = new THREE.Color();
@@ -53,13 +64,14 @@ export function buildGroundData(world) {
       for (const p of world.ponds) {
         const dd = Math.hypot(x - p.x, z - p.z) / p.r;
         if (dd > 1.6) continue;
+        if (p.kind === 3) { if (dd < 1.08) dens = 0; continue; }
         const shore = Math.sqrt(Math.max(0, 1 - 0.3 / p.depth));
         if (dd < shore + 0.04) dens = 0;
         else reed = Math.max(reed, sm(shore + 0.32, shore + 0.08, dd) * 0.8);
       }
       for (const f of fires) if ((x - f.x) ** 2 + (z - f.z) ** 2 < 2.2) dens = 0;
       // neige des sommets, rues de la ville (herbe seulement dans les parcs)
-      if (h.biome === 'montagne') dens *= 1 - sm(h.snowY - 2.5, h.snowY + 0.5, H[j * W + i]);
+      if (h.biome === 'montagne' || h.biome === 'pics') dens *= 1 - sm(h.snowY - 2.5, h.snowY + 0.5, H[j * W + i]);
       if (h.biome === 'ville') { let pk = 0; for (const q of h.parks || []) pk = Math.max(pk, sm(10, 8, Math.hypot(x - q.x, z - q.z))); dens *= pk; }
       // prairies plus ou moins fournies
       const n = world.noise.n2(x * 0.045 + 7.3, z * 0.045 - 3.1);
@@ -340,8 +352,8 @@ export function makeWaterMaterial(p) {
     transparent: true, depthWrite: false, fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       time: { value: 0 }, sunDir: { value: SUN_DIR.clone() }, pond: { value: new THREE.Vector4(p.x, p.z, p.r, p.depth) },
-      bank: { value: p.L - 0.15 }, wy: { value: p.y }, kind: { value: p.kind }, isl: { value: isl },
-      cShallow: { value: new THREE.Color(p.kind ? '#9ff6ff' : '#6af0dc') }, cDeep: { value: new THREE.Color(p.kind ? '#6a50d0' : '#3aa2c8') },
+      bank: { value: p.L - 0.15 }, wy: { value: p.y }, kind: { value: p.kind === 1 ? 1 : p.kind === 4 ? 0.35 : 0 }, isl: { value: isl },
+      cShallow: { value: new THREE.Color(p.kind === 1 ? '#9ff6ff' : p.kind === 4 ? '#bff8ec' : '#6af0dc') }, cDeep: { value: new THREE.Color(p.kind === 1 ? '#6a50d0' : p.kind === 4 ? '#3fb0b8' : '#3aa2c8') },
     }]),
     vertexShader: WATER_VERT, fragmentShader: WATER_FRAG,
   });
@@ -350,6 +362,7 @@ export function makeWaterMaterial(p) {
 export function buildWater(world) {
   const out = [];
   for (const p of world.ponds) {
+    if (p.kind === 3) continue; // glace : dessinée par le terrain
     const h = world.hexes[p.hex];
     const mat = makeWaterMaterial(p);
     const g = new THREE.CircleGeometry(p.r * 1.02, p.big ? 96 : 56); g.rotateX(-Math.PI / 2);
@@ -549,6 +562,59 @@ export class Motes {
     this.points.visible = u.gK.value > 0;
     const a = u.gHexOff.value, hx = this.world.hexes;
     for (let i = 0; i < hx.length; i++) a[i] = hx[i].state === 'gone' ? -9999 : hx[i].offsetY;
+  }
+  dispose() { this.points.geometry.dispose(); this.mat.dispose(); }
+}
+
+// ---------- Météo : neige (Givrecime) ou sable porté par le vent (Mer de Dunes) ----------
+// Une boîte de particules centrée sur la caméra (enroulement modulo) ; k : intensité (tempête = 1)
+export class Weather {
+  constructor(kind, n = 2600, R = 46) {
+    this.kind = kind; this.R = R; this.k = 0.35;
+    const a = new Float32Array(n * 4);
+    let sd = 13579; const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+    for (let i = 0; i < n; i++) { a[i * 4] = rnd(); a[i * 4 + 1] = rnd(); a[i * 4 + 2] = rnd(); a[i * 4 + 3] = rnd(); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute('aM', new THREE.Float32BufferAttribute(a, 4));
+    const snow = kind === 'snow';
+    this.mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, fog: false,
+      uniforms: { gC: { value: new THREE.Vector3() }, gR: { value: R }, gT: { value: 0 }, pr: { value: 1 }, gK: { value: 0.35 }, wind: { value: new THREE.Vector2(snow ? 1.2 : 9, snow ? 0.5 : 3) },
+        col: { value: new THREE.Color(snow ? '#ffffff' : '#f0c890') } },
+      vertexShader: /* glsl */`
+        uniform vec3 gC; uniform float gR, gT, pr, gK; uniform vec2 wind; attribute vec4 aM; varying float vA;
+        void main() {
+          float S = 2.0 * gR;
+          float fall = ${snow ? '1.6 + aM.w * 1.4' : '0.25 + aM.w * 0.5'};
+          vec3 p = vec3(aM.x, aM.y, aM.z) * S;
+          p.y -= gT * fall;
+          p.xz += wind * gT * (0.6 + aM.w * 0.8) * (0.4 + gK);
+          p.x += sin(gT * (0.7 + aM.w) + aM.z * 20.0) * ${snow ? '0.9' : '0.4'};
+          vec3 rel = mod(p - gC + 0.5 * S, S) - 0.5 * S;
+          vec4 mv = viewMatrix * vec4(gC + rel, 1.0);
+          gl_Position = projectionMatrix * mv;
+          float on = step(aM.w, gK);   // en tempête, toutes les particules apparaissent
+          vA = on * (1.0 - smoothstep(gR * 0.55, gR, length(rel))) * smoothstep(0.3, 2.0, -mv.z);
+          gl_PointSize = ${snow ? '(1.6 + aM.x * 2.2)' : '(1.0 + aM.x * 1.6)'} * pr * 30.0 / max(1.0, -mv.z) + 0.6;
+        }`,
+      fragmentShader: /* glsl */`
+        uniform vec3 col; varying float vA;
+        void main() {
+          float r = length(gl_PointCoord - 0.5);
+          float a = (1.0 - smoothstep(0.15, 0.5, r)) * vA;
+          if (a < 0.01) discard;
+          gl_FragColor = linearToOutputTexel(vec4(col, a * ${snow ? '0.9' : '0.55'}));
+        }`,
+    });
+    this.points = new THREE.Points(g, this.mat);
+    this.points.frustumCulled = false; this.points.renderOrder = 7;
+  }
+  update(t, cam, pixelRatio, storm = 0) {
+    const u = this.mat.uniforms;
+    u.gT.value = t; u.gC.value.copy(cam); u.pr.value = pixelRatio || 1;
+    const target = 0.35 + 0.65 * storm;
+    u.gK.value += (target - u.gK.value) * 0.05;
   }
   dispose() { this.points.geometry.dispose(); this.mat.dispose(); }
 }

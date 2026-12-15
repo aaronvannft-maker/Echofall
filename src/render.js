@@ -1,7 +1,7 @@
 // Rendu : DA « Crépuscule prismatique » — low-poly, flat shading, ciel dégradé, mer de nuages
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HEX_R, RARITY, AMMO, ITEMS, BIOMES } from './config.js';
+import { HEX_R, RARITY, AMMO, ITEMS, BIOMES, MAPS } from './config.js';
 import { hexCorners, hexNorm, INR } from './world.js';
 import { RNG } from './util.js';
 import { BldBatch, buildingMaterial } from './bldtex.js';
@@ -10,6 +10,8 @@ import { staticGeo, makeGunModel, makeCharAvatar, makeCrateModel, makeShipModel,
 const _c = new THREE.Color();
 export const SUN_DIR = new THREE.Vector3(-0.55, 0.32, -0.77).normalize();
 export const FOG_COLOR = new THREE.Color('#c48aa8');
+// couleur écrite en sRGB dans les shaders (convertie ensuite comme le reste)
+const srgb = (hex) => new THREE.Color(hex).convertLinearToSRGB();
 
 export function colorize(geo, color, shade = true) {
   let g = geo.index ? geo.toNonIndexed() : geo;
@@ -29,26 +31,44 @@ export function colorize(geo, color, shade = true) {
 }
 
 // ---------- Ciel ----------
-export function createSky() {
+// M : ambiance de la carte (couleurs du dégradé, étoiles, aurores boréales)
+export function createSky(M = MAPS.archipel) {
+  const S = M.sky;
   const geo = new THREE.SphereGeometry(1500, 32, 16);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { sunDir: { value: SUN_DIR }, time: { value: 0 } },
+    uniforms: { sunDir: { value: SUN_DIR }, time: { value: 0 }, cTop: { value: srgb(S.top) }, cMid: { value: srgb(S.mid) }, cHor: { value: srgb(S.hor) }, cLow: { value: srgb(S.low) },
+      cSun: { value: srgb(S.sun) }, stars: { value: S.stars }, aurora: { value: S.aurora } },
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
     fragmentShader: `
-      varying vec3 vDir; uniform vec3 sunDir; uniform float time;
+      varying vec3 vDir; uniform vec3 sunDir; uniform float time; uniform vec3 cTop, cMid, cHor, cLow, cSun; uniform float stars, aurora;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+      float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
       void main(){
         float y = vDir.y;
-        vec3 top = vec3(0.09,0.06,0.22), mid = vec3(0.36,0.22,0.52), hor = vec3(1.0,0.62,0.55), low = vec3(0.77,0.54,0.66);
-        vec3 c = y > 0.0 ? mix(hor, mid, smoothstep(0.0, 0.28, y)) : mix(hor, low, smoothstep(0.0, -0.25, y));
-        c = mix(c, top, smoothstep(0.28, 0.95, y));
+        vec3 c = y > 0.0 ? mix(cHor, cMid, smoothstep(0.0, 0.28, y)) : mix(cHor, cLow, smoothstep(0.0, -0.25, y));
+        c = mix(c, cTop, smoothstep(0.28, 0.95, y));
         float s = max(dot(vDir, sunDir), 0.0);
-        c += vec3(1.0,0.75,0.5) * pow(s, 600.0) * 3.0 + vec3(1.0,0.55,0.45) * pow(s, 12.0) * 0.45 + vec3(1.0,0.4,0.5) * pow(s, 3.0) * 0.12;
+        c += cSun * (pow(s, 600.0) * 3.0 + pow(s, 12.0) * 0.45 + pow(s, 3.0) * 0.12);
         // étoiles au zénith
         vec2 g = floor(vDir.xz / (vDir.y + 1.2) * 260.0);
         float st = step(0.996, h(g)) * smoothstep(0.35, 0.8, y) * (0.6 + 0.4 * sin(time * 2.0 + h(g + 3.0) * 30.0));
-        c += vec3(st);
+        c += vec3(st) * stars;
+        // aurores boréales : rideaux fins qui ondulent, stries verticales, vert en bas et violet en haut
+        if (aurora > 0.0 && y > 0.04) {
+          vec2 q = vDir.xz / (y + 0.3);
+          vec3 ac = vec3(0.0);
+          for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            float wave = sin(q.x * (0.55 + fi * 0.2) + time * (0.05 + fi * 0.02) + fi * 2.3) * 1.6 + vn(q * 0.9 + fi * 5.0 + time * 0.03) * 1.2;
+            float d = abs(q.y - (fi - 1.0) * 1.6 - wave);
+            float cur = exp(-d * d * 5.0);
+            float rays = 0.45 + 0.55 * vn(vec2(q.x * 7.0 + fi * 13.0, time * 0.25));
+            ac += mix(vec3(0.22, 1.0, 0.6), vec3(0.55, 0.42, 1.0), smoothstep(0.25, 0.7, y) * 0.8 + fi * 0.1) * cur * rays;
+          }
+          float k = smoothstep(0.06, 0.3, y) * (1.0 - smoothstep(0.7, 0.95, y));
+          c += ac * k * aurora * 0.42;
+        }
         gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(c, 1.0)).rgb, 1.0));
       }`,
   });
@@ -56,23 +76,22 @@ export function createSky() {
   return m;
 }
 
-export function createClouds(quality) {
+export function createClouds(quality, M = MAPS.archipel) {
   const geo = new THREE.PlaneGeometry(4000, 4000, 1, 1); geo.rotateX(-Math.PI / 2);
   const oct = quality === 'low' ? 2 : 4;
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false,
-    uniforms: { time: { value: 0 }, camPos: { value: new THREE.Vector3() }, fogCol: { value: FOG_COLOR } },
+    uniforms: { time: { value: 0 }, camPos: { value: new THREE.Vector3() }, fogCol: { value: FOG_COLOR }, cLo: { value: srgb(M.clouds[0]) }, cHi: { value: srgb(M.clouds[1]) } },
     vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `
-      varying vec3 vW; uniform float time; uniform vec3 camPos; uniform vec3 fogCol;
+      varying vec3 vW; uniform float time; uniform vec3 camPos; uniform vec3 fogCol; uniform vec3 cLo, cHi;
       float hs(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
       float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hs(i),hs(i+vec2(1,0)),f.x), mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x), f.y); }
       float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<${oct};i++){ s+=n(p)*a; p*=2.07; a*=.5; } return s; }
       void main(){
         vec2 p = vW.xz * 0.006 + vec2(time*0.01, time*0.004);
         float f = fbm(p + fbm(p*0.7 + time*0.005));
-        vec3 lo = vec3(0.55,0.36,0.62), hi = vec3(1.0,0.82,0.84);
-        vec3 c = mix(lo, hi, smoothstep(0.3, 0.8, f));
+        vec3 c = mix(cLo, cHi, smoothstep(0.3, 0.8, f));
         float d = length(vW.xz - camPos.xz);
         c = mix(c, fogCol, smoothstep(300.0, 1600.0, d));
         gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(c, 1.0)).rgb, 0.97));
@@ -84,14 +103,14 @@ export function createClouds(quality) {
 }
 
 // îles lointaines décoratives
-export function createDistantIslands(seed) {
+export function createDistantIslands(seed, M = MAPS.archipel) {
   const g = new THREE.Group(); const rng = new RNG(seed ^ 0x77);
   const geos = [];
   for (let i = 0; i < 16; i++) {
     const a = rng.range(0, Math.PI * 2), d = rng.range(520, 900), s = rng.range(18, 60);
     const top = new THREE.CylinderGeometry(s, s * 0.9, s * 0.25, 7); top.translate(0, 0, 0);
     const bot = new THREE.ConeGeometry(s * 0.9, s * 1.6, 7); bot.rotateX(Math.PI); bot.translate(0, -s * 0.92, 0);
-    const parts = [colorize(top, '#a98fc4'), colorize(bot, '#5d4a86')];
+    const parts = [colorize(top, M.isles[0]), colorize(bot, M.isles[1])];
     const m = mergeGeometries(parts); m.translate(Math.cos(a) * d, rng.range(-30, 60), Math.sin(a) * d);
     geos.push(m);
   }
@@ -116,6 +135,8 @@ export function buildWorldMeshes(world, quality) {
   const rockCol = new THREE.Color();
   const wet = new THREE.Color('#4a9a92'), sand = new THREE.Color('#e9d6a8');
   const snowC = new THREE.Color('#f2f4ff'), asphalt = new THREE.Color('#6f6a84'), walk = new THREE.Color('#bdb6cc'), parkC = new THREE.Color('#5fbf86'), lavaRim = new THREE.Color('#ff6a2a'), stripe = new THREE.Color('#f4f0ff');
+  const iceC = new THREE.Color('#a8d8f2'), iceDeep = new THREE.Color('#6fb4e0'), springC = new THREE.Color('#8f9aa8'), strata = new THREE.Color('#7a3a2a'), saltLine = new THREE.Color('#c8bca8');
+  const M = world.M || MAPS.archipel;
   for (const h of world.hexes) {
     const B = BIOMES[h.biome];
     const n = h.biome === 'ville' ? Math.round(n0 * 1.7) : n0;
@@ -143,7 +164,14 @@ export function buildWorldMeshes(world, quality) {
             let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const nl = Math.hypot(nx, ny, nz) || 1; ny = Math.abs(ny / nl);
             if (ny < 0.82) _c.lerp(rockCol, Math.min(1, (0.82 - ny) * 4));
             _c.multiplyScalar(0.9 + 0.12 * Math.sin(cx * 12.9898 + cz * 78.233) + Math.max(-0.15, Math.min(0.1, (cy - 4) * 0.012)));
-            if (h.biome === 'montagne' && cy > h.snowY - 1.5) _c.lerp(snowC, Math.min(1, (cy - h.snowY + 1.5) / 2.5) * (ny > 0.55 ? 1 : 0.55));
+            if ((h.biome === 'montagne' || h.biome === 'pics') && cy > h.snowY - 1.5) _c.lerp(snowC, Math.min(1, (cy - h.snowY + 1.5) / 2.5) * (ny > 0.55 ? 1 : 0.55));
+            else if (B.snowy && ny > 0.7) _c.lerp(snowC, 0.35 * (ny - 0.7) / 0.3);
+            // falaises du canyon : strates de grès
+            if (h.biome === 'canyon' && ny < 0.8) _c.lerp(strata, 0.25 + 0.2 * Math.sin(cy * 2.2 + world.noise.n2(cx * 0.1, cz * 0.1) * 2));
+            // dunes : rides de sable
+            if (h.biome === 'dunes') _c.multiplyScalar(0.96 + 0.06 * Math.sin((cx * 0.8 + cz * 0.55) * 1.4 + world.noise.n2(cx * 0.2, cz * 0.2) * 3));
+            // croûte de sel : polygones craquelés
+            if (h.biome === 'salines' && Math.abs(world.noise.n2(cx * 0.22, cz * 0.22)) < 0.05) _c.lerp(saltLine, 0.6);
             if (h.biome === 'ville' && hexNorm(cx - h.cx, cz - h.cz) < 0.84) {
               // rues, trottoirs autour des immeubles, parcs
               let k = 0;
@@ -165,6 +193,13 @@ export function buildWorldMeshes(world, quality) {
               const dd = Math.hypot(cx - pd.x, cz - pd.z) / pd.r;
               if (dd > 1.5) continue;
               if (pd.kind === 2) { if (dd < 1.5) _c.lerp(lavaRim, 0.6 * (1 - Math.max(0, dd - 0.9) / 0.6)); continue; }
+              if (pd.kind === 3) {
+                // glace : bleue au centre, craquelures, bord enneigé
+                if (dd < 1) { _c.copy(iceC).lerp(iceDeep, Math.max(0, 0.7 - dd) * 0.7); if (Math.abs(world.noise.n2(cx * 0.3, cz * 0.3)) < 0.035) _c.lerp(snowC, 0.7); _c.multiplyScalar(0.97 + 0.05 * Math.sin(cx * 12.9898 + cz * 78.233)); }
+                else if (dd < 1.2) _c.lerp(snowC, 0.6 * (1 - (dd - 1) / 0.2));
+                continue;
+              }
+              if (pd.kind === 4 && dd < 1.45 && dd > 0.9) { _c.lerp(springC, 0.5 * (1 - Math.abs(dd - 1.15) / 0.3)); }
               if (cy < pd.y - 0.05) _c.lerp(wet, Math.min(1, (pd.y - cy) * 0.8 + 0.3));
               else if (dd < 1.25) _c.lerp(sand, 0.35 * (1 - Math.max(0, dd - 0.9) / 0.35));
             }
@@ -187,7 +222,7 @@ export function buildWorldMeshes(world, quality) {
     }
     const tip = [h.cx + rng.range(-8, 8), -62 - rng.range(0, 20), h.cz + rng.range(-8, 8)];
     const N = ring0.length;
-    const cA = new THREE.Color(B.rock).multiplyScalar(0.8), cB = new THREE.Color('#4a3a78'), cC = new THREE.Color('#2b2152');
+    const cA = new THREE.Color(B.rock).multiplyScalar(0.8), cB = new THREE.Color(M.under[0]), cC = new THREE.Color(M.under[1]);
     const side = (a, b, c, color) => {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
       const nx = uy * vz - uz * vy, nz = ux * vy - uy * vx;
@@ -220,8 +255,8 @@ export function buildWorldMeshes(world, quality) {
         const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
         solid.push(colorize(g, p.c, false));
       } else if (p.t === 'tree') {
-        const m = TREE_MODELS[h.biome][p.v % 3];
-        const geo = hasModel(m) && treeGeo(m, p.c1, B.trunk);
+        const m = (TREE_MODELS[h.biome] || TREE_MODELS.verdance)[p.v % 3];
+        const geo = hasModel(m) && (B.snowy ? snowify(treeGeo(m, p.c1, B.trunk), m + p.c1 + B.trunk) : treeGeo(m, p.c1, B.trunk));
         if (geo) {
           const hgt = geo.boundingBox.max.y, k = (TREE_H[m] || 4.6) * p.s / hgt;
           solid.push(placed(geo, p.x, p.y - 0.15, p.z, p.ry, k));
@@ -239,8 +274,17 @@ export function buildWorldMeshes(world, quality) {
           const b = new THREE.DodecahedronGeometry(1.4 * s, 0); b.scale(0.8, 1.5, 0.8); b.rotateY(p.ry); b.translate(p.x, p.y + 3.3 * s, p.z); solid.push(colorize(b, p.c1, false));
         }
       } else if (p.t === 'prop') {
-        const geo = hasModel(p.m) && staticGeo(p.m);
+        let geo = hasModel(p.m) && (p.tint ? staticGeo(p.m, (mt, c) => c.lerp(_tc.set(p.tint), 0.6), p.m + p.tint) : staticGeo(p.m));
+        if (geo && B.snowy && (p.m === 'rock_large' || p.m === 'log' || p.m === 'tent' || p.m === 'fence' || p.m === 'barrels')) geo = snowify(geo, 'p' + p.m + (p.tint || ''));
         if (geo) solid.push(placed(geo, p.x, p.y, p.z, p.ry, p.s, p.s, p.s, p.n));
+      } else if (p.t === 'cactus') {
+        solid.push(...cactusGeos(p));
+      } else if (p.t === 'snowman') {
+        solid.push(...snowmanGeos(p));
+      } else if (p.t === 'igloo') {
+        solid.push(...iglooGeos(p));
+      } else if (p.t === 'arch') {
+        solid.push(...archGeos(p));
       } else if (p.t === 'lamp') {
         const pole = new THREE.CylinderGeometry(0.08, 0.12, 4.4, 6); pole.translate(p.x, p.y + 2.2, p.z); solid.push(colorize(pole, '#4a4560', false));
         const arm = new THREE.BoxGeometry(0.9, 0.12, 0.16); arm.translate(p.x + 0.4, p.y + 4.35, p.z); solid.push(colorize(arm, '#4a4560', false));
@@ -390,6 +434,10 @@ const TREE_MODELS = {
   ruines: ['tree_autumn', 'tree_fat', 'tree_oak'], cite: ['tree_pine', 'tree_oak', 'tree_fat'], braise: ['tree_dark', 'tree_autumn', 'tree_pine_tall'],
   montagne: ['tree_pine', 'tree_pine_tall', 'tree_pine'], jungle: ['tree_fat', 'tree_oak', 'tree_dark'], lagon: ['tree_oak', 'tree_fat', 'tree_oak'],
   ville: ['tree_oak', 'tree_fat', 'tree_oak'], volcan: ['tree_dark', 'tree_pine_tall', 'tree_dark'],
+  toundra: ['tree_pine', 'tree_pine_tall', 'tree_pine'], sapins: ['tree_pine_tall', 'tree_pine', 'tree_pine_tall'], pics: ['tree_pine', 'tree_pine_tall', 'tree_pine'],
+  glacier: ['tree_pine', 'tree_pine_tall', 'tree_pine'], village: ['tree_pine', 'tree_pine_tall', 'tree_oak'], sources: ['tree_pine', 'tree_pine_tall', 'tree_pine'],
+  dunes: ['tree_dark', 'tree_autumn', 'tree_dark'], canyon: ['tree_autumn', 'tree_dark', 'tree_autumn'], oasis: ['tree_oak', 'tree_fat', 'tree_oak'],
+  kasbah: ['tree_oak', 'tree_fat', 'tree_oak'], salines: ['tree_dark', 'tree_dark', 'tree_dark'],
 };
 const TREE_H = { tree_pine: 5.4, tree_pine_tall: 6.2, tree_oak: 4.6, tree_fat: 4.4, tree_dark: 5, tree_autumn: 5, tree_palm: 5 };
 const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pv = new THREE.Vector3(), _ps = new THREE.Vector3(), _pe = new THREE.Euler();
@@ -445,6 +493,17 @@ const DECOR = {
   lagon: { bush: 16, flower: 6, pebble: 8 },
   ville: { bush: 14, flower: 10 },
   volcan: { pebble: 26, stump: 4, shard: 10 },
+  toundra: { bush: 16, pebble: 12, stump: 4 },
+  sapins: { bush: 26, pebble: 8, stump: 8, mushroom: 4 },
+  pics: { bush: 8, pebble: 18, stump: 3 },
+  glacier: { pebble: 8, shard: 16 },
+  village: { bush: 10, pebble: 4 },
+  sources: { bush: 14, pebble: 16, flower: 6 },
+  dunes: { bush: 4, pebble: 10 },
+  canyon: { bush: 10, pebble: 22, stump: 3 },
+  oasis: { bush: 30, flower: 14, pebble: 4 },
+  kasbah: { bush: 8, flower: 6, pebble: 4 },
+  salines: { pebble: 14, shard: 10 },
 };
 function addDecor(world, h, B, solid, glow, quality) {
   if (!hasModel('bush')) return;
@@ -457,7 +516,8 @@ function addDecor(world, h, B, solid, glow, quality) {
       let x = h.cx + rng.range(-HEX_R, HEX_R), z = h.cz + rng.range(-HEX_R, HEX_R);
       if (parks) { if (!parks.length) return null; const q = parks[rng.int(0, parks.length - 1)]; x = q.x + rng.range(-8, 8); z = q.z + rng.range(-8, 8); }
       if (hexNorm(x - h.cx, z - h.cz) > 0.9) continue;
-      if (h.biome === 'montagne' && world.terrainH(x, z) > h.snowY) continue;
+      if ((h.biome === 'montagne' || h.biome === 'pics') && world.terrainH(x, z) > h.snowY) continue;
+      if (world.slick(x, z)) continue;
       if (world.waterDepth(x, z, world.terrainH(x, z) + 0.05) > 0) continue;
       let ok = true;
       for (const o of occ) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r + 0.4) ** 2) { ok = false; break; }
@@ -474,7 +534,8 @@ function addDecor(world, h, B, solid, glow, quality) {
   for (let k = 0; k < Math.round((D.bush || 0) * q); k++) {
     const p = spot(0.6); if (!p) continue;
     const big = rng.chance(0.4), leaf = leafOf();
-    const geo = staticGeo(big ? 'bush_large' : 'bush', (m, c) => c.set(leaf).multiplyScalar(0.85), leaf);
+    let geo = staticGeo(big ? 'bush_large' : 'bush', (m, c) => c.set(leaf).multiplyScalar(0.85), leaf);
+    if (geo && B.snowy) geo = snowify(geo, (big ? 'bl' : 'b') + leaf);
     const sc = h.biome === 'jungle' ? rng.range(2.4, 3.6) : rng.range(1.9, 2.8);
     if (geo) solid.push(placed(geo, p.x, p.y - 0.05, p.z, rng.range(0, 6.28), sc, sc, sc, p.n));
   }
@@ -505,6 +566,82 @@ function addDecor(world, h, B, solid, glow, quality) {
     const cg = crystalGeo(B.crystal[rng.int(0, B.crystal.length - 1)]);
     if (cg) glow.push(placed(cg, p.x, p.y - 0.1, p.z, rng.range(0, 6.28), rng.range(0.25, 0.4), rng.range(0.3, 0.55), rng.range(0.25, 0.4)));
   }
+}
+
+// Neige posée : les faces tournées vers le ciel blanchissent (sapins, buissons, rochers des cartes enneigées)
+const snowCache = new Map(), _snow = new THREE.Color('#f4f8ff');
+function snowify(geo, key) {
+  if (!geo) return geo;
+  if (snowCache.has(key)) return snowCache.get(key);
+  const g = geo.clone(), n = g.attributes.normal, c = g.attributes.color && g.attributes.color.clone();
+  if (!n || !c) return geo;
+  for (let i = 0; i < c.count; i++) {
+    let k = Math.min(1, Math.max(0, (n.getY(i) - 0.12) / 0.45)); k = k * k * (3 - 2 * k);
+    if (k <= 0) continue;
+    _tc.setRGB(c.getX(i), c.getY(i), c.getZ(i)).lerp(_snow, k * 0.88);
+    c.setXYZ(i, _tc.r, _tc.g, _tc.b);
+  }
+  g.setAttribute('color', c);
+  snowCache.set(key, g);
+  return g;
+}
+// formes construites en code (cactus, bonhomme de neige, igloo, arche) : géométries colorées et posées
+function prim(g, color, x, y, z, ry = 0, shade = true) { g.rotateY(ry); g.translate(x, y, z); return colorize(g, color, shade); }
+function cactusGeos(p) {
+  const s = p.s, out = [], col = p.v === 2 ? '#5f9e58' : '#4e9152', ry = p.ry;
+  const ca = Math.cos(ry), sa = Math.sin(ry);
+  const at = (dx, dz) => [p.x + dx * ca + dz * sa, p.z - dx * sa + dz * ca];
+  out.push(prim(new THREE.CylinderGeometry(0.34 * s, 0.4 * s, 3.1 * s, 8), col, p.x, p.y + 1.5 * s, p.z, ry));
+  out.push(prim(new THREE.SphereGeometry(0.34 * s, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), col, p.x, p.y + 3.05 * s, p.z, ry));
+  // côtes verticales plus claires
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, [rx, rz] = at(Math.cos(a) * 0.37 * s, Math.sin(a) * 0.37 * s); out.push(prim(new THREE.BoxGeometry(0.06 * s, 2.9 * s, 0.06 * s), '#7cc276', rx, p.y + 1.5 * s, rz, ry)); }
+  const arms = p.v === 0 ? [[1, 1.4, 1.0]] : p.v === 1 ? [[1, 1.2, 0.9], [-1, 1.8, 0.7]] : [[-1, 1.5, 1.1]];
+  for (const [side, hgt, len] of arms) {
+    const [hx, hz] = at(side * 0.55 * s, 0);
+    const hor = new THREE.CylinderGeometry(0.2 * s, 0.22 * s, 0.6 * s, 7); hor.rotateZ(Math.PI / 2); out.push(prim(hor, col, hx, p.y + hgt * s, hz, ry));
+    const [vx, vz] = at(side * 0.82 * s, 0);
+    out.push(prim(new THREE.CylinderGeometry(0.2 * s, 0.22 * s, len * s, 7), col, vx, p.y + (hgt + len / 2 - 0.05) * s, vz, ry));
+    out.push(prim(new THREE.SphereGeometry(0.2 * s, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), col, vx, p.y + (hgt + len - 0.05) * s, vz, ry));
+  }
+  if (p.fl) for (let k = 0; k < 3; k++) { const [fx, fz] = at(Math.cos(k * 2.1) * 0.18 * s, Math.sin(k * 2.1) * 0.18 * s); out.push(prim(new THREE.IcosahedronGeometry(0.11 * s, 0), k ? '#ff7ab0' : '#ffd27a', fx, p.y + 3.32 * s, fz, 0, false)); }
+  return out;
+}
+function snowmanGeos(p) {
+  const s = p.s, out = [], ry = p.ry, ca = Math.cos(ry), sa = Math.sin(ry);
+  const at = (dx, dz) => [p.x + dx * ca + dz * sa, p.z - dx * sa + dz * ca];
+  out.push(prim(new THREE.IcosahedronGeometry(0.62 * s, 2), '#f4f8ff', p.x, p.y + 0.5 * s, p.z));
+  out.push(prim(new THREE.IcosahedronGeometry(0.45 * s, 2), '#f4f8ff', p.x, p.y + 1.25 * s, p.z));
+  out.push(prim(new THREE.IcosahedronGeometry(0.32 * s, 2), '#f4f8ff', p.x, p.y + 1.8 * s, p.z));
+  const [nx, nz] = at(0, -0.36 * s); const nose = new THREE.ConeGeometry(0.06 * s, 0.32 * s, 6); nose.rotateX(-Math.PI / 2); out.push(prim(nose, '#ff8a3a', nx, p.y + 1.8 * s, nz, ry, false));
+  for (const e of [-0.11, 0.11]) { const [ex, ez] = at(e * s, -0.28 * s); out.push(prim(new THREE.BoxGeometry(0.06 * s, 0.06 * s, 0.04 * s), '#2a2540', ex, p.y + 1.9 * s, ez, ry, false)); }
+  for (let k = 0; k < 3; k++) { const [bx, bz] = at(0, -0.44 * s + k * 0.03 * s); out.push(prim(new THREE.BoxGeometry(0.07 * s, 0.07 * s, 0.05 * s), '#2a2540', bx, p.y + (1.05 + k * 0.18) * s, bz, ry, false)); }
+  const scarf = new THREE.TorusGeometry(0.3 * s, 0.07 * s, 5, 12); scarf.rotateX(Math.PI / 2); out.push(prim(scarf, '#ff5e7a', p.x, p.y + 1.55 * s, p.z, ry));
+  out.push(prim(new THREE.CylinderGeometry(0.2 * s, 0.22 * s, 0.32 * s, 8), '#2a2540', p.x, p.y + 2.18 * s, p.z, ry));
+  out.push(prim(new THREE.CylinderGeometry(0.32 * s, 0.32 * s, 0.04 * s, 10), '#2a2540', p.x, p.y + 2.03 * s, p.z, ry));
+  for (const sd of [-1, 1]) { const [ax, az] = at(sd * 0.62 * s, 0); const arm = new THREE.CylinderGeometry(0.03 * s, 0.03 * s, 0.75 * s, 4); arm.rotateZ(sd * 1.0); out.push(prim(arm, '#6b4a32', ax, p.y + 1.4 * s, az, ry, false)); }
+  return out;
+}
+function iglooGeos(p) {
+  const out = [], ry = p.ry, ca = Math.cos(ry), sa = Math.sin(ry);
+  out.push(prim(new THREE.SphereGeometry(2.3, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), '#eef4ff', p.x, p.y - 0.1, p.z, ry));
+  // rangées de blocs de glace
+  for (let k = 1; k < 4; k++) { const r = 2.32 * Math.cos(k * 0.36), yy = 2.32 * Math.sin(k * 0.36); const ring = new THREE.TorusGeometry(r, 0.05, 4, 20); ring.rotateX(Math.PI / 2); out.push(prim(ring, '#c8d8ee', p.x, p.y - 0.1 + yy, p.z, ry)); }
+  // tunnel d'entrée (demi-cylindre) et porte sombre
+  const tun = new THREE.CylinderGeometry(0.85, 0.85, 1.6, 10, 1, false, -Math.PI / 2, Math.PI); tun.rotateX(-Math.PI / 2);
+  out.push(prim(tun, '#e6eefc', p.x - 2.2 * sa, p.y - 0.1, p.z - 2.2 * ca, ry));
+  out.push(prim(new THREE.CircleGeometry(0.62, 10, 0, Math.PI), '#2a3458', p.x - 3.02 * sa, p.y - 0.08, p.z - 3.02 * ca, ry + Math.PI, false));
+  return out;
+}
+function archGeos(p) {
+  const out = [], R = p.R, col = p.c, dx = Math.cos(p.ry), dz = -Math.sin(p.ry);
+  // arc : demi-tore épais, piliers évasés à la base, blocs éboulés
+  const arc = new THREE.TorusGeometry(R, 1.35, 6, 14, Math.PI); arc.scale(1, 1.08, 1.25);
+  out.push(prim(arc, col, p.x, p.y, p.z, p.ry));
+  for (const sg of [-1, 1]) {
+    out.push(prim(new THREE.CylinderGeometry(1.5, 2.3, 2.6, 7), col, p.x + dx * R * sg, p.y + 0.6, p.z + dz * R * sg, p.ry + sg));
+    const rb = new THREE.DodecahedronGeometry(0.9, 0); rb.scale(1, 0.7, 1.2); out.push(prim(rb, col, p.x + dx * (R + 2.6) * sg + dz * 1.2, p.y + 0.2, p.z + dz * (R + 2.6) * sg - dx * 1.2, sg * 2));
+  }
+  return out;
 }
 
 // ---------- Modèles ----------

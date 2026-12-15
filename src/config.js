@@ -1,5 +1,5 @@
 // ECHOFALL — configuration centrale du jeu
-export const VERSION = '1.9';
+export const VERSION = '2.0';
 // Date de build lisible (heure de Paris), ex. « 14/12 20:41 »
 export const BUILD = (() => {
   try {
@@ -28,8 +28,10 @@ export const GRAPPLE = { range: 60, speed: 30, charges: 2, recharge: 9, maxTime:
 // Événements de secteur (battle royale et bac à sable) : un biome précis, une durée, une annonce
 export const SECTOR_EVENTS = {
   lava: { name: 'Pluie de lave', biome: 'volcan', dur: 18, ico: '🌋', desc: 'Le volcan crache des bombes : surveille les cercles rouges' },
-  blackout: { name: 'Panne de courant', biome: 'ville', dur: 45, ico: '🌑', desc: 'La ville plonge dans le noir, la carte est brouillée' },
+  blackout: { name: 'Panne de courant', biome: 'ville', biomes: ['ville', 'village', 'kasbah'], dur: 45, ico: '🌑', desc: 'Le quartier plonge dans le noir, la carte est brouillée' },
   tide: { name: 'Marée haute', biome: 'lagon', dur: 55, ico: '🌊', desc: "Le lagon déborde sur la plage" },
+  blizzard: { name: 'Blizzard', biome: 'pics', biomes: ['pics', 'toundra', 'glacier', 'sapins'], dur: 50, ico: '❄️', desc: 'Tempête de neige : on n’y voit plus au-delà de 30 m', storm: '#e4ecfa' },
+  sandstorm: { name: 'Tempête de sable', biome: 'dunes', biomes: ['dunes', 'salines', 'canyon'], dur: 50, ico: '🌪️', desc: 'Le sable masque tout au-delà de 30 m', storm: '#e2b27c' },
 };
 export const LAVA_BOMB = { fall: 2.2, r: 6, dmg: 55, min: 8 };
 // Arène : une règle par manche, puis une prolongation où la zone rétrécit
@@ -120,7 +122,60 @@ export const BIOMES = {
     leaf: ['#4fb88a', '#6ac89a', '#3fa07a'], trunk: '#6b4a5e', crystal: ['#7af0ff'] },
   volcan: { name: 'Volcan Ardent', ground: ['#5a4650', '#4e3c46', '#68525c'], rock: '#3a3038', trees: [2, 4], rocks: [12, 18], crystals: [2, 4], buildings: [0, 1], ruin: 1, lava: true,
     leaf: ['#5a4a4a', '#6a5050'], trunk: '#3a2a2a', crystal: ['#ff7a3a', '#ffb35a'] },
+
+  // ---- Givrecime (carte enneigée) ----
+  toundra: { name: 'Toundra Blanche', ground: ['#dde5f1', '#d0d9e8', '#e7edf7'], rock: '#8e98b6', trees: [7, 11], rocks: [4, 7], crystals: [0, 2], buildings: [1, 2], ruin: 0.2, style: 'chalet', snowy: true,
+    leaf: ['#2f6f66', '#3a7f74', '#285f5a'], trunk: '#5b4a52', crystal: ['#bff4ff'] },
+  sapins: { name: 'Forêt de Sapins', ground: ['#d6e0ec', '#c8d3e3', '#e2e9f4'], rock: '#7f8aa8', trees: [30, 40], rocks: [3, 6], crystals: [0, 1], buildings: [0, 2], ruin: 0.3, style: 'chalet', snowy: true,
+    leaf: ['#25645a', '#2f7266', '#1f574f'], trunk: '#4f3e46', crystal: ['#bff4ff'] },
+  pics: { name: 'Pics Gelés', ground: ['#cfd8e8', '#c2ccde', '#dbe3f0'], rock: '#7a84a4', trees: [8, 12], rocks: [7, 11], crystals: [1, 3], buildings: [0, 1], ruin: 0.3, snow: '#f4f7ff', snowy: true,
+    leaf: ['#25645a', '#2f7266'], trunk: '#4f3e46', crystal: ['#bff4ff', '#9fe4ff'] },
+  glacier: { name: 'Lac Gelé', ground: ['#b8daf0', '#a9cfea', '#c8e4f6'], rock: '#7fa4c4', trees: [0, 2], rocks: [2, 4], crystals: [8, 12], buildings: [1, 2], ruin: 0, style: 'chalet', ice: true, snowy: true,
+    leaf: ['#25645a'], trunk: '#4f3e46', crystal: ['#c8f6ff', '#8fe0ff', '#e0f4ff'] },
+  village: { name: 'Village des Neiges', ground: ['#d8e0ec', '#cbd4e4', '#e4eaf4'], rock: '#8a8ea8', trees: [4, 7], rocks: [1, 3], crystals: [0, 1], buildings: [4, 6], ruin: 0, style: 'chalet', tall: true, snowy: true,
+    leaf: ['#2f6f66', '#3a7f74'], trunk: '#5b4a52', crystal: ['#ffd27a'] },
+  sources: { name: 'Sources Chaudes', ground: ['#c9d2de', '#bcc6d4', '#d6dee8'], rock: '#6f7690', trees: [4, 7], rocks: [8, 12], crystals: [0, 2], buildings: [0, 1], ruin: 0.4, style: 'chalet', snowy: true,
+    leaf: ['#2f6f66', '#3a7f74'], trunk: '#5b4a52', crystal: ['#9ff6e8'] },
+  // ---- Mer de Dunes (carte désertique) ----
+  dunes: { name: 'Mer de Dunes', ground: ['#efc78a', '#e4b876', '#f5d49c'], rock: '#c4926a', trees: [3, 6], rocks: [2, 4], crystals: [0, 1], buildings: [0, 1], ruin: 0.85, cactus: true,
+    leaf: ['#5a9a5a', '#6aaa62'], trunk: '#8a6a4e', crystal: ['#ffd27a'] },
+  canyon: { name: 'Canyon Rouge', ground: ['#d98c5c', '#cc7c4e', '#e49c6c'], rock: '#a4553c', trees: [4, 7], rocks: [6, 10], crystals: [0, 2], buildings: [0, 2], ruin: 0.5, cactus: true,
+    leaf: ['#c89a4a', '#b8863e', '#a8a04a'], trunk: '#5e4030', crystal: ['#ffb35a'] },
+  oasis: { name: 'Oasis', ground: ['#e9cf94', '#dfc282', '#f1dca8'], rock: '#b89a72', trees: [8, 12], rocks: [2, 4], crystals: [0, 0], buildings: [1, 2], ruin: 0.2, style: 'adobe',
+    leaf: ['#3fae6a', '#5ac47a'], trunk: '#8a6a4e', crystal: ['#7af0ff'] },
+  kasbah: { name: 'Kasbah', ground: ['#e2c08e', '#d6b27e', '#ebcc9c'], rock: '#b48a66', trees: [2, 4], rocks: [0, 2], crystals: [0, 1], buildings: [5, 7], ruin: 0.1, style: 'adobe', tall: true,
+    leaf: ['#3fae6a', '#5ac47a'], trunk: '#8a6a4e', crystal: ['#ffd27a'] },
+  salines: { name: 'Salines', ground: ['#f2ece2', '#e8e0d2', '#f8f4ec'], rock: '#c8b8a8', trees: [0, 0], rocks: [2, 4], crystals: [5, 9], buildings: [0, 1], ruin: 0.7, cactus: true,
+    leaf: ['#5a9a5a'], trunk: '#8a6a4e', crystal: ['#ffc6dc', '#fff0f6', '#ffd8a8'] },
 };
+
+// ---------- Cartes : une tirée au hasard à chaque partie (ou choisie par l'hôte) ----------
+// counts : nombre de secteurs par biome (complété au hasard) · center : biome du secteur central
+// sky/fog/hemi/sun/clouds/isles/under : ambiance · weather : particules (lucioles, neige, sable)
+export const MAPS = {
+  archipel: {
+    name: "L'Archipel", sub: 'Îles prismatiques au crépuscule', ico: '🏝️', color: '#ff9ec7',
+    counts: { verdance: 6, montagne: 5, jungle: 5, lagon: 4, cristaux: 3, ruines: 3, braise: 3, ville: 3, cite: 2, volcan: 2 },
+    center: 'cite', centerName: 'Le Prisme', prism: '#7af0ff', arena: 'montagne', events: ['lava', 'blackout', 'tide'],
+    sky: { top: '#170f38', mid: '#5c3885', hor: '#ff9e8c', low: '#c48aa8', sun: '#ffbf80', stars: 1, aurora: 0 },
+    fog: '#c48aa8', hemi: ['#d7c8ff', '#ffa58a', 2.1], sun: ['#ffd9b5', 2.4], clouds: ['#8c5c9e', '#ffd1d6'], isles: ['#a98fc4', '#5d4a86'], under: ['#4a3a78', '#2b2152'], weather: 'motes',
+  },
+  givre: {
+    name: 'Givrecime', sub: 'Sommets enneigés sous les aurores', ico: '❄️', color: '#9fe4ff',
+    counts: { toundra: 7, sapins: 8, pics: 6, glacier: 5, village: 5, sources: 4 },
+    center: 'village', centerName: 'La Couronne de Givre', prism: '#bff4ff', arena: 'sapins', events: ['blizzard', 'blackout'],
+    sky: { top: '#070b26', mid: '#22386e', hor: '#b4cff5', low: '#8ea6d0', sun: '#dfeaff', stars: 1, aurora: 1 },
+    fog: '#9eb3d8', hemi: ['#d4e2ff', '#7d8fc0', 1.75], sun: ['#e6eeff', 1.9], clouds: ['#56669a', '#eef4ff'], isles: ['#e2eaf6', '#56668f'], under: ['#46557f', '#222a4c'], weather: 'snow',
+  },
+  dunes: {
+    name: 'Mer de Dunes', sub: 'Désert brûlant et cités d’argile', ico: '🏜️', color: '#ffc46a',
+    counts: { dunes: 8, canyon: 7, oasis: 5, kasbah: 5, salines: 4, ruines: 4 },
+    center: 'kasbah', centerName: 'La Citadelle d’Or', prism: '#ffd27a', arena: 'canyon', events: ['sandstorm', 'blackout'],
+    sky: { top: '#2a5aa0', mid: '#79a8d8', hor: '#ffe2b4', low: '#eec08e', sun: '#fff2c8', stars: 0, aurora: 0 },
+    fog: '#eccb9c', hemi: ['#fff1dc', '#d8946a', 1.85], sun: ['#fff0d0', 2.5], clouds: ['#c4885e', '#fff2dc'], isles: ['#e6b070', '#93573a'], under: ['#8a4a36', '#4a2620'], weather: 'dust',
+  },
+};
+export const MAP_KEYS = Object.keys(MAPS);
 
 export const HEX_NAMES = [
   'Le Verger Suspendu', "Champs d'Opale", 'Faille de Nacre', 'Le Belvédère', 'Quartier Lumen',
@@ -132,6 +187,19 @@ export const HEX_NAMES = [
   'Atoll Perdu', 'Rue des Néons', 'Forge Noire', 'Vallon Secret', 'Grand Ensemble', 'Les Cascades',
 ];
 
+export const MAP_NAMES = {
+  archipel: HEX_NAMES,
+  givre: ['Col des Loups', 'Combe Blanche', 'Le Grand Névé', 'Bois-Givré', 'Refuge du Cerf', 'Pic Boréal', 'Lac Miroir', 'Les Séracs',
+    'Hameau des Lanternes', 'Val Glacé', 'Source Fumante', 'Crête de Cristal', 'Les Congères', 'Forêt du Silence', 'Moraine Bleue', 'Le Belvédère Polaire',
+    'Chalets Perdus', 'Mont Frimas', 'Anse de Glace', 'Bains de Brume', 'Les Stalactites', 'Plateau Nordique', 'Clairière Aurore', 'Gorge du Vent',
+    'Le Téléphérique', 'Pointe des Phoques', 'Les Igloos', 'Faille Azur', 'Vallon des Sapins', 'Mont Hiver', 'Lac aux Étoiles', 'La Scierie',
+    'Plaine des Yacks', 'Combe aux Ours', 'Fjord Pâle', 'Grotte Bleue', 'Les Tourbières'],
+  dunes: ['Erg Doré', 'Puits des Nomades', 'Canyon Écarlate', 'Médina Haute', 'Souk des Vents', 'Oued Sec', 'Les Mesas', 'Palmeraie',
+    'Chott Blanc', 'Tombeau des Rois', 'Caravansérail', 'Arche du Soleil', 'Dune Chantante', 'Ksar Rouge', 'Lac de Sel', 'Les Cheminées',
+    'Ravin du Scorpion', 'Fort de Sable', 'Source Cachée', 'Plateau Brûlé', 'Les Obélisques', 'Mirage', 'Vallée des Os', 'Porte du Désert',
+    'Col des Chameaux', 'Les Greniers', 'Grande Mosaïque', 'Cuvette Rose', 'Pic Ocre', 'Les Jardins Suspendus', 'Aiguilles Rouges', 'Mer de Sel',
+    'Bastion d’Argile', 'Les Tamaris', 'Canyon Bleu', 'Repos du Vent', 'La Dune Mère'],
+};
 export const BOT_NAMES = ['Vesper', 'Nox', 'Kaïro', 'Lumen', 'Orion_7', 'Sable', 'Zéphyr', 'Mirage', 'Astra', 'Brume',
   'Cobalt', 'Ember', 'Fenrir', 'Halo', 'Iris', 'Jinx', 'Kestrel', 'Lynx', 'Mistral', 'Nébula', 'Onyx', 'Pixel',
   'Quartz', 'Rook', 'Solstice', 'Talon', 'Umbra', 'Vortex', 'Wisp', 'Xéno', 'Yuki', 'Zénith', 'Ashkii', 'Corvo', 'Dune', 'Elara'];

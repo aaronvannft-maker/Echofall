@@ -2,7 +2,7 @@
 import { SKINS, RARITIES, skinById } from './skins.js';
 import { GLIDERS, GLOVES } from './gear.js';
 import { TITLES, MASTERY, masteryOf, xpToNext } from './progress.js';
-import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER_COLORS, BIOMES, VERSION, BUILD, HEX_R, F, ECHO, SECTOR_EVENTS } from './config.js';
+import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER_COLORS, BIOMES, VERSION, BUILD, HEX_R, F, ECHO, SECTOR_EVENTS, MAPS, MAP_KEYS } from './config.js';
 import { hexCorners, PIECES, PIECE_KEYS } from './world.js';
 import { fmtMs } from './build.js';
 import { shipPos } from './world.js';
@@ -180,6 +180,7 @@ export class UI {
       <div id="lobby-cfg" class="panel lb-cfg hidden">
         <h4>Mode de jeu <small id="cfg-ro">(choisi par l'hôte)</small></h4>
         <div class="seg seg-game" data-cfgs="game"><button data-v="br">Battle royale</button><button data-v="ranked">Classé</button><button data-v="arena">Arène</button><button data-v="sandbox">Bac à sable</button></div>
+        <div class="cfg-map"><label>Carte</label><div class="seg seg-map" data-cfgs="map"><button data-v="random">🎲 Au hasard</button>${MAP_KEYS.map((k) => `<button data-v="${k}">${MAPS[k].ico} ${MAPS[k].name}</button>`).join('')}</div></div>
         <div class="cfg-sec" data-sec="br">
           <label>Équipes</label><div class="seg" data-cfg="mode"><button data-v="1">Solo</button><button data-v="2">Duo</button><button data-v="3">Trio</button></div>
           <label>Participants (bots en complément) : <b data-of="fill"></b></label><input type="range" min="1" max="32" step="1" data-cfg="fill">
@@ -195,7 +196,7 @@ export class UI {
           <label>Format</label><div class="seg" data-cfg="aSize"><button data-v="1">1v1</button><button data-v="2">2v2</button><button data-v="3">3v3</button><button data-v="4">4v4</button></div>
           <label>Nombre de manches</label><div class="seg" data-cfg="rounds"><button data-v="1">1</button><button data-v="3">3</button><button data-v="5">5</button><button data-v="7">7</button><button data-v="9">9</button></div>
           <label>Niveau des bots (complètent les équipes)</label><div class="seg" data-cfg="botLevel"><button data-v="0">Recrue</button><button data-v="1">Vétéran</button><button data-v="2">Élite</button></div>
-          <p class="muted small">Deux équipes s'affrontent dans un grand massif montagneux. Même équipement pour tous à chaque manche ; il est meilleur au fil des manches.</p>
+          <p class="muted small">Deux équipes s'affrontent sur un petit massif aux couleurs de la carte. Même équipement pour tous à chaque manche ; il est meilleur au fil des manches.</p>
         </div>
         <div class="cfg-sec" data-sec="sandbox">
           <label>Bots</label><div class="seg" data-cfg="sbBots"><button data-v="0">Sans bots</button><button data-v="1">Avec bots</button></div>
@@ -448,10 +449,11 @@ export class UI {
       sb.style.display = isHost && d.cd == null ? '' : 'none';
     }
     $('#cfg-ro').style.display = isHost ? 'none' : '';
-    $('#btn-cfg').textContent = '⚙ ' + ({ br: 'Battle royale', ranked: 'Classé', arena: `Arène ${s.aSize}v${s.aSize}`, sandbox: 'Bac à sable' })[G];
+    $('#btn-cfg').textContent = '⚙ ' + ({ br: 'Battle royale', ranked: 'Classé', arena: `Arène ${s.aSize}v${s.aSize}`, sandbox: 'Bac à sable' })[G] + (G !== 'ranked' && MAPS[s.map] ? ' · ' + MAPS[s.map].name : '');
     const cfg = $('#lobby-cfg');
     cfg.querySelectorAll('.seg').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', seg.dataset.cfgs ? b.dataset.v === s[seg.dataset.cfgs] : +b.dataset.v === s[seg.dataset.cfg])));
     cfg.querySelectorAll('.cfg-sec').forEach((x) => x.classList.toggle('on', x.dataset.sec === G));
+    cfg.querySelector('.cfg-map').classList.toggle('hidden', G === 'ranked'); // en classé : toujours une carte au hasard
     cfg.querySelectorAll('.sb-bots').forEach((x) => x.classList.toggle('hidden', !s.sbBots));
     cfg.querySelectorAll('input[type=range]').forEach((r) => { if (document.activeElement !== r) r.value = s[r.dataset.cfg]; });
     cfg.querySelector('[data-of=fill]').textContent = Math.max(s.fill, d.players.length);

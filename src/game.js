@@ -13,7 +13,7 @@ import {
   createSky, createClouds, createDistantIslands, buildWorldMeshes, makeAvatar, makeWeaponMesh, makeLootMesh, makeBeam, makeShip,
   makeCrateMesh, makeShardMesh, SUN_DIR, FOG_COLOR,
 } from './render.js';
-import { Grass, buildWater, Motes } from './nature.js';
+import { Grass, buildWater, Motes, Weather } from './nature.js';
 import { FIRE_MAT } from './render.js';
 import { EMOTES } from './assets.js';
 import { Effects } from './effects.js';
@@ -32,7 +32,8 @@ export class Game {
     this.mode = start.game || 'br'; this.ranked = !!start.ranked; this.opts = start.opts || {};
     this.isBR = this.mode === 'br' || this.mode === 'ranked';
     this.round = start.round || null;
-    this.world = sharedWorld || new World(start.seed, { arena: this.mode === 'arena' });
+    this.world = sharedWorld || new World(start.seed, { arena: this.mode === 'arena', map: start.map });
+    this.M = this.world.M; // ambiance de la carte (ciel, lumière, météo)
     this.schedule = this.isBR ? makeSchedule(this.world, start.seed, start.speed) : { final: 0, phases: [], voidStart: Infinity };
     if (!sharedWorld) this.world.applySchedule(this.schedule);
     this.path = shipPath(start.seed);
@@ -42,15 +43,17 @@ export class Game {
 
     // --- scène ---
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(FOG_COLOR, 70, this.settings.viewDist);
+    this.fogColor = new THREE.Color(this.M.fog);
+    this.scene.fog = new THREE.Fog(this.fogColor.clone(), 70, this.settings.viewDist);
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, innerWidth / innerHeight, 0.08, 1800);
     this.camera.rotation.order = 'YXZ';
-    this.sky = createSky(); this.scene.add(this.sky);
-    this.clouds = createClouds(q); this.scene.add(this.clouds);
-    this.clouds.material.uniforms.fogCol.value = FOG_COLOR.clone().convertLinearToSRGB();
-    this.scene.add(createDistantIslands(this.seed));
-    this.hemi = new THREE.HemisphereLight('#d7c8ff', '#ffa58a', 2.1); this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight('#ffd9b5', 2.4);
+    this.sky = createSky(this.M); this.scene.add(this.sky);
+    this.clouds = createClouds(q, this.M); this.scene.add(this.clouds);
+    this.clouds.material.uniforms.fogCol.value = this.fogColor.clone().convertLinearToSRGB();
+    this.scene.add(createDistantIslands(this.seed, this.M));
+    this.hemiI = this.M.hemi[2]; this.sunI = this.M.sun[1];
+    this.hemi = new THREE.HemisphereLight(this.M.hemi[0], this.M.hemi[1], this.hemiI); this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(this.M.sun[0], this.sunI);
     this.sun.position.copy(SUN_DIR).multiplyScalar(120);
     if (q === 'high' || q === 'ultra') {
       const U = q === 'ultra', S = U ? 90 : 70;
@@ -66,7 +69,10 @@ export class Game {
     this.grass = new Grass(this.world, q, mobile); this.scene.add(this.grass.group);
     this.water = buildWater(this.world);
     for (const w of this.water) w.hex.group.add(w.mesh);
-    if (q === 'ultra' || q === 'high') { this.motes = new Motes(this.world, q === 'ultra' ? 520 : 320); this.scene.add(this.motes.points); }
+    if ((q === 'ultra' || q === 'high') && this.M.weather === 'motes') { this.motes = new Motes(this.world, q === 'ultra' ? 520 : 320); this.scene.add(this.motes.points); }
+    // météo de la carte : neige qui tombe, sable porté par le vent
+    if (this.M.weather === 'snow' || this.M.weather === 'dust') { this.weather = new Weather(this.M.weather, { ultra: 3400, high: 2600, med: 1500, low: 800 }[q] || 2000); this.scene.add(this.weather.points); }
+    this.springs = this.world.ponds.filter((p) => p.kind === 4); this.storm = 0;
     this._pp = new THREE.Vector3();
     this.ship = makeShip(); this.scene.add(this.ship);
     this.ship.rotation.y = Math.atan2(-this.path.dx, -this.path.dz);
@@ -941,13 +947,26 @@ export class Game {
     if (ch) for (const e of W.events) if (e.k === 'blackout' && e.hex === ch.i) dk = Math.max(dk, W.eventK(e, t, 3));
     if (dk > 0 && Math.random() < 0.02) dk *= 0.4; // les néons grésillent
     this.dark += (dk - this.dark) * Math.min(1, dt * (dk > this.dark ? 2.5 : 1.2));
-    const D = this.dark;
-    if (D > 0.003 || this.darkOn) {
-      this.darkOn = D > 0.003;
-      this.hemi.intensity = 2.1 * (1 - 0.78 * D); this.sun.intensity = 2.4 * (1 - 0.9 * D);
-      this.scene.fog.color.copy(FOG_COLOR).lerp(this.nightFog || (this.nightFog = new THREE.Color('#0d0a24')), D * 0.85);
-      this.scene.fog.far = lerp(this.settings.viewDist, 150, D);
+    // blizzard / tempête de sable : brouillard épais de la couleur de la tempête, particules en rafales
+    let sk = 0, sCol = null;
+    if (ch) for (const e of W.events) { const E = SECTOR_EVENTS[e.k]; if (E && E.storm && e.hex === ch.i) { const k = W.eventK(e, t, 5); if (k > sk) { sk = k; sCol = E.storm; } } }
+    this.storm += (sk - this.storm) * Math.min(1, dt * (sk > this.storm ? 1.6 : 1.0));
+    if (sCol) (this.stormCol || (this.stormCol = new THREE.Color())).set(sCol);
+    const D = this.dark, SK = this.storm;
+    if (D > 0.003 || SK > 0.003 || this.darkOn) {
+      this.darkOn = D > 0.003 || SK > 0.003;
+      this.hemi.intensity = this.hemiI * (1 - 0.78 * D) * (1 - 0.15 * SK); this.sun.intensity = this.sunI * (1 - 0.9 * D) * (1 - 0.55 * SK);
+      this.scene.fog.color.copy(this.fogColor).lerp(this.nightFog || (this.nightFog = new THREE.Color('#0d0a24')), D * 0.85);
+      if (SK > 0 && this.stormCol) this.scene.fog.color.lerp(this.stormCol, SK * 0.9);
+      const s3 = 1 - (1 - SK) ** 3; // la visibilité s'effondre vite au cœur de la tempête
+      this.scene.fog.far = Math.min(lerp(this.settings.viewDist, 150, D), lerp(this.settings.viewDist, 34, s3));
+      this.scene.fog.near = lerp(70, 2, s3);
       document.body.classList.toggle('blackout', D > 0.45);
+    }
+    // sources chaudes : vapeur qui s'élève des bassins proches
+    for (const p of this.springs) {
+      const h = W.hexes[p.hex]; if (h.state === 'gone' || Math.hypot(p.x - cam.x, p.z - cam.z) > 140) continue;
+      if (Math.random() < dt * 5) { const a = Math.random() * 6.28, r = Math.random() * p.r * 0.8; fx.puff(p.x + Math.cos(a) * r, p.y + h.offsetY + 0.2, p.z + Math.sin(a) * r, '#f4f8ff', 1, 1.6, 2.2, 2.8, 2.4, 1.4, 0.35); }
     }
     // volcan en éruption : panache de fumée et braises au-dessus du cratère
     for (const e of W.events) {
@@ -1427,6 +1446,7 @@ export class Game {
     for (const w of this.water) w.mat.uniforms.time.value = now;
     FIRE_MAT.uniforms.time.value = now;
     if (this.motes) this.motes.update(now, this.camera.position, this.app.renderer.getPixelRatio());
+    if (this.weather) this.weather.update(now, this.camera.position, this.app.renderer.getPixelRatio(), this.storm);
     this.sky.material.uniforms.time.value = now;
     this.clouds.material.uniforms.time.value = now;
     this.clouds.material.uniforms.camPos.value.copy(this.camera.position);
@@ -1797,7 +1817,7 @@ export class Game {
     this.fx.dispose(); document.body.classList.remove('blackout'); this.builder.dispose();
     for (const b of this.bombs || []) b.ring.material.dispose();
     if (this.otWall) this.otWall.material.dispose();
-    this.grass.dispose(); if (this.motes) this.motes.dispose();
+    this.grass.dispose(); if (this.motes) this.motes.dispose(); if (this.weather) this.weather.dispose();
     for (const w of this.water) w.mat.dispose();
     if (this.post) { this.post.dispose(); this.post = null; }
     this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });

@@ -16,6 +16,7 @@ import { Server } from './server.js';
 import { LoopbackNet, PeerHost, PeerClient, BCHost, BCClient, makeRoomCode, probeRooms, loadIce } from './net.js';
 import { Game } from './game.js';
 import { World } from './world.js';
+import { MAPS } from './config.js';
 import { createSky, createClouds, buildWorldMeshes, createDistantIslands, SUN_DIR, FOG_COLOR, makeShip } from './render.js';
 import { buildWater } from './nature.js';
 import { Post } from './post.js';
@@ -556,8 +557,9 @@ class App {
     this.endGame();
     this.pendingMsgs = [];
     this.waitingAssets = this.assetPct < 1;
-    this.ui.loading(this.waitingAssets ? `Chargement des modèles… ${Math.round(this.assetPct * 100)} %` : "Génération de l'archipel…");
-    this.assetsP.then(() => { this.waitingAssets = false; this.ui.loading("Génération de l'archipel…"); setTimeout(() => this.launchGame(m), 30); });
+    const MP = MAPS[m.map] || MAPS.archipel, gen = `${MP.ico} Génération de la carte : ${MP.name}…`;
+    this.ui.loading(this.waitingAssets ? `Chargement des modèles… ${Math.round(this.assetPct * 100)} %` : gen);
+    this.assetsP.then(() => { this.waitingAssets = false; this.ui.loading(gen); setTimeout(() => this.launchGame(m), 30); });
   }
   launchGame(m) {
     if (!this.net) return;
@@ -571,6 +573,9 @@ class App {
       for (const pm of pend) { try { this.game.onMsg(pm); } catch (e) { console.error(e); } }
       this.ui.show(null);
       this.paused = false;
+      // annonce de la carte tirée
+      const MP = MAPS[m.map] || MAPS.archipel;
+      setTimeout(() => { if (this.game) this.ui.banner(`${MP.ico} ${MP.name.toUpperCase()}`, MP.sub, 'round'); }, 900);
       if (this.input.touch) this.input.touch.setVisible(true);
       document.getElementById('btn-endround').style.display = this.isHost && !this.soloQuick ? '' : 'none';
       if (!this.useTouch) { this.input.lock(); setTimeout(() => { if (!this.input.locked && this.game) this.pause(true, true); }, 300); }

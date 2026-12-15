@@ -683,3 +683,8 @@ body.touch .wep.fists .wico { height: 22px; max-width: 34px; }
 .lb-net .btn.small { padding: 3px 10px; font-size: 12px; margin: 3px 0 0 6px; vertical-align: middle; }
 #load-cancel { margin-top: 16px; }
 @media (max-height: 520px) { .lb-net { font-size: 11px; } .lb-net em { display: none; } .lb-net .btn.small { padding: 2px 8px; font-size: 11px; } }
+/* Choix de la carte dans le salon */
+.lb-cfg .cfg-map { margin: 2px 0 8px; }
+.lb-cfg .cfg-map > label { display: block; margin-bottom: 4px; }
+.lb-cfg .seg-map { flex-wrap: wrap; }
+.lb-cfg .seg-map button { flex: 1 1 45%; font-size: 12px; padding: 7px 4px; }

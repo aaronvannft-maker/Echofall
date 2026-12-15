@@ -187,7 +187,8 @@ export function stepBody(world, s, inp, dt) {
     s.vx += wx * 3 * dt; s.vz += wz * 3 * dt;
     if (Math.hypot(s.vx, s.vz) < 4) s.slide = 0;
   } else if (s.onGround) {
-    const k = 1 - Math.exp(-14 * dt);
+    // sur la glace : on glisse (adhérence très faible)
+    const k = 1 - Math.exp(-(world.iceN && world.slick(s.x, s.z) ? 2.4 : 14) * dt);
     s.vx += (wx * speed - s.vx) * k; s.vz += (wz * speed - s.vz) * k;
   } else if (wl > 0.1) {
     const k = 1 - Math.exp(-2.2 * dt);

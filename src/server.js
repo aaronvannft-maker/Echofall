@@ -5,7 +5,7 @@ import { makeBody, stepBody } from './physics.js';
 import { VEH, newVehicle, waterSurface } from './vehicles.js';
 import {
   WEAPONS, WEAPON_IDS, WEAPON_KEYS, ITEMS, AMMO, AMMO_KEYS, RARITY, ARMOR_MAX, P, ECHO, RESONANCE,
-  BOT_NAMES, PLAYER_COLORS, SHIP, F, ST, RELIC_TIMES, HEX_R, falloff, SECTOR_EVENTS, LAVA_BOMB, ARENA_RULES, ARENA_OT,
+  BOT_NAMES, PLAYER_COLORS, SHIP, F, ST, RELIC_TIMES, HEX_R, falloff, SECTOR_EVENTS, LAVA_BOMB, ARENA_RULES, ARENA_OT, MAPS, MAP_KEYS,
 } from './config.js';
 
 const BOT_SCORE = { fists: 0, aiguille: 2, tonnerre: 4, ruche: 5, eventail: 5, refracteur: 6, faucheuse: 6, vigie: 6, strate: 7, lancier: 6, orage: 7 };
@@ -41,7 +41,7 @@ export class Server {
     this.clients = new Map(); this.nextCid = 1; this.hostCid = null;
     this.phase = 'lobby';
     // game : br | ranked | arena | sandbox
-    this.settings = { game: 'br', mode: 1, fill: 30, botLevel: 1, speed: 1, aSize: 1, rounds: 3, sbBots: 1, sbCount: 12, names: 1, creative: 0 };
+    this.settings = { game: 'br', mode: 1, fill: 30, botLevel: 1, speed: 1, aSize: 1, rounds: 3, sbBots: 1, sbCount: 12, names: 1, creative: 0, map: 'random' };
     this.mm = null; // classé : recherche de joueurs en cours { size, until }
     this.code = '';
     this.actors = new Map(); this.loot = new Map(); this.crates = new Map(); this.shards = new Map(); this.vehicles = new Map(); this.vehId = 1;
@@ -104,6 +104,7 @@ export class Server {
           if (Number.isFinite(s.sbCount)) S.sbCount = clamp(s.sbCount | 0, 1, 24);
           if ([0, 1].includes(s.names)) S.names = s.names;
           if ([0, 1].includes(s.creative)) S.creative = s.creative;
+          if (s.map === 'random' || MAPS[s.map]) S.map = s.map;
           this.sendLobby();
         }
         break;
@@ -182,7 +183,11 @@ export class Server {
     this.game = G; this.ranked = G === 'ranked'; this.mm = null;
     const br = G === 'br' || G === 'ranked';
     this.seed = (Math.random() * 2 ** 31) | 0;
-    this.world = new World(this.seed, { arena: G === 'arena' });
+    // carte : choisie par l'hôte, sinon tirée au hasard (jamais deux fois de suite la même) ; toujours au hasard en classé
+    const pickable = MAP_KEYS.filter((k) => k !== this.lastMap);
+    this.map = !this.ranked && MAPS[S.map] ? S.map : pickable[(Math.random() * pickable.length) | 0];
+    this.lastMap = this.map;
+    this.world = new World(this.seed, { arena: G === 'arena', map: this.map });
     this.speed = this.ranked ? 1 : S.speed;
     // arène et bac à sable : pas d'effondrement ni de Vide
     this.schedule = br ? makeSchedule(this.world, this.seed, this.speed) : { final: 0, phases: [], voidStart: Infinity };
@@ -211,7 +216,7 @@ export class Server {
     // événements de secteur : le premier après la phase de largage, puis un toutes les 1 à 2 minutes
     this.events = []; this.bombs = []; this.evId = 1; this.evN = 0;
     this.pieces = new Map(); this.pieceId = 1; this.raceBest = null; // constructions du bac à sable créatif
-    this.evKinds = this.rng.shuffle(Object.keys(SECTOR_EVENTS));
+    this.evKinds = this.rng.shuffle(MAPS[this.map].events.slice());
     this.evNext = G === 'arena' ? Infinity : (G === 'sandbox' ? 45 : 100 * this.speed);
     if (G === 'arena') { this.arena = { round: 0, score: [0, 0, 0], need: Math.ceil(S.rounds / 2), max: S.rounds, liveAt: 0, nextAt: 0, endAt: 0 }; this.startRound(); }
     this.actorInfo = list.map((a) => ({ id: a.id, name: a.name, color: a.color, team: a.team, bot: a.bot, skin: a.skin | 0, glider: a.glider | 0, title: a.title || '', level: a.level || 0 }));
@@ -319,7 +324,7 @@ export class Server {
   sendStart(c) {
     c.startSent = performance.now(); c.startTries++;
     const S = this.settings, a = this.actors.get(c.actor);
-    this.send(c.cid, { t: 'start', seed: this.seed, speed: this.speed, mode: this.game === 'sandbox' ? 1 : this.game === 'arena' ? S.aSize : S.mode, me: c.actor, actors: this.actorInfo, loot: [...this.loot.values()], time: this.time || 0,
+    this.send(c.cid, { t: 'start', seed: this.seed, map: this.map, speed: this.speed, mode: this.game === 'sandbox' ? 1 : this.game === 'arena' ? S.aSize : S.mode, me: c.actor, actors: this.actorInfo, loot: [...this.loot.values()], time: this.time || 0,
       game: this.game, ranked: this.ranked, opts: { names: this.game === 'sandbox' ? S.names : 0, creative: this.game === 'sandbox' ? S.creative : 0 },
       spawn: this.arena && a ? a.spawn : null, round: this.arena ? this.roundInfo() : null, veh: [...this.vehicles.values()].map((v) => this.vehInfo(v)), ev: this.events || [], pieces: [...(this.pieces || new Map()).values()] });
   }
@@ -697,6 +702,8 @@ export class Server {
         if (storm && stormTick && a.st === 'alive') this.damage(a, 2 + Math.floor((t - this.schedule.voidStart) / 8) * 2, null, 'storm');
         // lave du volcan : brûle vite
         if (a.st === 'alive' && this.world.ponds.length && this.world.lavaAt(a.x, a.z, a.y)) { a.lavaAcc = (a.lavaAcc || 0) + dt; if (a.lavaAcc >= 0.25) { a.lavaAcc = 0; this.damage(a, 6, null, 'lava'); } }
+        // sources chaudes : on y regagne des PV (5 par seconde)
+        if (a.st === 'alive' && a.hp < 100 && this.world.springN && this.world.springAt(a.x, a.z, a.y)) a.hp = Math.min(100, a.hp + 5 * dt);
       }
       this.smokes = this.smokes.filter((s) => s.until > t);
     }
@@ -748,7 +755,7 @@ export class Server {
     for (let tries = 0; tries < this.evKinds.length; tries++) {
       const k = this.evKinds[(this.evN + tries) % this.evKinds.length], E = SECTOR_EVENTS[k];
       const t0 = t + 7, t1 = t0 + E.dur;
-      const ok = W.hexes.filter((h) => h.biome === E.biome && h.state === 'stable' && h.warnAt > t1 + 10 && (k !== 'tide' || W.ponds.some((p) => p.big && p.hex === h.i)));
+      const ok = W.hexes.filter((h) => (E.biomes || [E.biome]).includes(h.biome) && h.state === 'stable' && h.warnAt > t1 + 10 && (k !== 'tide' || W.ponds.some((p) => p.big && p.hex === h.i)));
       if (!ok.length) continue;
       const h = this.rng.pick(ok), e = { id: this.evId++, k, hex: h.i, t0, t1 };
       this.evN += tries + 1;

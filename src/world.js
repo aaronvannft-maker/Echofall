@@ -1,5 +1,5 @@
 // Génération procédurale de l'archipel + collisions + calendrier de La Chute
-import { HEX_R, GRID_RADIUS, BIOMES, HEX_NAMES, SHIP, COLLAPSE_PLAN, VOID_START } from './config.js';
+import { HEX_R, GRID_RADIUS, BIOMES, MAPS, MAP_NAMES, SHIP, COLLAPSE_PLAN, VOID_START } from './config.js';
 import { RNG, makeNoise, rayAABB } from './util.js';
 export const TIDE_H = 1.0, TIDE_R = 0.28; // marée haute : l'eau monte d'1 m et déborde sur la plage
 // ---------- Constructions du bac à sable créatif ----------
@@ -65,41 +65,44 @@ function hash01(x, z, k) {
 }
 
 export class World {
-  // opts.arena : petite carte de 7 secteurs montagneux (modes arène)
+  // opts.arena : petite carte de 7 secteurs (modes arène) · opts.map : carte (archipel, givre, dunes)
   constructor(seed, opts = {}) {
     this.seed = seed >>> 0;
     this.arena = !!opts.arena;
+    this.map = MAPS[opts.map] ? opts.map : 'archipel';
+    const M = this.M = MAPS[this.map];
     this.noise = makeNoise(this.seed);
     this.hexes = []; this.hexMap = new Map();
     const rng = new RNG(this.seed ^ 0x51ed27);
     const GR = this.arena ? 1 : GRID_RADIUS;
     const n = 3 * GR * (GR + 1) + 1;
     // répartition équilibrée des biomes, puis mélange
-    const COUNTS = { verdance: 6, montagne: 5, jungle: 5, lagon: 4, cristaux: 3, ruines: 3, braise: 3, ville: 3, cite: 2, volcan: 2 };
+    const COUNTS = M.counts;
     let pool = [];
     for (const k in COUNTS) for (let i = 0; i < COUNTS[k]; i++) pool.push(k);
     const keys = Object.keys(COUNTS);
     while (pool.length < n - 1) pool.push(rng.pick(keys));
     pool = rng.shuffle(pool).slice(0, n - 1);
-    const names = rng.shuffle(HEX_NAMES.slice());
+    const names = rng.shuffle(MAP_NAMES[this.map].slice());
     let i = 0, bi = 0;
     for (let q = -GR; q <= GR; q++) {
       for (let r = Math.max(-GR, -q - GR); r <= Math.min(GR, -q + GR); r++) {
         const { x, z } = axialToWorld(q, r);
         const ring = (Math.abs(q) + Math.abs(r) + Math.abs(-q - r)) / 2;
-        const biome = this.arena ? 'montagne' : ring === 0 ? 'cite' : pool[bi++];
-        const h = { i, q, r, cx: x, cz: z, ring, biome, name: !this.arena && ring === 0 ? 'Le Prisme' : names[i % names.length], offsetY: 0, state: 'stable', warnAt: Infinity, fallAt: Infinity };
+        const biome = this.arena ? M.arena : ring === 0 ? M.center : pool[bi++];
+        const h = { i, q, r, cx: x, cz: z, ring, biome, name: !this.arena && ring === 0 ? M.centerName : names[i % names.length], offsetY: 0, state: 'stable', warnAt: Infinity, fallAt: Infinity };
         this.hexes.push(h); this.hexMap.set(q + ',' + r, h); i++;
       }
     }
     let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
     for (const h of this.hexes) { minX = Math.min(minX, h.cx); maxX = Math.max(maxX, h.cx); minZ = Math.min(minZ, h.cz); maxZ = Math.max(maxZ, h.cz); }
     this.bounds = { minX: minX - HEX_R - 4, maxX: maxX + HEX_R + 4, minZ: minZ - HEX_R - 4, maxZ: maxZ + HEX_R + 4 };
-    for (const h of this.hexes) { h.baseL = this.baseH(h.cx, h.cz); h.snowY = h.baseL + 17; }
+    for (const h of this.hexes) { h.baseL = this.baseH(h.cx, h.cz); h.snowY = h.baseL + (h.biome === 'pics' ? 9 : 17); }
     this.fgrid = new Map(); // éléments qui modèlent le terrain (bassins, terrassements), par cellule
     this.ponds = []; this.sites = this.hexes.map(() => []); this.vehicleSpots = [];
     this.events = []; this.now = 0; this.gravK = 1; this.pieces = new Map(); this.pieceCols = new Map(); // événements de secteur et règle de gravité (arène)
     this._genPonds();
+    this.iceN = this.ponds.filter((p) => p.kind === 3).length; this.springN = this.ponds.filter((p) => p.kind === 4).length;
     this._planSites();
     this._buildHeights();
     this.colliders = []; this.grid = new Map(); this._stamp = 1; this._q = []; this.boostPads = [];
@@ -131,11 +134,28 @@ export class World {
       const dx = x - hx.cx, dz = z - hx.cz, hn = hexNorm(dx, dz);
       const t = Math.min(1, Math.max(0, (hn - 0.55) / 0.42)), w = 1 - t * t * (3 - 2 * t);
       const b = hx.biome;
-      if (b === 'montagne') {
+      if (b === 'montagne' || b === 'pics') {
         const m = this.noise.fbm(x * 0.017 + 31, z * 0.017 - 17, 4);
         const ridge = Math.max(0, 1 - Math.abs(m) * 2.4);
         const d = Math.min(1, Math.hypot(dx, dz) / INR);
-        h += (ridge * ridge * 24 + 12 * (1 - d) * (1 - d)) * w;
+        h += (ridge * ridge * 24 + 12 * (1 - d) * (1 - d)) * w * (b === 'pics' ? 1.2 : 1);
+      } else if (b === 'dunes') {
+        // dunes en croissant : pente douce au vent, versant raide sous le vent
+        const n = this.noise.fbm(x * 0.008 + 11, z * 0.008 - 7, 2);
+        const u = (x * 0.8 + z * 0.55) * 0.04 + n * 3.2, f = u - Math.floor(u);
+        const pr = f < 0.72 ? f / 0.72 : (1 - f) / 0.28, sd = pr * pr * (3 - 2 * pr);
+        h += (sd * 5.2 + n * 5 + 1.5) * w;
+      } else if (b === 'canyon') {
+        // mesas en terrasses : plateaux plats séparés par des falaises
+        const m = this.noise.fbm(x * 0.013 + 71, z * 0.013 + 23, 3);
+        const v = Math.max(0, m + 0.12) * 26, k = Math.floor(v / 4.5), f = v / 4.5 - k;
+        const tt = Math.min(1, Math.max(0, (f - 0.55) / 0.4));
+        h += (k + tt * tt * (3 - 2 * tt)) * 4.5 * w;
+      } else if (b === 'glacier' || b === 'salines' || b === 'kasbah' || b === 'village') {
+        // terrains plats (lac gelé, croûte de sel, villes)
+        const tf = Math.min(1, Math.max(0, (hn - 0.8) / 0.17)), wf = 1 - tf * tf * (3 - 2 * tf);
+        const k = b === 'village' ? 0.75 : b === 'glacier' ? 0.9 : 1;
+        h += (hx.baseL - h) * wf * k;
       } else if (b === 'volcan') {
         const d = Math.hypot(dx, dz) / INR;
         const cone = 36 * Math.pow(Math.max(0, 1 - d / 0.8), 1.5);
@@ -173,7 +193,9 @@ export class World {
   }
   _genPonds() {
     const rng = new RNG((this.seed ^ 0x9a7e5) >>> 0);
-    const PR = { verdance: 0.9, cristaux: 0.75, ruines: 0.45, cite: 0.4, jungle: 0.85, montagne: 0.5, braise: 0, ville: 0, lagon: 1, volcan: 1 };
+    const PR = { verdance: 0.9, cristaux: 0.75, ruines: 0.45, cite: 0.4, jungle: 0.85, montagne: 0.5, braise: 0, ville: 0, lagon: 1, volcan: 1,
+      toundra: 0.55, sapins: 0.35, pics: 0.25, glacier: 1, village: 0.3, sources: 1, dunes: 0, canyon: 0.35, oasis: 1, kasbah: 0, salines: 0.45 };
+    // kind : 0 eau, 1 eau de cristal, 2 lave, 3 glace (solide, glissante), 4 source chaude (soigne)
     const add = (p) => { p.k = 'pond'; p.y = p.L - 0.45; this.ponds.push(p); this._addFeat(p, p.x - p.r * 1.9, p.z - p.r * 1.9, p.x + p.r * 1.9, p.z + p.r * 1.9); return p; };
     for (const h of this.hexes) {
       const roll = rng.next(), a = rng.range(0, Math.PI * 2), dd = rng.range(0.18, 0.5), r = rng.range(6.5, 10.5), depth = rng.range(1.8, 2.6);
@@ -187,6 +209,25 @@ export class World {
         add({ x, z, r: R, L: this.rawH(x, z), depth: 3.4, hex: h.i, kind: 0, big: true, islets });
       } else if (h.biome === 'volcan') {
         add({ x: h.cx, z: h.cz, r: INR * 0.12, L: this.rawH(h.cx, h.cz), depth: 1.4, hex: h.i, kind: 2 });
+      } else if (h.biome === 'oasis') {
+        // oasis : bassin central bordé de palmiers, un ou deux îlots
+        const x = h.cx + Math.cos(a) * INR * 0.05, z = h.cz + Math.sin(a) * INR * 0.05, R = INR * 0.4;
+        const islets = [];
+        for (let k = rng.int(1, 2); k > 0; k--) { const b = rng.range(0, 6.28), dr = rng.range(0.3, 0.55) * R; islets.push({ x: x + Math.cos(b) * dr, z: z + Math.sin(b) * dr, r: rng.range(3.5, 5) }); }
+        add({ x, z, r: R, L: this.rawH(x, z), depth: 2.8, hex: h.i, kind: 0, big: true, islets });
+      } else if (h.biome === 'glacier') {
+        // grand lac gelé : une patinoire naturelle au milieu du secteur
+        const x = h.cx + Math.cos(a) * INR * 0.08, z = h.cz + Math.sin(a) * INR * 0.08;
+        add({ x, z, r: INR * 0.5, L: this.rawH(x, z), depth: 0.02, hex: h.i, kind: 3, big: true });
+      } else if (h.biome === 'sources') {
+        // sources chaudes : trois bassins fumants qui soignent
+        for (let k = 0; k < 3; k++) {
+          const b = a + k * 2.1 + rng.range(-0.35, 0.35), d2 = rng.range(0.25, 0.55), x = h.cx + Math.cos(b) * d2 * INR, z = h.cz + Math.sin(b) * d2 * INR;
+          add({ x, z, r: rng.range(4.5, 6.5), L: this.rawH(x, z), depth: 1.3, hex: h.i, kind: 4 });
+        }
+      } else if (BIOMES[h.biome].snowy) {
+        const x = h.cx + Math.cos(a) * dd * INR, z = h.cz + Math.sin(a) * dd * INR;
+        add({ x, z, r: r * 1.15, L: this.rawH(x, z), depth: 0.02, hex: h.i, kind: 3 });
       } else {
         const x = h.cx + Math.cos(a) * dd * INR, z = h.cz + Math.sin(a) * dd * INR;
         add({ x, z, r, L: this.rawH(x, z), depth, hex: h.i, kind: h.biome === 'cristaux' ? 1 : 0 });
@@ -246,7 +287,7 @@ export class World {
   // profondeur d'eau sous un point (0 si hors de l'eau) — la lave ne compte pas
   waterDepth(x, z, y) {
     for (const p of this.ponds) {
-      if (p.kind === 2) continue;
+      if (p.kind === 2 || p.kind === 3) continue;
       const dx = x - p.x, dz = z - p.z, tk = p.big ? this.tideK(p) : 0, R = p.r * (1 + TIDE_R * tk);
       if (dx * dx + dz * dz > R * R) continue;
       const hx = this.hexes[p.hex]; if (hx.state === 'gone') return 0;
@@ -262,6 +303,28 @@ export class World {
       if (dx * dx + dz * dz > p.r * p.r) continue;
       const hx = this.hexes[p.hex];
       return hx.state !== 'gone' && y < p.y + hx.offsetY + 0.3;
+    }
+    return false;
+  }
+  // glace : on glisse (lacs gelés)
+  slick(x, z) {
+    if (!this.iceN) return false;
+    for (const p of this.ponds) {
+      if (p.kind !== 3) continue;
+      const dx = x - p.x, dz = z - p.z;
+      if (dx * dx + dz * dz < p.r * p.r) return this.hexes[p.hex].state !== 'gone';
+    }
+    return false;
+  }
+  // source chaude sous les pieds (soigne)
+  springAt(x, z, y) {
+    if (!this.springN) return false;
+    for (const p of this.ponds) {
+      if (p.kind !== 4) continue;
+      const dx = x - p.x, dz = z - p.z;
+      if (dx * dx + dz * dz > p.r * p.r) continue;
+      const hx = this.hexes[p.hex];
+      return hx.state !== 'gone' && y < p.y + hx.offsetY + 1.5; // debout dans l'eau ou en train de nager
     }
     return false;
   }
@@ -441,7 +504,7 @@ export class World {
       this._building(h, rng, st.x, st.z, st.w, st.d, st.floors, st.ruin, st.style);
     }
     if (h.biome === 'ville') this._city(h, rng, occ);
-    if (h.biome === 'lagon') this._lagoon(h, rng, occ);
+    if (h.biome === 'lagon' || h.biome === 'oasis') this._lagoon(h, rng, occ);
     // Caisses
     const nc = rng.int(1, 2);
     for (let k = 0; k < nc; k++) {
@@ -456,9 +519,16 @@ export class World {
     for (let k = 0; k < nt; k++) {
       const p = spot(1.2); if (!p) continue;
       const y = this.lowH(p.x, p.z, 0.6), s = h.biome === 'jungle' ? rng.range(1.1, 2.0) : rng.range(0.8, 1.5);
-      if (h.biome === 'montagne' && y > h.snowY + 4) continue;
+      if ((h.biome === 'montagne' || h.biome === 'pics') && y > h.snowY + 4) continue;
       occ.push({ x: p.x, z: p.z, r: 1.2 });
-      if (h.biome === 'lagon' || (h.biome === 'jungle' && rng.chance(0.2))) {
+      if (B.cactus && (h.biome !== 'canyon' || rng.chance(0.55))) {
+        // cactus (déserts) : tronc et bras, quelques-uns en fleurs
+        const cs = rng.range(0.8, 1.35);
+        this.parts[h.i].solid.push({ t: 'cactus', x: p.x, y, z: p.z, s: cs, ry: rng.range(0, 6.28), v: rng.int(0, 2), fl: rng.chance(0.3) });
+        this._cyl(h, p.x, p.z, 0.4 * cs, y - 1, y + 3.4 * cs);
+        continue;
+      }
+      if (h.biome === 'lagon' || h.biome === 'oasis' || h.biome === 'kasbah' || (h.biome === 'jungle' && rng.chance(0.2))) {
         this.parts[h.i].solid.push({ t: 'palm', x: p.x, y, z: p.z, s: rng.range(0.85, 1.3), ry: rng.range(0, 6.28) });
         this._cyl(h, p.x, p.z, 0.35, y - 1, y + 4.5);
         continue;
@@ -483,10 +553,10 @@ export class World {
       this._cyl(h, p.x, p.z, 0.6 * s, y - 1, y + 3 * s);
     }
     // Véhicules : voitures sur le plat, hélicoptère de temps en temps
-    if (!this.arena && ['verdance', 'ruines', 'cite', 'braise', 'jungle', 'cristaux'].includes(h.biome) && rng.chance(0.45)) {
+    if (!this.arena && ['verdance', 'ruines', 'cite', 'braise', 'jungle', 'cristaux', 'toundra', 'village', 'glacier', 'dunes', 'salines', 'kasbah', 'oasis', 'canyon', 'sapins', 'sources'].includes(h.biome) && rng.chance(this.map === 'givre' ? 0.6 : 0.45)) {
       const p = spot(3.2, 0.8); if (p) { occ.push({ x: p.x, z: p.z, r: 3.2 }); this.vehicleSpots.push({ k: 'car', x: p.x, z: p.z, ry: rng.range(0, 6.28), hex: h.i }); }
     }
-    if (!this.arena && ['montagne', 'cite', 'verdance', 'braise'].includes(h.biome) && rng.chance(0.3)) {
+    if (!this.arena && ['montagne', 'cite', 'verdance', 'braise', 'pics', 'toundra', 'canyon', 'dunes', 'salines', 'village', 'glacier'].includes(h.biome) && rng.chance(0.3)) {
       let p = null;
       for (let t = 0; t < 6 && !p; t++) { const c = spot(5, 0.7); if (c && this.hiH(c.x, c.z, 3.6) - this.lowH(c.x, c.z, 3.6) < 1.1) p = c; }
       if (p) {
@@ -566,9 +636,10 @@ export class World {
     occ.push({ x, z, r: 9 });
     this.foot[h.i].push([x - 6.5, z - 6.5, x + 6.5, z + 6.5]);
     // socle hexagonal
-    this._box(h, x - 6, y - 2, z - 6, x + 6, y + 0.6, z + 6, '#b9afd3', { m: 'pave', o: [x, y + 0.6, z] });
-    this._box(h, x - 3.5, y + 0.6, z - 3.5, x + 3.5, y + 1.2, z + 3.5, '#d8d0ec', { m: 'pave', o: [x, y + 1.2, z] });
-    this.parts[h.i].glow.push({ t: 'crystal', x, y: y + 1.2, z, s: 5.5, c: '#7af0ff', n: 5, seed: 4242, big: true });
+    const sand = this.map === 'dunes', ice = this.map === 'givre';
+    this._box(h, x - 6, y - 2, z - 6, x + 6, y + 0.6, z + 6, sand ? '#d8b07c' : ice ? '#b8c4dc' : '#b9afd3', { m: 'pave', o: [x, y + 0.6, z] });
+    this._box(h, x - 3.5, y + 0.6, z - 3.5, x + 3.5, y + 1.2, z + 3.5, sand ? '#ecd0a0' : ice ? '#dce6f4' : '#d8d0ec', { m: 'pave', o: [x, y + 1.2, z] });
+    this.parts[h.i].glow.push({ t: 'crystal', x, y: y + 1.2, z, s: 5.5, c: this.M.prism, n: 5, seed: 4242, big: true });
     this._cyl(h, x, z, 2.6, y, y + 32);
   }
 
@@ -581,8 +652,9 @@ export class World {
     const side = Math.abs(Math.sin(ry)) > 0.5, hx = side ? 0.45 : 0.7, hz = side ? 0.7 : 0.45;
     this._addCol({ type: 'box', minX: x - hx, minY: y - 0.5, minZ: z - hz, maxX: x + hx, maxY: y + 0.9, maxZ: z + hz, hex: h.i });
   }
-  _prop(h, m, x, y, z, ry, s, col, flat) {
+  _prop(h, m, x, y, z, ry, s, col, flat, tint) {
     const part = { t: 'prop', m, x, y, z, ry, s };
+    if (tint) part.tint = tint;
     if (!flat) { const n = this.normalAt(x, z); if (n.y < 0.995) part.n = n; }
     this.parts[h.i].solid.push(part);
     if (!col) return;
@@ -611,6 +683,9 @@ export class World {
         }
       });
     } };
+    // gros rochers teintés selon le biome
+    const boulders = (n, a, b) => { for (let k = n; k > 0; k--) put(3.6, (x, y, z) => { const sc = rng.range(a, b); this._prop(h, 'rock_large', x, y - 0.4, z, rng.range(0, 6.28), sc, { w: 0.74 * sc, d: 0.98 * sc, h: 0.26 * sc - 0.4 }, false, B.rock); }); };
+    const snowmen = (n) => { for (let k = n; k > 0; k--) put(0.9, (x, y, z) => { this.parts[h.i].solid.push({ t: 'snowman', x, y, z, ry: rng.range(0, 6.28), s: rng.range(0.9, 1.2) }); this._cyl(h, x, z, 0.55, y - 1, y + 1.9); }); };
     switch (h.biome) {
       case 'verdance': fences(rng.int(1, 2)); barrels(rng.int(0, 2)); break;
       case 'cite': barrels(rng.int(1, 3)); fences(rng.int(0, 1));
@@ -668,6 +743,57 @@ export class World {
         barrels(rng.int(1, 2));
         for (let k = rng.int(1, 3); k > 0; k--) put(1.6, (x, y, z) => this._prop(h, 'generator', x, y, z, rng.range(0, 6.28), 2.6, { w: 1.9, d: 1.4, h: 1.1 }));
         break;
+      case 'toundra':
+        fences(rng.int(1, 2)); barrels(rng.int(0, 2)); boulders(rng.int(1, 2), 5, 6.5);
+        for (let k = rng.int(1, 2); k > 0; k--) put(1.2, (x, y, z) => this._prop(h, 'log', x, y, z, rng.range(0, 6.28), 2.3, { w: 2.3, d: 1.0, h: 0.9 }));
+        snowmen(rng.int(1, 2));
+        break;
+      case 'sapins':
+        boulders(rng.int(1, 2), 5, 6.5); snowmen(rng.int(0, 1));
+        for (let k = rng.int(3, 5); k > 0; k--) put(1.2, (x, y, z) => this._prop(h, 'log', x, y, z, rng.range(0, 6.28), 2.4, { w: 2.4, d: 1.0, h: 0.9 }));
+        for (let k = rng.int(2, 4); k > 0; k--) put(0.8, (x, y, z) => this._prop(h, 'stump', x, y, z, rng.range(0, 6.28), 2.2, { r: 0.45, h: 0.6 }));
+        break;
+      case 'pics':
+        boulders(rng.int(2, 4), 5, 7.5);
+        for (let k = rng.int(1, 2); k > 0; k--) put(1.2, (x, y, z) => this._prop(h, 'log', x, y, z, rng.range(0, 6.28), 2.3, { w: 2.3, d: 1.0, h: 0.9 }));
+        break;
+      case 'glacier':
+        for (let k = rng.int(2, 3); k > 0; k--) put(3, (x, y, z) => { this.parts[h.i].solid.push({ t: 'igloo', x, y, z, ry: rng.range(0, 6.28) }); this._cyl(h, x, z, 2.3, y - 1, y + 2.2); });
+        snowmen(rng.int(0, 2)); barrels(rng.int(0, 1));
+        break;
+      case 'village':
+        barrels(rng.int(1, 3)); fences(rng.int(0, 2)); snowmen(rng.int(2, 3));
+        for (let k = rng.int(3, 5); k > 0; k--) put(0.6, (x, y, z) => { this.parts[h.i].solid.push({ t: 'lamp', x, y: this.terrainH(x, z), z }); this._cyl(h, x, z, 0.15, y - 1, y + 4.2); });
+        for (let k = rng.int(1, 2); k > 0; k--) put(2.6, (x, y, z) => this._prop(h, 'tent', x, y, z, rng.range(0, 6.28), 4.5, { w: 3.8, d: 2.8, h: 2.4 }));
+        break;
+      case 'sources':
+        boulders(rng.int(2, 3), 4.5, 6.5); barrels(rng.int(0, 1));
+        for (let k = rng.int(1, 2); k > 0; k--) put(1.2, (x, y, z) => this._prop(h, 'log', x, y, z, rng.range(0, 6.28), 2.3, { w: 2.3, d: 1.0, h: 0.9 }));
+        break;
+      case 'dunes':
+        boulders(rng.int(1, 2), 5, 7);
+        if (rng.chance(0.6)) put(1.4, (x, y, z) => { this._prop(h, 'obelisk', x, y - 0.1, z, rng.range(0, 6.28), 5, { r: 0.75, h: 4.4 }, false, B.rock); this.parts[h.i].glow.push({ t: 'orb', x, y: y + 5.2, z, c: '#ffd27a' }); });
+        for (let k = rng.int(0, 1); k > 0; k--) put(2.6, (x, y, z) => this._prop(h, 'tent', x, y, z, rng.range(0, 6.28), 4.5, { w: 3.8, d: 2.8, h: 2.4 }));
+        barrels(rng.int(0, 1));
+        break;
+      case 'canyon':
+        if (rng.chance(0.7)) put(9, (x, y, z) => this._arch(h, x, z, rng.range(0, Math.PI), rng.range(5.5, 7.5), B.rock));
+        boulders(rng.int(2, 3), 5, 7); barrels(rng.int(0, 2));
+        break;
+      case 'oasis':
+        barrels(rng.int(1, 2));
+        for (let k = rng.int(2, 3); k > 0; k--) put(2.6, (x, y, z) => this._prop(h, 'tent', x, y, z, rng.range(0, 6.28), 4.5, { w: 3.8, d: 2.8, h: 2.4 }));
+        break;
+      case 'kasbah':
+        // souk : étals (tentes), lanternes, tonneaux
+        barrels(rng.int(1, 3));
+        for (let k = rng.int(2, 4); k > 0; k--) put(2.6, (x, y, z) => this._prop(h, 'tent', x, y, z, rng.range(0, 6.28), 4.5, { w: 3.8, d: 2.8, h: 2.4 }));
+        for (let k = rng.int(2, 4); k > 0; k--) put(0.6, (x, y, z) => { this.parts[h.i].solid.push({ t: 'lamp', x, y: this.terrainH(x, z), z }); this._cyl(h, x, z, 0.15, y - 1, y + 4.2); });
+        break;
+      case 'salines':
+        boulders(rng.int(1, 3), 4, 6);
+        for (let k = rng.int(1, 2); k > 0; k--) put(1.4, (x, y, z) => { this._prop(h, 'obelisk', x, y - 0.1, z, rng.range(0, 6.28), 5, { r: 0.75, h: 4.4 }, false, '#e8dccc'); this.parts[h.i].glow.push({ t: 'orb', x, y: y + 5.2, z, c: '#ffc6dc' }); });
+        break;
       case 'volcan':
         for (let k = rng.int(3, 5); k > 0; k--) put(3.6, (x, y, z) => { const sc = rng.range(5, 7.5); this._prop(h, 'rock_large', x, y - 0.4, z, rng.range(0, 6.28), sc, { w: 0.74 * sc, d: 0.98 * sc, h: 0.26 * sc - 0.4 }); });
         for (let k = rng.int(1, 2); k > 0; k--) put(1.4, (x, y, z) => { this._prop(h, 'obelisk', x, y - 0.1, z, rng.range(0, 6.28), 5, { r: 0.75, h: 4.4 }); this.parts[h.i].glow.push({ t: 'orb', x, y: y + 5.2, z, c: '#ff7a3a' }); });
@@ -700,6 +826,16 @@ export class World {
     }
   }
 
+  // Arche de grès (canyon) : deux piliers et un arc, on passe dessous
+  _arch(h, x, z, ry, R, color) {
+    const dx = Math.cos(ry), dz = -Math.sin(ry), y = this.lowH(x, z, R);
+    this.parts[h.i].solid.push({ t: 'arch', x, y, z, ry, R, c: color });
+    for (const sg of [-1, 1]) { const px = x + dx * R * sg, pz = z + dz * R * sg; this._cyl(h, px, pz, 1.5, y - 2, y + R * 0.8); }
+    // sommet de l'arc : boîte praticable (on peut monter dessus au grappin)
+    const top = y + R + 0.2, hw = Math.abs(dx) * 2 + Math.abs(dz) * 1.1, hd = Math.abs(dz) * 2 + Math.abs(dx) * 1.1;
+    this._addCol({ type: 'box', minX: x - hw, minY: top - 0.4, minZ: z - hd, maxX: x + hw, maxY: top + 1.2, maxZ: z + hd, hex: h.i });
+    this.foot[h.i].push([x - 1.6, z - 1.6, x + 1.6, z + 1.6]);
+  }
   _building(h, rng, cx, cz, w, d, floors, ruin, style = '') {
     const H = 3.6, t = 0.35;
     const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
@@ -708,15 +844,17 @@ export class World {
       const y = this.terrainH(cx + a * (w / 2 + 1.5), cz + b * (d / 2 + 1.5)); if (y > hi) hi = y; if (y < lo) lo = y;
     }
     const base = hi + 0.2;
-    const wall = style === 'hlm' ? rng.pick(HLM_WALLS) : style === 'temple' ? rng.pick(['#9fb59a', '#a8b08e', '#8fa894']) : style === 'cabin' ? rng.pick(['#c79a6e', '#b88a62', '#d4a878']) : rng.pick(WALLS);
-    const roof = style === 'hlm' ? '#8a849c' : style === 'cabin' ? rng.pick(['#5cc8c0', '#e0b86a', '#ff7d8f']) : rng.pick(ROOFS);
+    const wall = style === 'hlm' ? rng.pick(HLM_WALLS) : style === 'temple' ? rng.pick(['#9fb59a', '#a8b08e', '#8fa894']) : style === 'cabin' ? rng.pick(['#c79a6e', '#b88a62', '#d4a878'])
+      : style === 'chalet' ? rng.pick(['#a8744e', '#9a6a48', '#b8845a', '#8e5f42']) : style === 'adobe' ? rng.pick(['#e2b47e', '#d8a472', '#ecc492', '#d49c6a']) : rng.pick(WALLS);
+    const roof = style === 'hlm' ? '#8a849c' : style === 'cabin' ? rng.pick(['#5cc8c0', '#e0b86a', '#ff7d8f']) : style === 'chalet' ? rng.pick(['#7a3a3a', '#3f5a4a', '#4a4a5e', '#5a3a2e'])
+      : style === 'adobe' ? rng.pick(['#c88a58', '#b87a4c', '#d49a64']) : rng.pick(ROOFS);
     // habillage (matériaux texturés) : choisi par hachage, la génération aléatoire reste identique
     const hv = (k) => hash01(cx, cz, k);
-    const set = style === 'hlm' ? 'hlm' : style === 'temple' ? 'stone' : style === 'cabin' ? 'wood' : ruin ? (hv(1) < 0.5 ? 'stone' : 'brick') : hv(1) < 0.42 ? 'brick' : 'plaster';
+    const set = style === 'hlm' ? 'hlm' : style === 'temple' ? 'stone' : style === 'cabin' || style === 'chalet' ? 'wood' : style === 'adobe' ? 'plaster' : ruin ? (hv(1) < 0.5 ? 'stone' : 'brick') : hv(1) < 0.42 ? 'brick' : 'plaster';
     const o = [x0, base, z0];
     const WV = { m: set, o, bc: [cx, cz] };
-    const shutters = !ruin && (style === '' || style === 'cabin') && hv(2) < 0.65;
-    const trimC = style === 'temple' ? '#b4b8a6' : style === 'cabin' ? roof : style === 'hlm' ? '#ece8f0' : set === 'brick' ? '#e6e0d6' : '#f4efe6';
+    const shutters = !ruin && (style === '' || style === 'cabin' || style === 'chalet') && hv(2) < 0.75;
+    const trimC = style === 'temple' ? '#b4b8a6' : style === 'cabin' ? roof : style === 'chalet' ? '#f2ead8' : style === 'adobe' ? '#c08a58' : style === 'hlm' ? '#ece8f0' : set === 'brick' ? '#e6e0d6' : '#f4efe6';
     this._box(h, x0 - 0.4, lo - 3, z0 - 0.4, x1 + 0.4, base, z1 + 0.4, ruin ? '#a99ab8' : style === 'hlm' ? '#77718c' : '#8f84a8', { m: 'found', o });
     const doorSide = rng.int(0, 3);
     const stairSide = (f) => (doorSide + f) % 4;
@@ -795,7 +933,23 @@ export class World {
         this.lootSpots.push({ x: lx, y: yb + 0.05, z: lz, hex: h.i, inside: true });
       }
     }
-    if (!ruin && style === 'hlm') {
+    if (!ruin && style === 'adobe') {
+      // toit-terrasse à parapet et poutres de bois qui dépassent (vigas)
+      const ry = base + floors * H;
+      this._box(h, x0 - 0.15, ry, z0 - 0.15, x1 + 0.15, ry + 0.3, z1 + 0.15, roof, { m: 'flat', o });
+      for (const [a0, b0, a1, b1] of [[x0 - 0.15, z0 - 0.15, x1 + 0.15, z0 + 0.2], [x0 - 0.15, z1 - 0.2, x1 + 0.15, z1 + 0.15], [x0 - 0.15, z0 + 0.2, x0 + 0.2, z1 - 0.2], [x1 - 0.2, z0 + 0.2, x1 + 0.15, z1 - 0.2]])
+        this._box(h, a0, ry + 0.3, b0, a1, ry + 1.0, b1, wall, { m: set, o });
+      for (let k = 0; k * 1.6 < w - 0.8; k++) for (const zz of [z0, z1]) {
+        const vx = x0 + 0.8 + k * 1.6, s0 = zz === z0 ? -0.55 : 0.05;
+        this._box(h, vx - 0.11, ry - 0.42, zz + s0, vx + 0.11, ry - 0.2, zz + s0 + 0.5, '#6e4a32', { noCol: true, m: 'wood', o });
+      }
+      if (floors > 1 && hv(6) < 0.5) {
+        // petite tour de guet sur le toit
+        const tx = hv(7) < 0.5 ? x0 + 1.6 : x1 - 1.6, tz = hv(8) < 0.5 ? z0 + 1.6 : z1 - 1.6;
+        this._box(h, tx - 1.1, ry + 0.3, tz - 1.1, tx + 1.1, ry + 2.6, tz + 1.1, wall, { m: set, o });
+        this._box(h, tx - 1.3, ry + 2.6, tz - 1.3, tx + 1.3, ry + 2.85, tz + 1.3, trimC, { noCol: true, m: 'trim', o });
+      }
+    } else if (!ruin && style === 'hlm') {
       const ry = base + floors * H;
       this._box(h, x0 - 0.3, ry, z0 - 0.3, x1 + 0.3, ry + 0.5, z1 + 0.3, roof, { m: 'flat', o });
       this._box(h, cx - 1.2, ry + 0.5, cz - 1.2, cx + 1.2, ry + 2.1, cz + 1.2, '#a8a2bc', { noCol: true, m: 'hlm', o });
@@ -805,6 +959,12 @@ export class World {
       this._box(h, x0 - 0.5, ry, z0 - 0.5, x1 + 0.5, ry + 0.4, z1 + 0.5, roof, { m: 'roof', o });
       this._box(h, x0 - 0.5, ry + 0.4, z0 - 0.5, x1 + 0.5, ry + 0.9, z0, roof, { m: 'roof', o });
       this._box(h, x0 - 0.5, ry + 0.4, z1, x1 + 0.5, ry + 0.9, z1 + 0.5, roof, { m: 'roof', o });
+      if (style === 'chalet') {
+        // neige sur le toit, et rebords qui débordent
+        this._box(h, x0 - 0.45, ry + 0.4, z0, x1 + 0.45, ry + 0.62, z1, '#f2f6ff', { noCol: true, m: 'snow', o });
+        this._box(h, x0 - 0.6, ry + 0.9, z0 - 0.6, x1 + 0.6, ry + 1.12, z0 + 0.05, '#f2f6ff', { noCol: true, m: 'snow', o });
+        this._box(h, x0 - 0.6, ry + 0.9, z1 - 0.05, x1 + 0.6, ry + 1.12, z1 + 0.6, '#f2f6ff', { noCol: true, m: 'snow', o });
+      }
       // cheminée en briques
       if (style === '' && hv(3) < 0.55) {
         const chx = hv(4) < 0.5 ? x0 + 1.4 : x1 - 2.2, chz = hv(5) < 0.5 ? z0 + 1.4 : z1 - 2.2;

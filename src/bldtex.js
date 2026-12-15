@@ -32,6 +32,7 @@ const SETS = {
   pave: { s: F('rubble', 0.4), t: F('paving', 0.35), b: F('rubble', 0.4) },
   deck: { s: F('wood', 0.1), t: F('wood', 0.1), b: F('wood', 0.2) },
   heli: { s: F('concrete', 0.2), t: F('smooth', 0.15), b: F('smooth', 0.2) },
+  snow: { s: F('smooth', 0.05), t: F('smooth', 0.05), b: F('smooth', 0.05) },
 };
 
 // ---------- Géométrie : boîtes texturées regroupées par secteur ----------
