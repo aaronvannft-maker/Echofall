@@ -13,7 +13,7 @@ import { Audio } from './audio.js';
 import { Input, TouchControls } from './input.js';
 import { UI } from './ui.js';
 import { Server } from './server.js';
-import { LoopbackNet, PeerHost, PeerClient, BCHost, BCClient, makeRoomCode, probeRooms } from './net.js';
+import { LoopbackNet, PeerHost, PeerClient, BCHost, BCClient, makeRoomCode, probeRooms, loadIce } from './net.js';
 import { Game } from './game.js';
 import { World } from './world.js';
 import { createSky, createClouds, buildWorldMeshes, createDistantIslands, SUN_DIR, FOG_COLOR, makeShip } from './render.js';
@@ -121,6 +121,7 @@ class App {
     this.assetPct = 0;
     this.assetsP = loadAssets((k) => { this.assetPct = k; if (this.waitingAssets) this.ui.loading(`Chargement des modèles… ${Math.round(k * 100)} %`); });
     this.assetsP.then(() => this.buildMenuScene());
+    if (!LOCAL) setTimeout(() => loadIce(), 1500); // relais réseau prêts avant de créer/rejoindre un salon
     this.ui.show('main');
     if (this.progress.seasonDone) setTimeout(() => this.ui.showSeasonEnd(this.progress.seasonDone), 1800);
     if (params.get('room')) { this.ui.show('join'); document.getElementById('in-code').value = params.get('room').toUpperCase().slice(0, 5); }
@@ -231,6 +232,8 @@ class App {
         break;
       }
       case 'start': this.net.send({ t: 'go' }); break;
+      case 'cancelJoin': this.cancelJoin(); break;
+      case 'goonline': this.goOnline(); break;
       case 'locker': case 'profile': this.stack.push(this.ui.current); this.ui.show(act); break;
       case 'equip': {
         const tab = this.ui.lkTab || 'skin', id = this.ui.lkSel | 0;
@@ -456,32 +459,67 @@ class App {
   async createRoom() {
     this.cleanup();
     this.soloQuick = false; this.party = '';
-    this.server = new Server(); this.server.code = makeRoomCode();
+    this.server = new Server(); this.server.code = '';
     this.ui.loading('Ouverture du salon…');
-    try {
-      this.host = LOCAL ? new BCHost(this.server, this.server.code) : new PeerHost(this.server, this.server.code, this.settings);
-      await this.host.start();
-    } catch (e) {
-      // pas de réseau : on garde un salon hors ligne (contre des bots)
-      console.warn('salon en ligne impossible', e);
-      if (this.host) { try { this.host.close && this.host.close(); } catch (er) { /* ignore */ } this.host = null; }
-      this.server.code = '';
-      setTimeout(() => this.ui.notify('Hors ligne : salon local contre des bots', 'small', 4), 600);
-    }
+    if (!await this.openHost(this.server)) setTimeout(() => this.ui.notify('Hors ligne : salon local contre des bots', 'small', 4), 600);
     this.net = new LoopbackNet(this.server); this.bindNet();
     this.hello();
+  }
+  // Ouvre le salon en ligne (code public). Deux essais, avec un nouveau code si le premier est déjà pris.
+  async openHost(srv) {
+    this.hostNet = 'connecting';
+    for (let i = 0; i < 2; i++) {
+      const code = makeRoomCode();
+      const h = LOCAL ? new BCHost(srv, code) : new PeerHost(srv, code, this.settings), t0 = Date.now();
+      try { await h.start(); } catch (e) {
+        console.warn('salon en ligne impossible', e && (e.type || e.message));
+        try { h.close && h.close(); } catch (er) { /* ignore */ }
+        if (this.server !== srv) return false;
+        if (Date.now() - t0 > 8000) break; // serveur muet : inutile d'attendre encore
+        continue;
+      }
+      if (this.server !== srv) { h.close(); return false; }
+      this.host = h; srv.code = code; this.hostNet = 'online';
+      h.onStatus = (st) => { if (this.host === h) { this.hostNet = st; this.ui.lobbyNet(); } };
+      return true;
+    }
+    this.hostNet = 'offline';
+    return false;
+  }
+  // Salon hors ligne : nouvel essai de mise en ligne depuis le salon
+  async goOnline() {
+    if (!this.isHost || this.host || !this.server || this.game || this.hostNet === 'connecting') return;
+    const srv = this.server;
+    this.hostNet = 'connecting'; this.ui.lobbyNet();
+    const ok = await this.openHost(srv);
+    if (this.server !== srv) return;
+    this.ui.lobbyNet();
+    if (ok) srv.sendLobby(); else this.ui.notify('Toujours hors ligne : vérifie ta connexion internet', 'small', 3);
   }
   async joinRoom(code, o = {}) {
     this.cleanup();
     this.soloQuick = false; this.party = o.party || '';
     this.ui.loading(o.found ? 'Partie classée trouvée ! Connexion…' : 'Connexion au salon ' + code + '…');
     const c = LOCAL ? new BCClient() : new PeerClient(this.settings);
+    c.onStatus = (t) => { if (this.joining === c) this.ui.loading(t); };
+    this.joining = c; this.ui.loadCancel(true);
     try { await c.connect(code); } catch (e) {
+      if (this.joining !== c) return; // annulé
+      this.joining = null; this.ui.loadCancel(false);
+      try { c.close(); } catch (er) { /* ignore */ }
       if (o.found) { this.createRoom().then(() => setTimeout(() => this.ui.notify('Le salon trouvé a disparu : relance la recherche classée.', 'small', 5), 400)); return; }
       this.ui.show('join'); this.ui.setErr('join-err', e.message || 'Connexion impossible.'); return;
     }
+    if (this.joining !== c) { c.close(); return; } // annulé entre-temps
+    this.joining = null; this.ui.loadCancel(false);
     this.net = c; this.bindNet();
     this.hello();
+  }
+  cancelJoin() {
+    const c = this.joining; if (!c) return;
+    this.joining = null; this.ui.loadCancel(false);
+    try { c.close(); } catch (e) { /* ignore */ }
+    this.ui.show('join'); this.ui.setErr('join-err', '');
   }
   onNet(m) {
     switch (m.t) {
@@ -547,6 +585,8 @@ class App {
     this.input.unlock(); this.paused = false;
   }
   cleanup() {
+    if (this.joining) { try { this.joining.close(); } catch (e) { /* ignore */ } this.joining = null; this.ui.loadCancel(false); }
+    this.hostNet = '';
     this.endGame();
     if (this.net) { this.net.onClose = null; try { this.net.close(); } catch (e) { /* ignore */ } }
     if (this.host) this.host.close();

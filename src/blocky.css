@@ -668,3 +668,18 @@ body:not(.touch) .wep .wico { height: 30px; }
 body.touch .wep .wico { height: 24px; max-width: 70px; margin-bottom: 0; }
 body.touch .wep.fists .wico { height: 22px; max-width: 34px; }
 .iw .wico { height: 56px; width: auto; max-width: 160px; object-fit: contain; align-self: flex-start; filter: drop-shadow(0 3px 0 rgba(12, 6, 36, .5)); }
+
+/* État de la mise en ligne du salon (hôte) */
+.lb-code { flex-wrap: wrap; }
+/* largeur 0 + min 100 % : la ligne d'état passe sous le code sans élargir la boîte */
+.lb-net { flex: 0 0 0; width: 0; min-width: 100%; display: block; font: 700 11.5px/1.35 var(--font); color: #fff; }
+.lb-net em { font-style: normal; }
+.lb-net i { display: inline-block; vertical-align: -1px; margin-right: 6px; width: 10px; height: 10px; border-radius: 50%; background: #f6c343; box-shadow: 0 0 0 2px var(--ink); }
+.lb-net[data-st=online] i { background: #46d160; }
+.lb-net[data-st=offline] { color: #ffd9dc; }
+.lb-net[data-st=offline] i { background: #ff4d5e; }
+.lb-net[data-st=connecting] i, .lb-net[data-st=reconnecting] i { animation: lbnet .8s ease-in-out infinite alternate; }
+@keyframes lbnet { to { opacity: .25; } }
+.lb-net .btn.small { padding: 3px 10px; font-size: 12px; margin: 3px 0 0 6px; vertical-align: middle; }
+#load-cancel { margin-top: 16px; }
+@media (max-height: 520px) { .lb-net { font-size: 11px; } .lb-net em { display: none; } .lb-net .btn.small { padding: 2px 8px; font-size: 11px; } }

@@ -173,7 +173,7 @@ export class UI {
     </section>
     <section id="scr-lobby" class="screen sc">
       <div class="lb-top">
-        <div class="lb-code"><small>CODE DU SALON</small><b id="lobby-code">-----</b><button class="btn small" data-act="copy">Inviter</button></div>
+        <div class="lb-code"><small>CODE DU SALON</small><b id="lobby-code">-----</b><button class="btn small" data-act="copy">Inviter</button><span id="lobby-net" class="lb-net hidden"></span></div>
         <div class="lb-info"><b id="lobby-count"></b><span id="lobby-sub"></span></div>
         <button class="btn small" data-act="lbcfg" id="btn-cfg">⚙ Mode</button>
       </div>
@@ -234,7 +234,7 @@ export class UI {
       <div class="row"><button class="btn" data-act="resetset" id="btn-resetset">Réinitialiser l'onglet</button><button class="btn primary" data-act="back">Terminé</button></div></div></section>
     <section id="scr-howto" class="screen"><div class="panel wide scroll"><h2>Comment jouer</h2>${HOWTO}<div id="ctrl-help"></div><div class="row"><button class="btn primary" data-act="back">Compris !</button></div></div></section>
     <section id="scr-arsenal" class="screen"><div class="panel wide scroll"><h2>Arsenal</h2><div id="arsenal"></div><div class="row"><button class="btn primary" data-act="back">Retour</button></div></div></section>
-    <section id="scr-loading" class="screen"><div class="loading"><div class="spinner"></div><p id="load-txt">Chargement…</p></div></section>
+    <section id="scr-loading" class="screen"><div class="loading"><div class="spinner"></div><p id="load-txt">Chargement…</p><button class="btn small hidden" id="load-cancel" data-act="cancelJoin">Annuler</button></div></section>
     <section id="scr-pause" class="screen"><div class="panel narrow">
       <h2>Pause</h2><p class="muted">La partie continue pendant la pause.</p>
       <button class="btn primary" data-act="resume">Reprendre</button>
@@ -300,6 +300,17 @@ export class UI {
     this.syncModal();
   }
   loading(txt) { this.show('loading'); $('#load-txt').textContent = txt; }
+  loadCancel(v) { $('#load-cancel').classList.toggle('hidden', !v); }
+  // État de la mise en ligne du salon (hôte seulement) : les amis ne peuvent entrer que s'il est « en ligne »
+  lobbyNet() {
+    const el = $('#lobby-net'), app = this.app, st = app.isHost ? app.hostNet : '';
+    el.classList.toggle('hidden', !st);
+    if (!st) return;
+    el.dataset.st = st;
+    el.innerHTML = st === 'online' ? '<i></i><span>En ligne<em> · garde le jeu ouvert pendant que tes amis rejoignent</em></span>'
+      : st === 'offline' ? '<i></i><span>Hors ligne<em> : tes amis ne peuvent pas entrer</em></span><button class="btn small" data-act="goonline">Réessayer</button>'
+        : '<i></i><span>' + (st === 'connecting' ? 'Mise en ligne…' : 'Reconnexion…') + '</span>';
+  }
   setErr(id, txt) { const e = $('#' + id); if (e) e.textContent = txt || ''; }
   // ===== Progression : carte de niveau (menu principal) =====
   renderLevelCard() {
@@ -416,6 +427,7 @@ export class UI {
   renderLobby(d, isHost) {
     const s = d.settings, G = s.game || 'br', app = this.app;
     $('#lobby-code').textContent = d.code || '—';
+    this.lobbyNet();
     $('#lobby-count').textContent = `${d.players.length} joueur${d.players.length > 1 ? 's' : ''}`;
     const me = d.players.find((p) => p.cid === app.myCid), nr = d.players.filter((p) => p.ready).length;
     const rb = $('#btn-ready'), sb = $('#btn-start');
