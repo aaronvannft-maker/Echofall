@@ -8,6 +8,8 @@ import { fmtMs } from './build.js';
 import { shipPos } from './world.js';
 import { esc, fmtTime, clamp } from './util.js';
 import { EMOTES, EMOTE_KEYS } from './assets.js';
+import { ARMOR_THEMES } from './armor.js';
+import { CURRENCY, COS_RAR, FINISHES, WSKINS, KNIVES, KNIFE_TYPES, KNIFE_KEYS, CASES, casePool, wskinById, knifeById, knifeName, wskinName } from './cosmetics.js';
 import { TIERS, tierOf, tierProgress, rankLabel, seasonNow, ELO_GAIN, eloFee } from './ranked.js';
 import { BIND_LABELS, DEFAULT_BINDS, DEFAULT_PAD, PAD_GROUPS, padClash, DEFAULTS, BIND_GROUPS, bindsClash, PALETTES, isTouch, IS_MOBILE } from './settings.js';
 
@@ -105,6 +107,7 @@ const HOWTO = `
 <p>Crée un salon et partage le <b>code à 5 lettres</b> ou le lien. Jusqu'à 24 joueurs ; les places libres sont complétées par des bots. Modes Solo, Duo, Trio. L'hôte fait tourner la partie : il doit garder le jeu au premier plan.</p>
 `;
 
+const ARMOR_EXTRA = (k) => { const T = ARMOR_THEMES[k.armor] || {}; const t = []; if (T.cape) t.push(T.cape === 'cosmic' ? 'Cape cosmique animée' : 'Cape'); if (T.wings) t.push('Ailes'); if (T.halo) t.push('Halo'); if (T.orbit) t.push('Cristaux en orbite'); if (T.aura) t.push('Aura au sol'); if (T.fx && T.fx.length) t.push(T.fx.length > 1 ? 'Double particules' : 'Particules'); return t.map((x) => `<i>${x}</i>`).join(''); };
 export class UI {
   constructor(app) {
     this.app = app; this.settings = app.settings;
@@ -153,13 +156,15 @@ export class UI {
         <div class="panel actions">
           <button class="btn primary big" data-act="host"><b>⊕ Créer un salon</b><small>Battle royale, classé, arène, bac à sable…</small></button>
           <button class="btn big pink" data-act="join"><b>⇥ Rejoindre un salon</b><small>Avec le code à 5 lettres d'un ami</small></button>
-          <div class="row3">
+          <div class="row3 row4">
             <button class="btn hl" data-act="locker">Casier</button>
+            <button class="btn gold shop-btn" data-act="shop" id="btn-shop"><span class="ico">◆ </span>Boutique<i class="badge hidden" id="shop-badge"></i></button>
             <button class="btn blue" data-act="profile">Profil & défis</button>
             <button class="btn" data-act="settings">Paramètres</button>
             <button class="btn" data-act="howto">Comment jouer</button>
             <button class="btn" data-act="arsenal">Arsenal</button>
             <button class="btn acc-btn" data-act="account" id="btn-acc">☁ Compte</button>
+            <button class="btn" data-act="cases" id="btn-cases">Caisses</button>
           </div>
         </div>
       </div>
@@ -212,7 +217,7 @@ export class UI {
         </div>
       </div>
       <div class="lb-bottom">
-        <div class="lb-left"><button class="btn danger" data-act="leave">Quitter</button><button class="btn hl" data-act="locker">Casier</button><button class="btn blue" data-act="profile">Défis</button></div>
+        <div class="lb-left"><button class="btn danger" data-act="leave">Quitter</button><button class="btn hl" data-act="locker">Casier</button><button class="btn gold" data-act="shop">◆ Boutique</button><button class="btn blue" data-act="profile">Défis</button></div>
         <div class="lb-right">
           <div class="lobby-cd" id="lobby-cd"></div>
           <div class="err" id="lobby-err"></div>
@@ -224,14 +229,31 @@ export class UI {
     <section id="scr-locker" class="screen sc">
       <div class="panel lk-panel">
         <div class="lk-head"><h2>Casier</h2><span class="muted" id="lk-count"></span></div>
-        <div class="tabs lk-tabs" id="lk-tabs"><button data-lkt="skin">Skins</button><button data-lkt="glider">Planeurs</button><button data-lkt="gloves">Gants</button></div>
+        <div class="tabs lk-tabs" id="lk-tabs"><button data-lkt="skin">Skins</button><button data-lkt="ws">Armes</button><button data-lkt="knife">Couteaux</button><button data-lkt="gloves">Gants</button><button data-lkt="glider">Planeurs</button></div>
+        <div class="lk-wsel hidden" id="lk-wsel"></div>
         <div class="lk-grid" id="lk-grid"></div>
       </div>
       <div class="lk-side">
         <div class="lk-name"><small id="lk-rar"></small><b id="lk-skin"></b><span id="lk-lock"></span></div>
+        <div class="lk-tags" id="lk-tags"></div>
         <img class="lk-big hidden" id="lk-big" alt="">
         <div class="swatches lk-colors" id="lk-colors"></div>
         <div class="row"><button class="btn" data-act="back">Retour</button><button class="btn primary" data-act="equip" id="lk-equip">Équiper</button></div>
+      </div>
+    </section>
+    <section id="scr-shop" class="screen sc">
+      <div class="panel lk-panel shop-panel">
+        <div class="lk-head"><h2>Boutique</h2><span class="coins" id="shop-coins"></span></div>
+        <div class="tabs lk-tabs" id="shop-tabs"><button data-sht="skins">Skins</button><button data-sht="ws">Skins d'armes</button><button data-sht="cases">Caisses</button></div>
+        <p class="muted small shop-hint" id="shop-hint"></p>
+        <div class="lk-grid" id="shop-grid"></div>
+      </div>
+      <div class="lk-side">
+        <div class="lk-name"><small id="sh-rar"></small><b id="sh-name"></b><span id="sh-desc"></span></div>
+        <div class="lk-tags" id="sh-tags"></div>
+        <div class="sh-odds hidden" id="sh-odds"></div>
+        <div class="err" id="sh-err"></div>
+        <div class="row"><button class="btn" data-act="back">Retour</button><button class="btn primary" data-act="buy" id="sh-buy">Acheter</button></div>
       </div>
     </section>
     <section id="scr-account" class="screen"><div class="panel narrow acc" id="acc-body"></div></section>
@@ -298,9 +320,10 @@ export class UI {
     this.menus.classList.toggle('on', !!name);
     this.current = name;
     if (name === 'settings') this.renderSettings();
-    if (name === 'locker') { this.lkTab = 'skin'; this.lkSel = this.settings.skin | 0; this.renderLocker(); }
+    if (name === 'locker') { this.lkTab = this.lkTabNext || 'skin'; this.lkTabNext = null; this.lkSel = this.lkEquipped(); this.renderLocker(); }
+    if (name === 'shop') { this.shTab = this.shTabNext || 'skins'; this.shTabNext = null; this.shSel = null; this.renderShop(); }
     if (name === 'profile') this.renderProfile();
-    if (name === 'main') { this.renderLevelCard(); this.accStatus(); }
+    if (name === 'main') { this.renderLevelCard(); this.accStatus(); this.renderCoins(); }
     if (name === 'account') { this.renderAccount(); this.app.account.check(); }
     if (this.app.updateShowcase) this.app.updateShowcase();
     if (name === 'howto') this.renderControlsHelp();
@@ -328,8 +351,10 @@ export class UI {
   // Profil remplacé (connexion / déconnexion d'un compte, copie venue d'un autre appareil)
   profileChanged() {
     const n = $('#in-name'); if (n && document.activeElement !== n) n.value = this.settings.name;
-    this.renderSwatches(); this.renderLevelCard();
+    this.renderSwatches(); this.renderLevelCard(); this.renderCoins();
     if (this.current === 'profile') this.renderProfile();
+    if (this.current === 'shop') this.renderShop();
+    if (this.current === 'locker') this.renderLocker();
     if (this.current === 'account') this.renderAccount();
   }
   // ===== Compte en ligne =====
@@ -406,60 +431,237 @@ export class UI {
     this.accStatus();
   }
   // ===== Casier : skins, planeurs, gants =====
-  lkEquipped(tab = this.lkTab) { const s = this.settings; return tab === 'glider' ? s.glider | 0 : tab === 'gloves' ? s.gloves | 0 : s.skin | 0; }
+  lkEquipped(tab = this.lkTab) {
+    const s = this.settings, P = this.app.progress;
+    if (tab === 'ws') return P.p.equip.ws[this.lkWeapon || 'aiguille'] | 0;
+    if (tab === 'knife') return P.knife ? P.knife.id : 0;
+    return tab === 'glider' ? s.glider | 0 : tab === 'gloves' ? s.gloves | 0 : s.skin | 0;
+  }
+  // étiquettes « animé », « particules »… d'une finition
+  finTags(f) {
+    const F = FINISHES[f]; if (!F) return '';
+    const t = [];
+    if (F.metal >= 0.8) t.push('Métal poli');
+    if (F.anim) t.push('Motif animé');
+    if (F.glow) t.push('Lumineux');
+    if (F.fx) t.push('Particules');
+    return t.map((x) => `<i>${x}</i>`).join('');
+  }
+  // vignette d'un objet cosmétique (rendue à la demande, voir main.js renderThumb)
+  cosThumb(key) { return this.app.skinThumb(key) || ''; }
   renderLocker() {
     const P = this.app.progress, s = this.settings, tab = this.lkTab || 'skin';
+    if (!this.lkWeapon) this.lkWeapon = 'aiguille';
     if (this.lkSel == null) this.lkSel = this.lkEquipped();
     $('#lk-tabs').querySelectorAll('[data-lkt]').forEach((b) => {
       b.classList.toggle('on', b.dataset.lkt === tab);
       b.onclick = () => { if (this.lkTab === b.dataset.lkt) return; this.lkTab = b.dataset.lkt; this.lkSel = this.lkEquipped(); this.click(); this.renderLocker(); this.app.updateShowcase(); };
     });
+    // onglet Armes : choix de l'arme
+    const wsel = $('#lk-wsel'); wsel.classList.toggle('hidden', tab !== 'ws');
+    if (tab === 'ws') {
+      const keys = WEAPON_KEYS.filter((k) => k !== 'fists');
+      wsel.innerHTML = keys.map((k) => { const n = WSKINS.filter((w) => w.w === k && P.ownsWs(w.id)).length; return `<button data-wk="${k}" class="${k === this.lkWeapon ? 'on' : ''}">${esc(WEAPONS[k].name)}${n ? `<small>${n}</small>` : ''}</button>`; }).join('');
+      wsel.querySelectorAll('[data-wk]').forEach((b) => b.addEventListener('click', () => { this.lkWeapon = b.dataset.wk; this.lkSel = this.lkEquipped(); this.click(); this.renderLocker(); this.app.updateShowcase(); }));
+    }
     const gearOk = (d) => P.level >= (d.lvl || 1);
-    let items, ok, sel, thumb, rarOf;
+    let items, ok, thumb, rarOf, nameOf, lockTxt;
+    nameOf = (k) => k.name; lockTxt = (k) => 'Niveau ' + k.lvl;
     if (tab === 'skin') {
-      const order = ['commun', 'rare', 'epique', 'legendaire', 'classe'];
-      items = SKINS.slice().sort((a, b) => order.indexOf(a.rar) - order.indexOf(b.rar) || (a.lvl || 0) - (b.lvl || 0));
+      const order = ['commun', 'rare', 'epique', 'legendaire', 'mythique', 'classe'];
+      items = SKINS.slice().sort((a, b) => (a.shop ? 1 : 0) - (b.shop ? 1 : 0) || order.indexOf(a.rar) - order.indexOf(b.rar) || (a.lvl || 0) - (b.lvl || 0));
       ok = (k) => P.skinUnlocked(k); thumb = (k) => k.id; rarOf = (k) => RARITIES[k.rar];
+      lockTxt = (k) => (k.shop ? (P.skinPrice(k) ? `◆ ${P.skinPrice(k)} en boutique` : 'Gratuit en boutique') : P.unlockText(k));
+    } else if (tab === 'ws') {
+      const W = WEAPONS[this.lkWeapon];
+      items = [{ id: 0, w: this.lkWeapon, f: null, rar: 'commun', base: true }, ...WSKINS.filter((w) => w.w === this.lkWeapon).sort((a, b) => COS_RAR[a.rar].n - COS_RAR[b.rar].n)];
+      ok = (k) => k.base || P.ownsWs(k.id); thumb = (k) => 'w' + k.w + ':' + (k.f || ''); rarOf = (k) => COS_RAR[k.rar];
+      nameOf = (k) => (k.base ? `${W.name} | Origine` : wskinName(k, WEAPONS));
+      lockTxt = (k) => (k.price ? `◆ ${k.price} en boutique` : 'Dans les caisses');
+    } else if (tab === 'knife') {
+      items = [{ id: 0, base: true, rar: 'commun' }, ...KNIVES.slice().sort((a, b) => KNIFE_KEYS.indexOf(a.type) - KNIFE_KEYS.indexOf(b.type) || (b.lvl ? 1 : 0) - (a.lvl ? 1 : 0))];
+      ok = (k) => k.base || P.knifeUnlocked(k); thumb = (k) => (k.base ? 'h' + (s.gloves | 0) : 'k' + k.id); rarOf = (k) => COS_RAR[k.rar];
+      nameOf = (k) => (k.base ? 'Poings (sans couteau)' : knifeName(k));
+      lockTxt = (k) => (k.lvl ? `Niveau ${k.lvl}` : 'Dans les caisses');
     } else {
       items = tab === 'glider' ? GLIDERS : GLOVES;
       ok = gearOk; thumb = (k) => (tab === 'glider' ? 'g' : 'h') + k.id;
       rarOf = (k) => RARITIES[k.lvl >= 30 ? 'legendaire' : k.lvl >= 15 ? 'epique' : k.lvl > 1 ? 'rare' : 'commun'];
     }
     const eqId = this.lkEquipped();
+    this.app.thumbQ.length = 0; // les vignettes de l'onglet affiché passent en premier
     $('#lk-count').textContent = `${items.filter(ok).length}/${items.length} débloqués`;
+    $('#lk-grid').className = 'lk-grid' + (tab === 'ws' || tab === 'knife' ? ' wide' : '');
     $('#lk-grid').innerHTML = items.map((k) => {
       const u = ok(k);
       return `<button class="lk-card ${k.id === this.lkSel ? 'sel' : ''} ${k.id === eqId ? 'eq' : ''} ${u ? '' : 'lock'}" data-skin="${k.id}" style="--r:${rarOf(k).color}">
-        <img alt="" data-thumb="${thumb(k)}" src="${this.app.skinThumb(thumb(k)) || ''}"><span>${esc(k.name)}</span>${u ? '' : `<em>🔒 ${esc(tab === 'skin' ? P.unlockText(k) : 'Niveau ' + k.lvl)}</em>`}</button>`;
+        <img alt="" data-thumb="${thumb(k)}" src="${this.cosThumb(thumb(k))}"><span>${esc(nameOf(k))}</span>${u ? '' : `<em>🔒 ${esc(lockTxt(k))}</em>`}</button>`;
     }).join('');
     $('#lk-grid').querySelectorAll('[data-skin]').forEach((b) => b.addEventListener('click', () => { this.lkSel = +b.dataset.skin; this.click(); this.renderLocker(); this.app.updateShowcase(); }));
     const k = items.find((x) => x.id === this.lkSel) || items[0], u = ok(k), R = rarOf(k);
-    $('#lk-rar').textContent = tab === 'skin' ? R.label : (tab === 'glider' ? 'Planeur · ' : 'Gants · ') + R.label; $('#lk-rar').style.color = R.color;
-    $('#lk-skin').textContent = k.name;
-    $('#lk-lock').textContent = u ? (k.id === eqId ? 'Équipé' : (k.desc || '')) : `🔒 ${tab === 'skin' ? P.unlockText(k) : 'Niveau ' + k.lvl}`;
+    const kind = { skin: '', glider: 'Planeur · ', gloves: 'Gants · ', ws: 'Skin d’arme · ', knife: 'Couteau · ' }[tab];
+    $('#lk-rar').textContent = kind + R.label; $('#lk-rar').style.color = R.color;
+    $('#lk-skin').textContent = nameOf(k);
+    const desc = tab === 'knife' && !k.base ? KNIFE_TYPES[k.type].desc : tab === 'ws' && !k.base ? 'Visible en vue à la 1re personne et sur l’icône de l’arme. Touche d’inspection : ' + (this.settings.binds.inspect ? this.app.input.keyLabel(this.settings.binds.inspect) : '—') + '.' : (k.desc || '');
+    $('#lk-lock').textContent = u ? (k.id === eqId ? 'Équipé' : desc) : `🔒 ${lockTxt(k)}`;
+    $('#lk-tags').innerHTML = (tab === 'ws' || tab === 'knife') && !k.base ? this.finTags(k.f) + (tab === 'knife' ? '<i>Animation de sortie</i>' : '') : '';
     const big = $('#lk-big'); big.classList.toggle('hidden', tab !== 'gloves');
     if (tab === 'gloves') { big.dataset.thumb = thumb(k); big.src = this.app.skinThumb(thumb(k)) || ''; }
     const eq = $('#lk-equip'); eq.disabled = !u || k.id === eqId; eq.textContent = k.id === eqId ? 'Équipé ✓' : 'Équiper';
-    const sw = $('#lk-colors');
+    const sw = $('#lk-colors'); sw.classList.toggle('hidden', tab === 'ws' || tab === 'knife');
     sw.innerHTML = PLAYER_COLORS.map((c, i) => `<button data-c="${i}" class="${i === s.color ? 'on' : ''}" style="background:${c}" aria-label="Couleur ${i + 1}"></button>`).join('');
     sw.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { s.color = +b.dataset.c; this.app.saveSettings(); this.app.clearGearThumbs(); this.renderSwatches(); this.renderLocker(); this.app.sendLook(); this.app.updateShowcase(); this.click(); }));
+  }
+  // objet présenté dans la vitrine 3D (casier, boutique)
+  lockerProp() {
+    if (this.current === 'locker') {
+      if (this.lkTab === 'ws') { const w = wskinById(this.lkSel | 0); return { kind: 'ws', w: this.lkWeapon || 'aiguille', f: w && w.w === this.lkWeapon ? w.f : null }; }
+      if (this.lkTab === 'knife') return this.lkSel ? { kind: 'knife', id: this.lkSel | 0 } : null;
+    }
+    if (this.current === 'shop') {
+      if (this.shTab === 'ws' && this.shSel) { const w = wskinById(this.shSel); return w ? { kind: 'ws', w: w.w, f: w.f } : null; }
+      if (this.shTab === 'cases') { const c = this.app.progress.p.cases[this.shSel | 0]; return { kind: 'case', color: c ? CASES[c.kind].color : '#5ec8ff' }; }
+    }
+    return null;
+  }
+  // ===== Éclats, boutique, caisses =====
+  coinsHtml(n) { return `<b class="coin">${CURRENCY.ico}</b> ${Number(n).toLocaleString('fr-FR')}`; }
+  renderCoins() {
+    const P = this.app.progress, n = P.p.cases.length;
+    const bd = $('#shop-badge'); if (bd) { bd.textContent = n; bd.classList.toggle('hidden', !n); }
+    const bc = $('#btn-cases'); if (bc) bc.innerHTML = `Caisses${n ? ` <i class="badge">${n}</i>` : ''}`;
+    const sc = $('#shop-coins'); if (sc) sc.innerHTML = this.coinsHtml(P.coins) + ' Éclats';
+  }
+  renderShop() {
+    const P = this.app.progress, tab = this.shTab || 'skins';
+    this.renderCoins();
+    $('#shop-tabs').querySelectorAll('[data-sht]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.sht === tab);
+      if (b.dataset.sht === 'cases') b.innerHTML = `Caisses${P.p.cases.length ? ` <i class="badge">${P.p.cases.length}</i>` : ''}`;
+      b.onclick = () => { if (this.shTab === b.dataset.sht) return; this.shTab = b.dataset.sht; this.shSel = null; this.click(); this.renderShop(); this.app.updateShowcase(); };
+    });
+    $('#sh-err').textContent = '';
+    const price = (v, own) => (own ? '<b class="own">Possédé ✓</b>' : v ? `<b class="price">${this.coinsHtml(v)}</b>` : '<b class="price free">GRATUIT</b>');
+    let html = '', items = [];
+    this.app.thumbQ.length = 0;
+    if (tab === 'skins') {
+      const order = ['rare', 'epique', 'legendaire', 'mythique'];
+      items = SKINS.filter((k) => k.shop).sort((a, b) => (P.skinPrice(a) ? 1 : 0) - (P.skinPrice(b) ? 1 : 0) || order.indexOf(a.rar) - order.indexOf(b.rar));
+      if (this.shSel == null) this.shSel = items[0].id;
+      $('#shop-hint').textContent = 'Les Éclats se gagnent en terminant les défis du jour et de la semaine.';
+      html = items.map((k) => `<button class="lk-card shop ${k.id === this.shSel ? 'sel' : ''}" data-id="${k.id}" style="--r:${RARITIES[k.rar].color}"><img alt="" data-thumb="${k.id}" src="${this.cosThumb(k.id)}"><span>${esc(k.name)}</span>${price(P.skinPrice(k), P.ownsSkin(k.id))}</button>`).join('');
+    } else if (tab === 'ws') {
+      items = WSKINS.filter((w) => w.price).sort((a, b) => COS_RAR[a.rar].n - COS_RAR[b.rar].n || a.w.localeCompare(b.w));
+      if (this.shSel == null) this.shSel = items[0].id;
+      $('#shop-hint').textContent = 'Skins Commun à Épique. Les Légendaires, Mythiques et les couteaux à finition ne s’obtiennent que dans les caisses.';
+      html = items.map((w) => `<button class="lk-card shop ${w.id === this.shSel ? 'sel' : ''}" data-id="${w.id}" style="--r:${COS_RAR[w.rar].color}"><img alt="" data-thumb="w${w.w}:${w.f}" src="${this.cosThumb('w' + w.w + ':' + w.f)}"><span>${esc(wskinName(w, WEAPONS))}</span>${price(w.price, P.ownsWs(w.id))}</button>`).join('');
+    } else {
+      items = P.p.cases;
+      if (this.shSel == null || this.shSel >= items.length) this.shSel = 0;
+      $('#shop-hint').textContent = 'Une caisse à chaque nouvelle division atteinte en classé (Prestige quand tu changes de rang). Les doublons sont rendus en Éclats.';
+      html = items.length ? items.map((c, i) => { const C = CASES[c.kind]; return `<button class="lk-card case ${i === this.shSel ? 'sel' : ''}" data-id="${i}" style="--r:${C.color}"><div class="case-ico" style="--c:${C.color}"><i></i></div><span>${esc(C.name)}</span><em class="case-sub">${esc(c.label || '')}</em></button>`; }).join('')
+        : '<div class="shop-empty"><b>Aucune caisse pour l’instant</b><p>Joue en classé : chaque nouvelle division atteinte (Bronze II, Bronze I, Argent III…) te donne une caisse, et une Caisse Prestige à chaque nouveau rang.</p></div>';
+    }
+    const grid = $('#shop-grid'); grid.className = 'lk-grid' + (tab === 'ws' ? ' wide' : tab === 'cases' ? ' cases' : ''); grid.innerHTML = html;
+    grid.querySelectorAll('[data-id]').forEach((b) => b.addEventListener('click', () => { this.shSel = +b.dataset.id; this.click(); this.renderShop(); this.app.updateShowcase(); }));
+    // panneau de droite
+    const buy = $('#sh-buy'), odds = $('#sh-odds');
+    odds.classList.toggle('hidden', tab !== 'cases' || !items.length);
+    $('#sh-tags').innerHTML = '';
+    if (tab === 'skins') {
+      const k = skinById(this.shSel), pr = P.skinPrice(k), own = P.ownsSkin(k.id);
+      $('#sh-rar').textContent = 'Skin · ' + RARITIES[k.rar].label; $('#sh-rar').style.color = RARITIES[k.rar].color;
+      $('#sh-name').textContent = k.name; $('#sh-desc').textContent = k.desc || '';
+      $('#sh-tags').innerHTML = k.armor ? `<i>Armure détaillée</i>${ARMOR_EXTRA(k)}` : '<i>Accessoires</i>';
+      buy.disabled = own && (this.settings.skin | 0) === k.id;
+      buy.innerHTML = own ? ((this.settings.skin | 0) === k.id ? 'Équipé ✓' : 'Équiper') : pr ? `Acheter · ${this.coinsHtml(pr)}` : 'Obtenir gratuitement';
+    } else if (tab === 'ws') {
+      const w = wskinById(this.shSel), own = P.ownsWs(w.id), eq = (P.p.equip.ws[w.w] | 0) === w.id;
+      $('#sh-rar').textContent = 'Skin d’arme · ' + COS_RAR[w.rar].label; $('#sh-rar').style.color = COS_RAR[w.rar].color;
+      $('#sh-name').textContent = wskinName(w, WEAPONS); $('#sh-desc').textContent = WEAPONS[w.w].cls + ' · finition ' + FINISHES[w.f].name;
+      $('#sh-tags').innerHTML = this.finTags(w.f);
+      buy.disabled = own && eq;
+      buy.innerHTML = own ? (eq ? 'Équipé ✓' : 'Équiper') : `Acheter · ${this.coinsHtml(w.price)}`;
+    } else {
+      const c = items[this.shSel];
+      if (!c) { $('#sh-rar').textContent = ''; $('#sh-name').textContent = 'Caisses'; $('#sh-desc').textContent = ''; buy.disabled = true; buy.textContent = 'Ouvrir'; return; }
+      const C = CASES[c.kind];
+      $('#sh-rar').textContent = 'Caisse'; $('#sh-rar').style.color = C.color;
+      $('#sh-name').textContent = C.name; $('#sh-desc').textContent = c.label ? 'Obtenue : ' + c.label : '';
+      odds.innerHTML = '<h4>Chances</h4>' + Object.entries(C.odds).map(([r, v]) => `<div class="od"><span style="color:${COS_RAR[r].color}">${COS_RAR[r].label}</span><b>${String(v).replace('.', ',')} %</b></div>`).join('');
+      buy.disabled = false; buy.textContent = 'Ouvrir la caisse';
+    }
+  }
+  // Ouverture d'une caisse : bande déroulante qui ralentit et s'arrête sur l'objet gagné
+  openCase(i) {
+    const P = this.app.progress, c = P.p.cases[i]; if (!c || this.caseBusy) return;
+    const res = P.openCase(i); if (!res) return;
+    this.caseBusy = true;
+    const C = CASES[res.caseKind], pool = casePool();
+    const N = 46, WIN = 40, strip = [];
+    for (let k = 0; k < N; k++) strip.push(k === WIN ? res : (() => { const x = this.rollVisual(res.caseKind, pool); return x; })());
+    const card = (it) => {
+      const R = COS_RAR[it.rar];
+      if (it.kind === 'knife') return `<div class="co-card knife" style="--r:${R.color}"><div class="co-star">★</div><span>Objet exceptionnel</span></div>`;
+      const w = wskinById(it.id);
+      return `<div class="co-card" style="--r:${R.color}"><img alt="" src="${this.app.gunIcon(w.w, w.f) || ''}"><span>${esc(wskinName(w, WEAPONS))}</span></div>`;
+    };
+    let ov = $('#case-open');
+    if (!ov) { ov = document.createElement('div'); ov.id = 'case-open'; document.getElementById('ui').appendChild(ov); }
+    ov.className = 'case-open on';
+    ov.innerHTML = `<div class="co-box"><h2 style="color:${C.color}">${esc(C.name)}</h2><div class="co-win"><div class="co-strip">${strip.map(card).join('')}</div><i class="co-mark"></i></div><div class="co-res"></div></div>`;
+    const el = ov.querySelector('.co-strip'), win = ov.querySelector('.co-win');
+    const cw = el.children[0].getBoundingClientRect().width + 8;
+    const target = WIN * cw + cw / 2 - win.clientWidth / 2 + (Math.random() - 0.5) * cw * 0.7;
+    const dur = this.settings.reduceMotion ? 1.2 : 5.6;
+    requestAnimationFrame(() => { el.style.transition = `transform ${dur}s cubic-bezier(.08,.6,.06,1)`; el.style.transform = `translateX(${-target}px)`; });
+    // cliquetis à chaque carte qui passe sous le repère
+    let last = -1; const t0 = performance.now();
+    const tick = () => {
+      if (!ov.classList.contains('on')) return;
+      const m = new DOMMatrix(getComputedStyle(el).transform), x = -m.m41 + win.clientWidth / 2, idx = Math.floor(x / cw);
+      if (idx !== last) { last = idx; this.app.audio.play('tick'); }
+      if (performance.now() - t0 < dur * 1000 + 100) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    setTimeout(() => {
+      const R = COS_RAR[res.rar], name = res.kind === 'knife' ? knifeName(knifeById(res.id)) : wskinName(wskinById(res.id), WEAPONS);
+      el.children[WIN].classList.add('won');
+      if (res.kind === 'knife') { const kn = knifeById(res.id); el.children[WIN].innerHTML = `<img alt="" src="${this.app.knifeIcon(kn.id) || ''}"><span>${esc(knifeName(kn))}</span>`; }
+      ov.querySelector('.co-res').innerHTML = `<small style="color:${R.color}">${R.label}</small><b>${esc(name)}</b>${res.dupe ? `<p>Déjà possédé : converti en <b class="coin">${CURRENCY.ico}</b> ${res.refund} Éclats</p>` : '<p>Ajouté à ton casier !</p>'}
+        <div class="row">${res.dupe ? '' : '<button class="btn primary" data-co="equip">Équiper</button>'}<button class="btn" data-co="ok">Continuer</button></div>`;
+      ov.querySelector('.co-res').classList.add('on'); ov.style.setProperty('--rc', R.color);
+      this.app.audio.play(R.n >= 3 ? 'win' : R.n >= 2 ? 'fusion' : 'pickup');
+      if (R.n >= 3) this.vibrate(this.settings, [60, 40, 120]);
+      ov.querySelectorAll('[data-co]').forEach((b) => b.addEventListener('click', () => {
+        if (b.dataset.co === 'equip') { if (res.kind === 'knife') P.equipKnife(res.id); else { const w = wskinById(res.id); P.equipWs(w.w, w.id); } this.app.gunIcons && this.app.gunIcons.delete('h' + (this.settings.gloves | 0)); }
+        ov.classList.remove('on'); this.caseBusy = false; this.click(); this.renderShop(); this.renderCoins(); this.app.updateShowcase();
+      }));
+      this.caseBusy = 'done';
+    }, dur * 1000 + 150);
+  }
+  rollVisual(kind, pool) {
+    // bande décorative : beaucoup d'objets courants, quelques rares, de temps en temps une carte ★
+    const r = Math.random() * 100;
+    const rar = r < 50 ? 'commun' : r < 76 ? 'rare' : r < 90 ? 'epique' : r < 96 ? 'legendaire' : r < 99 ? 'mythique' : 'couteau';
+    const l = pool.filter((x) => x.rar === rar); return l[Math.floor(Math.random() * l.length)];
   }
   refreshThumbs() { this.menus.querySelectorAll('img[data-thumb]').forEach((im) => { if (!im.getAttribute('src')) { const t = im.dataset.thumb, u = this.app.skinThumb(/^\d+$/.test(t) ? +t : t); if (u) im.src = u; } }); }
   // ===== Profil : niveau, défis, stats, maîtrise, titres =====
   renderProfile() {
     const P = this.app.progress, p = P.p, st = p.stats, i = P.info(), nx = P.nextUnlock();
     const ch = P.challenges();
-    const chRow = (c) => `<div class="ch ${c.done ? 'done' : ''}"><div><b>${esc(c.text)}</b><i class="xpbar"><i style="width:${Math.min(100, (c.n / c.goal) * 100)}%"></i></i></div><span>${c.done ? '✓' : `${Math.floor(c.n)}/${c.goal}`}<small>+${c.xp} XP</small></span></div>`;
+    const chRow = (c) => `<div class="ch ${c.done ? 'done' : ''}"><div><b>${esc(c.text)}</b><i class="xpbar"><i style="width:${Math.min(100, (c.n / c.goal) * 100)}%"></i></i></div><span>${c.done ? '✓' : `${Math.floor(c.n)}/${c.goal}`}<small>+${c.xp} XP · <b class="coin">${CURRENCY.ico}</b>${c.coins}</small></span></div>`;
     const h = Math.floor(st.seconds / 3600), mn = Math.floor((st.seconds % 3600) / 60);
     const stat = (v, l) => `<div><b>${v}</b><small>${l}</small></div>`;
-    const kd = (st.kills / Math.max(1, st.matches - st.wins)).toFixed(2);
+    const kd = P.kd.toFixed(2);
     const mast = WEAPON_KEYS.filter((k) => k !== 'fists').map((k) => { const n = p.wk[k] || 0, t = masteryOf(n), nextT = MASTERY.find((m) => n < m[0]); return `<div class="ms"><b>${WEAPONS[k].name}</b><span style="color:${t ? t[2] : '#8a84a3'}">${t ? t[1] : '—'}</span><small>${n} élim.${nextT ? ` · ${nextT[1]} à ${nextT[0]}` : ''}</small></div>`; }).join('');
     $('#profile-body').innerHTML = `<h2>Profil de ${esc(this.settings.name)}</h2>
       <div class="pf-top"><span class="lv big">${i.level}</span><div class="pf-xp"><b>${esc(P.titleName())}</b><i class="xpbar"><i style="width:${(i.into / i.need) * 100}%"></i></i><small>${i.into} / ${i.need} XP pour le niveau ${i.level + 1}${nx ? ` · Prochain skin : <b style="color:${RARITIES[nx.rar].color}">${esc(nx.name)}</b> au niveau ${nx.lvl}` : ''}</small></div></div>
       <h4>Défis du jour <small class="muted">(nouveaux dans ${P.resetIn()})</small></h4>${ch.filter((c) => !c.weekly).map(chRow).join('')}
       <h4>Défis de la semaine</h4>${ch.filter((c) => c.weekly).map(chRow).join('')}
       ${this.eloSection(p.ranked)}
-      <h4>Carrière</h4><div class="stats3 pf-stats">${stat(st.matches, 'Manches')}${stat(st.wins, 'Victoires')}${stat(st.top3, 'Top 3')}${stat(st.kills, 'Éliminations')}${stat(kd, 'Élim. / mort')}${stat(st.bestKills, 'Record d’élim.')}${stat(st.head, 'Tirs à la tête')}${stat(st.relics, 'Reliquaires')}${stat(st.echo, 'Retours d’Écho')}${stat(`${h} h ${mn}`, 'Temps de jeu')}</div>
+      <h4>Carrière</h4><div class="stats3 pf-stats">${stat(st.matches, 'Manches')}${stat(st.wins, 'Victoires')}${stat(st.top3, 'Top 3')}${stat(st.kills, 'Éliminations')}${stat(st.deaths || 0, 'Morts')}${stat(kd, 'K/D')}${stat(st.bestKills, 'Record d’élim.')}${stat(st.head, 'Tirs à la tête')}${stat(st.relics, 'Reliquaires')}${stat(st.echo, 'Retours d’Écho')}${stat(`${h} h ${mn}`, 'Temps de jeu')}</div>
       <h4>Maîtrise des armes</h4><div class="pf-mast">${mast}</div>
       <h4>Titre affiché</h4><div class="pf-titles">${TITLES.map((t) => { const ok = P.titleUnlocked(t); return `<button class="btn small ${p.title === t.id ? 'primary' : ''}" data-title="${t.id}" ${ok ? '' : 'disabled'}>${ok ? '' : '🔒 '}${esc(t.name)}${ok ? '' : ` <small>(${esc(P.unlockText(t))})</small>`}</button>`; }).join('')}</div>
       <div class="row"><button class="btn primary" data-act="back">Retour</button></div>`;
@@ -473,6 +675,8 @@ export class UI {
       <ul class="aw-lines">${r.lines.map(([l, x]) => `<li><span>${esc(l)}</span><b>+${x}</b></li>`).join('')}</ul>
       ${r.newSkins.length ? `<p class="aw-new">Nouveau${r.newSkins.length > 1 ? 'x' : ''} skin${r.newSkins.length > 1 ? 's' : ''} : ${r.newSkins.map((k) => `<b style="color:${RARITIES[k.rar].color}">${esc(k.name)}</b>`).join(', ')} — à équiper dans le Casier</p>` : ''}
       ${r.newTitles.length ? `<p class="aw-new">Nouveau titre : ${r.newTitles.map((t) => `<b>${esc(t.name)}</b>`).join(', ')}</p>` : ''}
+      ${r.coins ? `<p class="aw-new aw-coins">Défis terminés : <b class="coin">${CURRENCY.ico}</b> <b>+${r.coins} Éclats</b> — à dépenser dans la Boutique</p>` : ''}
+      ${r.newCases && r.newCases.length ? `<p class="aw-new aw-case">🎁 Caisse obtenue : ${r.newCases.map((c) => `<b style="color:${CASES[c.kind].color}">${esc(CASES[c.kind].name)}</b> <small>(${esc(c.label)})</small>`).join(', ')} — à ouvrir dans la Boutique</p>` : ''}
       ${r.masteryUp.length ? `<p class="aw-new">Maîtrise : ${r.masteryUp.map(([k, t]) => `${WEAPONS[k] ? WEAPONS[k].name : k} <b style="color:${t[2]}">${t[1]}</b>`).join(', ')}</p>` : ''}${this.rankedHtml(r.ranked)}</div>`;
   }
   rankedHtml(k) {
@@ -491,6 +695,8 @@ export class UI {
     if (L1 > L0) extra.push(`<em class="up">Niveau ${L1} !</em>`);
     if (r.ranked) extra.push(`<em class="${r.ranked.delta >= 0 ? 'up' : 'down'}">${r.ranked.delta >= 0 ? '+' : ''}${r.ranked.delta} ELO</em>`);
     if (r.newSkins.length) extra.push(`<em>🎁 ${r.newSkins.length} skin${r.newSkins.length > 1 ? 's' : ''}</em>`);
+    if (r.coins) extra.push(`<em class="up">+${r.coins} ${CURRENCY.ico}</em>`);
+    if (r.newCases && r.newCases.length) extra.push(`<em>🎁 ${r.newCases.length} caisse${r.newCases.length > 1 ? 's' : ''}</em>`);
     const el = document.createElement('div'); el.id = 'aw-banner'; el.className = 'aw-toast';
     el.innerHTML = `<span class="lv">${L1}</span><div><p><b>+${r.gained} XP</b>${extra.join('')}</p><i class="xpbar"><i style="width:${(r.after.into / r.after.need) * 100}%"></i></i></div>`;
     this.menus.appendChild(el);
@@ -581,7 +787,7 @@ export class UI {
   rankCard(r, small) {
     const t = tierOf(r), pr = tierProgress(r);
     return `<div class="rk ${small ? 'sm' : ''}" style="--tc:${t.color};--tg:${t.glow}"><div class="rk-ico">${RANK_ICO[t.id]}</div><div class="rk-txt"><small>Ton rang</small><b>${esc(rankLabel(r))}<span class="rk-elo">${r.elo} ELO</span></b>
-      <div class="rk-bar"><i style="width:${Math.round(pr.k * 100)}%"></i></div><small>${t.id === 0 ? `encore ${pr.left} partie${pr.left > 1 ? 's' : ''} de placement` : t.id === 4 ? `Rang maximum · record ${r.peak || r.elo}` : `encore ${pr.left} ELO avant ${TIERS[t.id + 1].name}`}</small>
+      <div class="rk-bar"><i style="width:${Math.round(pr.k * 100)}%"></i></div><small>${t.id === 4 ? `Rang maximum · record ${r.peak || r.elo}` : `encore ${pr.left} ELO avant ${TIERS[t.id + 1].name}`}</small>
       ${small ? '' : `<small class="rk-season">Saison ${seasonNow().n} · fin dans ${seasonNow().daysLeft} j</small>`}</div></div>`;
   }
   // Emblème de rang en SVG : six éclats autour du symbole (forgé pendant la cérémonie de promotion)
@@ -617,7 +823,7 @@ export class UI {
   // Fin de saison : petit récapitulatif au retour sur le menu
   showSeasonEnd(d) {
     const t = TIERS[d.tier];
-    this.notifyMenu(`<b>Saison ${d.n} terminée</b> · rang final <b style="color:${t.color}">${esc(t.name)}</b> (${d.elo != null ? d.elo + ' ELO' : d.rp + ' PC'}). La saison ${seasonNow().n} commence : 3 parties de placement, tes skins sont gardés.`);
+    this.notifyMenu(`<b>Saison ${d.n} terminée</b> · rang final <b style="color:${t.color}">${esc(t.name)}</b> (${d.elo != null ? d.elo + ' ELO' : d.rp + ' PC'}). La saison ${seasonNow().n} commence : ta cote se rapproche de 1000, tes skins sont gardés.`);
   }
   notifyMenu(html) {
     const el = document.createElement('div'); el.className = 'aw-toast season'; el.innerHTML = `<span class="lv">✦</span><div><p>${html}</p></div>`;
@@ -925,6 +1131,7 @@ export class UI {
       const tg = document.querySelector('#touch .grapple small'); if (tg) tg.textContent = 'Ancre ' + ch;
     });
   }
+  wsFin(key) { const w = this.app.progress.wsFor(key); return w ? w.f : null; }
   setWeapons(g) {
     const inv = g.inv;
     const sig = JSON.stringify([inv.slots, inv.active, inv.ammo, inv.items, g.ws.reload > 0]);
@@ -932,10 +1139,10 @@ export class UI {
       const lab = (a) => g.input.lastDevice === 'touch' ? '' : `<kbd>${g.input.keyLabel(this.settings.binds[a])}</kbd>`;
       const slot = (s, i) => {
         const ico = (u) => (u ? `<img class="wico" src="${u}" alt="" draggable="false">` : '');
-        if (i === 2) return `<div class="wep fists ${inv.active === 2 ? 'on' : ''}" data-w="2">${lab('slot3')}${ico(this.app.fistIcon && this.app.fistIcon())}<b>Poings</b></div>`;
+        if (i === 2) { const kn = this.app.progress.knife; return `<div class="wep fists ${inv.active === 2 ? 'on' : ''}${kn ? ' knife' : ''}" data-w="2">${lab('slot3')}${ico(this.app.fistIcon && this.app.fistIcon())}<b>${kn ? KNIFE_TYPES[kn.type].name : 'Poings'}</b></div>`; }
         if (!s) return `<div class="wep empty" data-w="${i}">${lab('slot' + (i + 1))}<b>—</b><small>Vide</small></div>`;
         const W = WEAPONS[s.key];
-        return `<div class="wep ${inv.active === i ? 'on' : ''}" data-w="${i}" style="--rc:${RARITY[s.rarity].color}">${lab('slot' + (i + 1))}${ico(this.app.gunIcon && this.app.gunIcon(s.key))}<b>${W.name}</b><small>${RARITY[s.rarity].key} · ${W.cls}</small><em>${s.mag}<span>/${inv.ammo[W.ammo]}</span></em></div>`;
+        return `<div class="wep ${inv.active === i ? 'on' : ''}" data-w="${i}" style="--rc:${RARITY[s.rarity].color}">${lab('slot' + (i + 1))}${ico(this.app.gunIcon && this.app.gunIcon(s.key, this.wsFin(s.key)))}<b>${W.name}</b><small>${RARITY[s.rarity].key} · ${W.cls}</small><em>${s.mag}<span>/${inv.ammo[W.ammo]}</span></em></div>`;
       };
       this.hud.querySelector('.weps').innerHTML = slot(inv.slots[0], 0) + slot(inv.slots[1], 1) + slot(null, 2);
       const its = ['pansement', 'kit', 'cellule', 'batterie', 'onde', 'brume'];
@@ -1235,7 +1442,7 @@ export class UI {
     const wcard = (s, i) => {
       if (!s) return `<div class="iw empty">Emplacement ${i + 1} vide</div>`;
       const W = WEAPONS[s.key];
-      const ic = this.app.gunIcon && this.app.gunIcon(s.key);
+      const ic = this.app.gunIcon && this.app.gunIcon(s.key, this.wsFin(s.key));
       return `<div class="iw" style="--rc:${RARITY[s.rarity].color}">${ic ? `<img class="wico" src="${ic}" alt="" draggable="false">` : ''}<b>${W.name}</b><small>${W.cls} · <span style="color:${RARITY[s.rarity].color}">${RARITY[s.rarity].name}</span></small><p>${W.desc}</p><small>Dégâts ${Math.round(W.dmg * RARITY[s.rarity].mult)}${W.pellets ? '×' + W.pellets : ''} · ${W.rpm} cps/min · chargeur ${s.mag}/${W.mag}</small><button class="btn small" data-drop="w${i}">Lâcher</button></div>`;
     };
     this.inv.innerHTML = `<button class="x-close" data-close aria-label="Fermer l'inventaire">✕</button><div class="panel wide"><h2>Inventaire</h2>
@@ -1279,7 +1486,7 @@ export class UI {
       : `<h2 class="${win ? 'gold' : ''}">${win ? 'DERNIER ÉCHO !' : 'Manche terminée'}</h2>${g.ranked ? '<p class="muted">Partie classée</p>' : ''}`;
     this.ov.innerHTML = `<div class="panel wide">${head}
       ${ar ? '' : `<p>${win ? 'Ton équipe est la dernière debout au-dessus du Vide.' : `Classement final : <b>#${me.place}</b>`}</p>`}
-      <div class="stats3"><div><b>${ar ? `${mine}–${theirs}` : '#' + me.place}</b><small>${ar ? 'Manches' : 'Place'}</small></div><div><b>${me.kills}</b><small>Éliminations</small></div><div><b>${me.dmg}</b><small>Dégâts</small></div><div><b>${fmtTime(m.time)}</b><small>Durée</small></div></div>
+      <div class="stats3"><div><b>${ar ? `${mine}–${theirs}` : '#' + me.place}</b><small>${ar ? 'Manches' : 'Place'}</small></div><div><b>${me.kills}</b><small>Éliminations</small></div><div><b>${(me.kills / Math.max(1, g.ms.deaths || 0)).toFixed(1)}</b><small>K/D · carrière ${this.app.progress.kd.toFixed(2)}</small></div><div><b>${me.dmg}</b><small>Dégâts</small></div><div><b>${fmtTime(m.time)}</b><small>Durée</small></div></div>
       ${this.awardHtml(award)}
       <table class="tbl"><tr><th>Place</th><th>Voyageur</th><th>Élim.</th><th>Dégâts</th></tr>${rows}</table>
       <div class="row">${this.app.isHost ? '<button class="btn primary" data-o="lobby">Nouvelle manche</button>' : '<p class="muted">En attente de l’hôte pour la prochaine manche…</p>'}<button class="btn danger" data-o="quit">Quitter</button></div></div>`;

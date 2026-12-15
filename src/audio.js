@@ -108,6 +108,7 @@ const SOUNDS = {
   pickup: { fn: (a, o, t) => { a._tone(o, t, 0.08, 'sine', 700, 1000, 0.35); a._tone(o, t + 0.06, 0.1, 'sine', 1050, 1400, 0.3); }, vol: 0.6 },
   fusion: { fn: (a, o, t) => { [523, 659, 784, 1046].forEach((f, i) => a._tone(o, t + i * 0.07, 0.4, 'triangle', f, f * 1.01, 0.35)); }, vol: 0.8 },
   ui: { fn: (a, o, t) => a._tone(o, t, 0.05, 'sine', 900, 1100, 0.25), vol: 0.5 },
+  tick: { fn: (a, o, t) => { a._noise(o, t, 0.025, 'bandpass', 3200, 5, 0.001, 0.5); a._tone(o, t, 0.03, 'square', 1500, 1300, 0.08); }, vol: 0.45 },
   uiback: { fn: (a, o, t) => a._tone(o, t, 0.06, 'sine', 700, 500, 0.25), vol: 0.5 },
   warn: { fn: (a, o, t) => { for (let i = 0; i < 3; i++) { a._tone(o, t + i * 0.35, 0.3, 'square', 620, 620, 0.12); a._tone(o, t + i * 0.35 + 0.15, 0.15, 'square', 470, 470, 0.12); } }, vol: 0.6 },
   rumble: { fn: (a, o, t) => { a._noise(o, t, 3.5, 'lowpass', 160, 1, 0.4, 1.0, 50); a._tone(o, t, 3, 'sine', 45, 25, 0.6, 0.3); }, vol: 1, maxD: 400 },

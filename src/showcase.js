@@ -1,10 +1,13 @@
 // Vitrine 3D du salon et du casier : les joueurs debout sur une île flottante, façon salon de jeu.
 import * as THREE from 'three';
 import { makeAvatar } from './render.js';
+import { makeGunModel } from './assets.js';
+import { makeKnife, poseKnife, DRAW_T } from './knives.js';
 import { staticGeo, hasModel } from './assets.js';
 import { PLAYER_COLORS } from './config.js';
 import { esc } from './util.js';
 import { makePatchGrass, makeWaterMaterial, makeWaterfall, makeFireflies, makeLightShafts, FALL_MAT } from './nature.js';
+const PROP_Y = 1.0; // hauteur de l'objet présenté dans la vitrine (casier, boutique)
 
 const P = new THREE.Vector3(0, 150, 470); // centre de l'île (le reste du décor du menu est derrière)
 
@@ -119,6 +122,43 @@ export class Showcase {
     for (const [k, s] of this.slots) if (!keep.has(k)) { this.root.remove(s.av.group); s.tag.remove(); this.slots.delete(k); }
     this.count = entries.length;
   }
+  // Objet présenté seul (skin d'arme, couteau, caisse) : il flotte et tourne devant le décor.
+  // spec = { kind: 'ws', w, f } | { kind: 'knife', id } | { kind: 'case', color } | null
+  setProp(spec) {
+    const key = spec ? JSON.stringify(spec) : '';
+    if (key === this.propKey) return;
+    this.propKey = key;
+    if (this.prop) {
+      this.root.remove(this.prop);
+      this.prop.traverse((o) => { if (o.material && o.material.userData && o.material.userData.U) o.material.dispose(); if (o.userData.ownGeo || o.isPoints) o.geometry.dispose(); });
+      this.prop = null;
+    }
+    if (!spec) return;
+    const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+    let obj = null;
+    if (spec.kind === 'ws') { obj = makeGunModel(spec.w, 0, '#ffffff', spec.f || null, { fxSize: 1.6, fxN: 40 }); if (obj) for (const c of obj.children.slice(1)) if (!c.isPoints) obj.remove(c); }
+    else if (spec.kind === 'knife') { obj = makeKnife(spec.id, {}); obj.rotation.set(-Math.PI / 2 + 0.2, 0, 0); this.propKnife = obj; }
+    else if (spec.kind === 'case') obj = this.makeCase(spec.color || '#5ec8ff');
+    if (!obj) return;
+    if (spec.kind !== 'knife') this.propKnife = null;
+    inner.add(obj);
+    // mise à l'échelle : l'objet fait environ 1,7 m de long, à la place du personnage (même profondeur)
+    const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    const k = (spec.kind === 'case' ? 1.4 : 1.7) / Math.max(size.x, size.y, size.z, 0.01);
+    inner.scale.setScalar(k); inner.position.copy(c).multiplyScalar(-k);
+    g.position.set(0, PROP_Y, 0); this.root.add(g); this.prop = g; this.propT = 0;
+  }
+  makeCase(color) {
+    const g = new THREE.Group(), C = new THREE.Color(color);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.62, 0.72), new THREE.MeshLambertMaterial({ color: '#2a2440' })); g.add(body);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.16, 0.76), new THREE.MeshLambertMaterial({ color: '#3a3258' })); lid.position.y = 0.36; g.add(lid);
+    const glow = new THREE.MeshBasicMaterial({ color: C, toneMapped: false });
+    for (const y of [-0.22, 0.28]) { const band = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.05, 0.77), glow); band.position.y = y; g.add(band); }
+    for (const x of [-0.5, 0.5]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.66, 0.78), new THREE.MeshLambertMaterial({ color: '#4a4070' })); c.position.x = x; g.add(c); }
+    const em = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), glow); em.position.set(0, 0.05, 0.4); em.scale.set(1, 1.3, 0.4); g.add(em);
+    g.traverse((o) => { if (o.isMesh) o.userData.ownGeo = true; });
+    return g;
+  }
   setMode(mode) {
     this.mode = mode;
     this.tags.style.display = mode ? '' : 'none';
@@ -137,7 +177,14 @@ export class Showcase {
       // un seul personnage, cadré sur la droite de l'écran, qu'on peut faire tourner
       this.spin += dt * 0.35 + this.drag; this.drag *= 0.9;
       const me = this.slots.values().next().value;
-      if (me) me.av.group.rotation.y = Math.PI + Math.sin(this.spin) * 0.9 + this.spin * 0;
+      if (me) { me.av.group.rotation.y = Math.PI + Math.sin(this.spin) * 0.9 + this.spin * 0; me.av.group.visible = !this.prop; }
+      if (this.prop) {
+        // l'objet tourne lentement ; un couteau rejoue son animation de sortie toutes les 4 s
+        this.propT += dt;
+        this.prop.rotation.set(0.12 + Math.sin(this.t * 0.7) * 0.06, Math.PI / 2 + Math.sin(this.spin) * 0.75, 0);
+        this.prop.position.y = PROP_Y + Math.sin(this.t * 1.3) * 0.05;
+        if (this.propKnife) { const T = DRAW_T[this.propKnife.userData.P.type], ph = this.propT % 4.5; poseKnife(this.propKnife, ph < T ? ph : Infinity); }
+      }
       // le personnage entier, au centre de la zone libre à droite, au-dessus du panneau d'équipement
       // aperçu de planeur : on recule et on remonte pour voir l'aile au-dessus du voyageur
       const gl = this.gliderPreview ? 1 : 0;

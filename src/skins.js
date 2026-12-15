@@ -5,6 +5,7 @@ export const RARITIES = {
   rare: { label: 'Rare', color: '#5ec8ff' },
   epique: { label: 'Épique', color: '#c77dff' },
   legendaire: { label: 'Légendaire', color: '#ffc94d' },
+  mythique: { label: 'Mythique', color: '#ff4d6d' },
   classe: { label: 'Exclusif classé', color: '#ff5ea8' },
 };
 
@@ -78,6 +79,17 @@ export const SKINS = [
   { id: 51, name: "Chevalière d'Argent", base: 3, acc: [], armor: 'silver', accent: '#dfe8ff', metal: '#d6deec', fx: 'silver', rar: 'classe', rank: 2 },
   { id: 52, name: 'Paladin de Diamant', base: 6, acc: [], armor: 'diamond', accent: '#8ff6ff', metal: '#b8f6ff', fx: 'diamond', rar: 'classe', rank: 3 },
   { id: 53, name: 'ECHOMASTER', base: 11, acc: [], armor: 'echomaster', accent: '#ff5ea8', metal: '#ffcf4d', fx: 'echomaster', rar: 'classe', rank: 4 },
+  // Boutique (achetés avec des Éclats gagnés dans les défis) : shop = vendu en boutique, price = prix forcé
+  { id: 54, name: 'Écuyer de Jade', base: 4, acc: [], armor: 'jade', accent: '#5fffb0', metal: '#7fe8b8', fx: 'silver', rar: 'epique', shop: true, price: 0, desc: 'Cadeau de la boutique : armure de jade ciselée et tabard brodé.' },
+  { id: 55, name: 'Motarde Néon', base: 1, acc: ['visor', 'shoulders'], accent: '#ff4fd8', rar: 'rare', shop: true, look: FB('1,3', '1,3'), desc: 'Cuir noir, visière et épaulières néon.' },
+  { id: 56, name: 'Pirate des Nuages', base: 8, acc: ['tricorn', 'katana', 'scarf'], accent: '#ffd166', rar: 'rare', shop: true, desc: 'Sabre au dos, tricorne et foulard au vent.' },
+  { id: 57, name: 'Ranger des Îles', base: 0, acc: ['safari', 'pack', 'shades'], accent: '#7dffb0', rar: 'rare', shop: true, look: MA('3,2', '11,3'), desc: 'Paré pour explorer chaque secteur.' },
+  { id: 58, name: "Samouraï d'Obsidienne", base: 6, acc: [], armor: 'obsidian', accent: '#ff3a3a', metal: '#3a3448', fx: 'echomaster', rar: 'epique', shop: true, desc: 'Verre volcanique poli, cornes et braises qui s’échappent.' },
+  { id: 59, name: 'Gardienne Saphir', base: 3, acc: [], armor: 'sapphire', accent: '#4fa8ff', metal: '#8ab8ff', fx: 'silver', rar: 'epique', shop: true, desc: 'Heaume ailé, cape royale et éclats de lumière.' },
+  { id: 60, name: 'Dragon Rubis', base: 4, acc: [], armor: 'ruby', accent: '#ff3a2a', metal: '#c8303a', fx: 'bronze', rar: 'legendaire', shop: true, desc: 'Ailes de feu, cercle de forge au sol, pluie de braises.' },
+  { id: 61, name: 'Paladin Solaire', base: 11, acc: [], armor: 'sun', accent: '#ffd84a', metal: '#ffe7a0', fx: 'gold', rar: 'legendaire', shop: true, desc: 'Or blanc, ailes de cristal, halo de lumière au sol.' },
+  { id: 62, name: 'Néant Stellaire', base: 6, acc: [], armor: 'nebula', accent: '#5ef2ff', metal: '#9ff6ff', fx: 'diamond', rar: 'mythique', shop: true, desc: 'Cape cosmique animée, halo runique, cristaux en orbite, nuée d’étoiles.' },
+  { id: 63, name: 'Archange Prismatique', base: 1, acc: [], armor: 'rose', accent: '#ff7ae0', metal: '#f4a8c4', fx: 'echomaster', rar: 'mythique', shop: true, desc: 'Or rose, couronne, ailes de cristal, runes et lumière en spirale.' },
 ];
 export const skinById = (id) => SKINS[((id | 0) % SKINS.length + SKINS.length) % SKINS.length];
 

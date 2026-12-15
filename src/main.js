@@ -21,10 +21,12 @@ import { createSky, createClouds, buildWorldMeshes, createDistantIslands, SUN_DI
 import { buildWater } from './nature.js';
 import { Post } from './post.js';
 import { loadAssets, makeGunModel } from './assets.js';
+import { makeKnife } from './knives.js';
 import { Progress } from './progress.js';
 import { Account } from './account.js';
 import { Showcase } from './showcase.js';
 import { skinById } from './skins.js';
+import { wskinById } from './cosmetics.js';
 import { makeAvatar } from './render.js';
 import { PLAYER_COLORS, VERSION, WEAPON_KEYS } from './config.js';
 import { applyFavicon } from './favicon.js';
@@ -190,7 +192,7 @@ class App {
   renderMenu(dt) {
     const m = this.menu, t = performance.now() / 1000;
     if (!m) { this.renderer.setClearColor('#2a1d52'); this.renderer.clear(); return; }
-    const mode = this.ui.current === 'lobby' ? 'lobby' : this.ui.current === 'locker' ? 'locker' : null;
+    const mode = this.ui.current === 'lobby' ? 'lobby' : this.ui.current === 'locker' || this.ui.current === 'shop' ? 'locker' : null;
     this.showcase.setMode(mode);
     const cam = mode ? this.showcase.cam : m.cam;
     if (!mode) {
@@ -237,7 +239,9 @@ class App {
       case 'start': this.net.send({ t: 'go' }); break;
       case 'cancelJoin': this.cancelJoin(); break;
       case 'goonline': this.goOnline(); break;
-      case 'locker': case 'profile': case 'account': this.stack.push(this.ui.current); this.ui.show(act); break;
+      case 'locker': case 'profile': case 'account': case 'shop': this.stack.push(this.ui.current); this.ui.show(act); break;
+      case 'cases': this.stack.push(this.ui.current); this.ui.shTabNext = 'cases'; this.ui.show('shop'); break;
+      case 'buy': this.shopBuy(); break;
       case 'accsave': this.account.lastJ = ''; this.account.flush(); break;
       case 'acclogout': { // double appui pour confirmer
         const b = document.getElementById('btn-logout');
@@ -246,6 +250,10 @@ class App {
       }
       case 'equip': {
         const tab = this.ui.lkTab || 'skin', id = this.ui.lkSel | 0;
+        if (tab === 'ws' || tab === 'knife') {
+          if (tab === 'ws') this.progress.equipWs(this.ui.lkWeapon, id); else this.progress.equipKnife(id);
+          this.ui.renderLocker(); this.updateShowcase(); this.audio.play('ui'); break;
+        }
         if (tab === 'skin') { const k = skinById(id); if (!this.progress.skinUnlocked(k)) break; this.settings.skin = k.id; }
         else { const d = (tab === 'glider' ? gliderById : gloveById)(id); if (this.progress.level < (d.lvl || 1)) break; this.settings[tab === 'glider' ? 'glider' : 'gloves'] = d.id; }
         this.saveSettings(); this.sendLook(); this.ui.renderLocker(); this.updateShowcase(); this.audio.play('ui'); break;
@@ -309,6 +317,22 @@ class App {
     this.mmLocal = false;
     this.net.send({ t: 'mm', on: true, size });
   }
+  // Boutique : acheter / obtenir / équiper l'objet sélectionné, ou ouvrir la caisse choisie
+  shopBuy() {
+    const ui = this.ui, P = this.progress, tab = ui.shTab || 'skins', id = ui.shSel | 0;
+    let err = null;
+    if (tab === 'cases') { ui.openCase(id); return; }
+    if (tab === 'skins') {
+      const k = skinById(id);
+      if (P.ownsSkin(k.id)) { this.settings.skin = k.id; this.saveSettings(); this.sendLook(); }
+      else err = P.buySkin(k);
+    } else {
+      const w = wskinById(id); if (!w) return;
+      if (P.ownsWs(w.id)) P.equipWs(w.w, w.id); else { err = P.buyWs(w); if (!err) P.equipWs(w.w, w.id); }
+    }
+    if (err) { document.getElementById('sh-err').textContent = err; this.audio.play('dry'); return; }
+    this.audio.play('pickup'); ui.renderShop(); this.updateShowcase();
+  }
   stopMatchmaking() { this.mmLocal = false; this.releaseMM(); if (this.net) this.net.send({ t: 'mm', on: false }); if (this.lobby) this.ui.renderLobby(this.lobby, this.isHost); }
   releaseMM() { for (const h of this.mmHosts) h.release(); }
   moveTo(code, party) {
@@ -320,7 +344,12 @@ class App {
   updateShowcase() {
     if (!this.showcase) return;
     const cur = this.ui.current;
-    if (cur === 'locker') {
+    this.showcase.setProp(cur === 'locker' || cur === 'shop' ? this.ui.lockerProp() : null);
+    if (cur === 'shop') {
+      const sk = this.ui.shTab === 'skins' && this.ui.shSel != null ? this.ui.shSel : this.settings.skin | 0;
+      this.showcase.gliderPreview = false;
+      this.showcase.setPlayers([{ key: 'me', skin: sk, glider: this.settings.glider | 0, color: this.settings.color, name: this.settings.name, ready: false }]);
+    } else if (cur === 'locker') {
       const tab = this.ui.lkTab || 'skin';
       this.showcase.gliderPreview = tab === 'glider';
       this.showcase.setPlayers([{ key: 'me', skin: tab === 'skin' ? this.ui.lkSel ?? (this.settings.skin | 0) : this.settings.skin | 0, glider: tab === 'glider' ? this.ui.lkSel | 0 : this.settings.glider | 0, color: this.settings.color, name: this.settings.name, ready: false }]);
@@ -342,6 +371,8 @@ class App {
   }
   renderThumb(id) {
     const S = 160;
+    if (typeof id === 'string' && id[0] === 'w') { const [k, f] = id.slice(1).split(':'); return this.renderGunIcon(k, f || null, 200, 120); }
+    if (typeof id === 'string' && id[0] === 'k') return this.knifeIcon(+id.slice(1), 200, 120);
     if (!this.thumbRig) {
       const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight('#ffffff', '#8a6aa8', 2.4));
       const d = new THREE.DirectionalLight('#ffffff', 1.4); d.position.set(2, 3, 4); sc.add(d);
@@ -380,32 +411,48 @@ class App {
     ctx.putImageData(img, 0, 0);
     return R.cv.toDataURL('image/png');
   }
-  // icône d'arme pour le HUD : le vrai modèle vu de profil, rendu une seule fois (URL blob courte)
-  gunIcon(key) {
+  // icône d'arme pour le HUD : le vrai modèle vu de profil (avec son skin), rendu une seule fois (URL blob courte)
+  gunIcon(key, fin = null) {
     this.gunIcons = this.gunIcons || new Map();
-    if (this.gunIcons.has(key)) return this.gunIcons.get(key);
+    const id = key + ':' + (fin || '');
+    if (this.gunIcons.has(id)) return this.gunIcons.get(id);
     let url = '';
-    try { url = this.renderGunIcon(key); } catch (e) { console.warn(e); }
-    this.gunIcons.set(key, url);
+    try { url = this.renderGunIcon(key, fin); } catch (e) { console.warn(e); }
+    this.gunIcons.set(id, url);
     return url;
   }
-  renderGunIcon(key) {
-    const g = makeGunModel(key, 0, '#ffffff'); if (!g) return '';
+  renderGunIcon(key, fin = null, W = 192, H = 96) {
+    const g = makeGunModel(key, 0, '#ffffff', fin, { fx: false }); if (!g) return '';
     for (const c of g.children.slice(1)) g.remove(c); // sans le liseré de rareté
-    const W = 192, H = 96, K = 2;
-    if (!this.gunRig) {
+    return this.renderObjIcon(g, W, H);
+  }
+  // couteau vu de profil, lame vers la droite
+  knifeIcon(id, W = 192, H = 96) {
+    this.gunIcons = this.gunIcons || new Map();
+    const k = 'k' + id + ':' + W;
+    if (this.gunIcons.has(k)) return this.gunIcons.get(k);
+    let url = '';
+    try { const K = makeKnife(id, { fx: false }); K.rotation.set(-Math.PI / 2 + 0.25, 0, 0); const g = new THREE.Group(); g.add(K); url = this.renderObjIcon(g, W, H); } catch (e) { console.warn(e); }
+    this.gunIcons.set(k, url);
+    return url;
+  }
+  renderObjIcon(g, W, H) {
+    const K = 2;
+    if (!this.gunRig || this.gunRig.W !== W || this.gunRig.H !== H) {
       const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight('#ffffff', '#7a6a9a', 2.3));
       const d = new THREE.DirectionalLight('#ffffff', 1.7); d.position.set(3, 5, 1.5); sc.add(d);
       const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 30);
       const rt = new THREE.WebGLRenderTarget(W * K, H * K); rt.texture.colorSpace = THREE.SRGBColorSpace;
       const big = document.createElement('canvas'); big.width = W * K; big.height = H * K;
       const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-      this.gunRig = { sc, cam, rt, buf: new Uint8Array(W * H * K * K * 4), big, cv };
+      if (this.gunRig) this.gunRig.rt.dispose();
+      this.gunRig = { sc, cam, rt, buf: new Uint8Array(W * H * K * K * 4), big, cv, W, H };
     }
     const R = this.gunRig, r = this.renderer, cam = R.cam;
     R.sc.add(g); g.updateMatrixWorld(true);
     // cadrage : vue de profil (canon vers la droite), un peu plongeante
-    const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3());
+    const box = new THREE.Box3(); g.traverse((o) => { if (o.isMesh) box.expandByObject(o); });
+    const c = box.getCenter(new THREE.Vector3());
     cam.position.copy(c).addScaledVector(new THREE.Vector3(1, 0.3, 0.08).normalize(), 6); cam.lookAt(c); cam.updateMatrixWorld();
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const v = new THREE.Vector3();
     for (let i = 0; i < 8; i++) {
@@ -421,6 +468,7 @@ class App {
     r.readRenderTargetPixels(R.rt, 0, 0, W * K, H * K, R.buf);
     r.setRenderTarget(prev); r.setClearColor(cc, ca);
     R.sc.remove(g);
+    g.traverse((o) => { if (o.material && o.material.userData && o.material.userData.U) o.material.dispose(); if (o.userData.ownGeo) o.geometry.dispose(); });
     const bctx = R.big.getContext('2d'), img = bctx.createImageData(W * K, H * K), row = W * K * 4;
     for (let y = 0; y < H * K; y++) img.data.set(R.buf.subarray((H * K - 1 - y) * row, (H * K - y) * row), y * row);
     bctx.putImageData(img, 0, 0);
@@ -432,6 +480,8 @@ class App {
   // icône des poings : les gants équipés
   fistIcon() {
     this.gunIcons = this.gunIcons || new Map();
+    const kn = this.progress.knife;
+    if (kn) return this.knifeIcon(kn.id);
     const id = 'h' + (this.settings.gloves | 0);
     if (this.gunIcons.has(id)) return this.gunIcons.get(id);
     let url = '';
@@ -553,7 +603,7 @@ class App {
         this.lobby = m;
         if (!this.game && !this.soloQuick) {
           this.ui.renderLobby(m, this.isHost);
-          if (!['settings', 'howto', 'arsenal', 'locker', 'profile'].includes(this.ui.current)) this.ui.show('lobby');
+          if (!['settings', 'howto', 'arsenal', 'locker', 'shop', 'profile'].includes(this.ui.current)) this.ui.show('lobby');
           else this.updateShowcase();
         }
         break;

@@ -1,8 +1,8 @@
 // Classé : cote ELO, rangs et gains après une partie classée.
 // Stocké dans le navigateur (profil local) : aucun serveur central, c'est un classement « de confiance ».
 // Chaque partie coûte une mise (selon sa cote et celle du salon) et rapporte des points de survie,
-// d'éliminations et de placement (Top 20 / 15 / 10 / 1).
-export const PLACEMENT = 3; // parties de placement avant d'obtenir un rang
+// d'éliminations et de placement (Top 20 / 15 / 10 / 1). Le rang dépend uniquement de la cote ELO.
+export const DEBUT = 3;     // premières parties : gains majorés pour trouver vite sa vraie cote
 export const ELO0 = 1000;   // cote de départ
 
 export const TIERS = [
@@ -29,6 +29,7 @@ export function rpToElo(rp) {
 export function migrateRanked(r) {
   if (r.elo == null || !Number.isFinite(r.elo)) r.elo = r.played ? rpToElo(r.rp || 0) : ELO0;
   r.peak = Math.max(r.peak || 0, r.elo);
+  if (!Number.isFinite(r.stepMax)) r.stepMax = rankStep(r); // plus haute division atteinte cette saison (caisses de rang)
   for (const h of r.history || []) if (h.elo == null) h.old = 1; // anciennes lignes (en PC)
   return r;
 }
@@ -39,28 +40,37 @@ export function seasonNow(now = Date.now()) {
   const n = Math.floor((now - SEASON_EPOCH) / SEASON_LEN) + 1, end = SEASON_EPOCH + n * SEASON_LEN;
   return { n, end, daysLeft: Math.max(0, Math.ceil((end - now) / 864e5)) };
 }
-// Changement de saison : on garde les skins (meilleur rang), on archive la saison, la cote se rapproche
-// de 1000 (moitié de l'écart gardée) et 3 nouvelles parties de placement. Renvoie le résumé (ou null).
+// Changement de saison : on garde les skins (meilleur rang), on archive la saison et la cote se rapproche
+// de 1000 (moitié de l'écart gardée). Renvoie le résumé (ou null).
 export function rollSeason(r, now = Date.now()) {
   const cur = seasonNow(now).n;
   if (!r.season) { r.season = cur; return null; }
   if (r.season >= cur) return null;
   const done = { n: r.season, tier: tierOf(r).id, elo: r.elo, wins: r.wins || 0, played: r.played };
   r.past = [done, ...(r.past || [])].slice(0, 12);
-  r.elo = Math.round(ELO0 + (r.elo - ELO0) * 0.5); r.played = 0; r.wins = 0; r.history = []; r.season = cur;
+  r.elo = Math.round(ELO0 + (r.elo - ELO0) * 0.5); r.played = 0; r.wins = 0; r.history = []; r.season = cur; r.stepMax = rankStep(r);
   return done;
 }
 
+// le rang ne dépend que de la cote (aucun nombre de parties requis)
 export function tierOf(r) {
-  if (!r || r.played < PLACEMENT) return TIERS[0];
+  const elo = r && Number.isFinite(r.elo) ? r.elo : ELO0;
   let t = TIERS[1];
-  for (const x of TIERS) if (x.id > 0 && r.elo >= x.elo) t = x;
+  for (const x of TIERS) if (x.id > 0 && elo >= x.elo) t = x;
   return t;
 }
-// libellé : « Argent II », « ECHOMASTER », « Non classé · placement 1/3 »
+// palier de division (1 = Bronze III … 9 = Diamant I, 10 = ECHOMASTER) : sert aux caisses de rang
+export function rankStep(r) {
+  const t = tierOf(r);
+  if (t.id === 4) return 10;
+  const lo = t.id === 1 ? BRONZE_FLOOR : t.elo, next = TIERS[t.id + 1];
+  const k = Math.max(0, Math.min(2, Math.floor(((r.elo - lo) / (next.elo - lo)) * 3)));
+  return (t.id - 1) * 3 + k + 1;
+}
+export function stepLabel(n) { return n >= 10 ? 'ECHOMASTER' : `${TIERS[Math.floor((n - 1) / 3) + 1].name} ${DIV[(n - 1) % 3]}`; }
+// libellé : « Argent II », « ECHOMASTER »
 export function rankLabel(r) {
   const t = tierOf(r);
-  if (t.id === 0) return `Non classé · placement ${Math.min(r ? r.played : 0, PLACEMENT)}/${PLACEMENT}`;
   if (t.id === 4) return 'ECHOMASTER';
   const lo = t.id === 1 ? BRONZE_FLOOR : t.elo, next = TIERS[t.id + 1];
   const k = Math.max(0, Math.min(2, Math.floor(((r.elo - lo) / (next.elo - lo)) * 3)));
@@ -69,7 +79,6 @@ export function rankLabel(r) {
 // progression dans le rang (0..1) et points ELO restants avant le rang suivant
 export function tierProgress(r) {
   const t = tierOf(r);
-  if (t.id === 0) return { k: Math.min(1, (r ? r.played : 0) / PLACEMENT), left: PLACEMENT - (r ? r.played : 0), unit: 'partie(s)' };
   if (t.id === 4) return { k: 1, left: 0, unit: 'ELO' };
   const lo = t.id === 1 ? BRONZE_FLOOR : t.elo, next = TIERS[t.id + 1];
   return { k: Math.max(0, Math.min(1, (r.elo - lo) / (next.elo - lo))), left: next.elo - r.elo, unit: 'ELO' };
@@ -103,7 +112,7 @@ export function eloDelta(r, m) {
   const top = G.top.find(([n]) => pp <= n);
   if (top) lines.push([`${top[2]} (#${m.place}${ts > 1 ? ' équipe' : ''})`, top[1]]);
   let gain = lines.reduce((a, l) => a + l[1], 0);
-  if (r.played < PLACEMENT && gain > 0) { const b = Math.round(gain * 0.5); lines.push(['Bonus de placement', b]); gain += b; }
+  if (r.played < DEBUT && gain > 0) { const b = Math.round(gain * 0.5); lines.push(['Bonus des débuts', b]); gain += b; }
   const fee = eloFee(me, avg);
   lines.push([`Mise d'entrée (${me} ELO${Math.abs(avg - me) >= 25 ? `, salon ~${avg}` : ''})`, -fee]);
   let d = gain - fee;
@@ -114,13 +123,18 @@ export function eloDelta(r, m) {
   return { d: Math.round(d), lines, fee, avg, E, S, top: top ? top[2] : '' };
 }
 export function applyRanked(r, m) {
-  const before = { elo: r.elo, tier: tierOf(r).id, label: rankLabel(r) };
+  const before = { elo: r.elo, tier: tierOf(r).id, label: rankLabel(r) }, prevBest = r.best || 0;
   const { d, E, S, lines, avg, top } = eloDelta(r, m);
   r.elo = Math.max(100, r.elo + d); r.played++;
   r.peak = Math.max(r.peak || 0, r.elo);
   if (m.place === 1) r.wins++;
   const tier = tierOf(r).id;
   r.best = Math.max(r.best || 0, tier);
+  // caisse de rang : une par nouvelle division atteinte dans la saison (caisse Prestige quand on change de rang)
+  const step = rankStep(r), cases = [];
+  if (!Number.isFinite(r.stepMax)) r.stepMax = rankStep({ elo: before.elo });
+  for (let k = r.stepMax + 1; k <= step; k++) cases.push({ kind: k % 3 === 1 ? 'prestige' : 'rang', step: k, label: stepLabel(k) });
+  r.stepMax = Math.max(r.stepMax, step);
   r.history = [{ d, place: m.place, total: m.total, kills: m.kills | 0, sec: Math.round(m.seconds || 0), top, t: Date.now(), elo: r.elo, avg }, ...(r.history || [])].slice(0, 20);
-  return { delta: d, lines, before, avg, expected: E, score: S, after: { elo: r.elo, tier, label: rankLabel(r) }, promoted: tier > before.tier, demoted: tier < before.tier };
+  return { delta: d, lines, before, avg, expected: E, score: S, after: { elo: r.elo, tier, label: rankLabel(r) }, promoted: tier > before.tier || tier > prevBest, demoted: tier < before.tier, cases };
 }

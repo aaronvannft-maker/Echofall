@@ -38,6 +38,49 @@ export const ARMOR_THEMES = {
     fx: [{ mode: 3, n: 130, size: 0.12, c1: '#ffd0f0', c2: '#ff4fb0', c3: '#6a2cff' }, { mode: 4, n: 12, size: 0.17, c1: '#ffd27a', c2: '#ff7ad8' }],
     aura: 'runes', auraC: '#ff8ad8',
   },
+  // ---- skins de la boutique (du plus sobre au plus spectaculaire)
+  jade: {
+    mc: 'jade', dk: 'steel', tr: 'gold', inlay: '#fff2b0', glow: '#5fffb0', glow2: '#d0ffe8', gem: '#2affa0',
+    cloth: { a: '#0f6a46', b: '#04301e', t: '#f2d27a', e: '#ffffff' }, emblem: 'star',
+    helm: 'circlet', tabard: true, parts: { pauldron: 'rosette' }, fx: [],
+  },
+  obsidian: {
+    mc: 'obsidian', dk: 'void', tr: 'ruby', inlay: '#ff6a6a', glow: '#ff3a3a', glow2: '#ffb0b0', gem: '#ff2a4a',
+    cloth: { a: '#3a0a14', b: '#0a0206', t: '#ff4d4d', e: '#ffd0d0' }, emblem: 'eye',
+    helm: 'great', cape: 'cloth', parts: { pauldron: 'horns' },
+    fx: [{ mode: 0, n: 70, size: 0.09, c1: '#ffc0a0', c2: '#ff2a1a' }],
+  },
+  sapphire: {
+    mc: 'sapphire', dk: 'steel', tr: 'silver', inlay: '#bfe4ff', glow: '#4fa8ff', glow2: '#ffffff', gem: '#2a6bff',
+    cloth: { a: '#0d2a6e', b: '#05112e', t: '#cfe6ff', e: '#ffffff' }, emblem: 'diamond',
+    helm: 'winged', cape: 'cloth', plume: true, parts: { pauldron: 'rosette' },
+    fx: [{ mode: 1, n: 55, size: 0.1, c1: '#ffffff', c2: '#8fd0ff', flare: true }],
+  },
+  ruby: {
+    mc: 'ruby', dk: 'rubyD', tr: 'gold', inlay: '#ffe08a', glow: '#ff3a2a', glow2: '#ffb347', gem: '#ff1a3a',
+    cloth: { a: '#7a0a14', b: '#2a0206', t: '#ffc94d', e: '#fff0b0' }, emblem: 'anvil',
+    helm: 'great', cape: 'cloth', wings: 'energy', wingC: '#ff7a4a', parts: { pauldron: 'spike' },
+    fx: [{ mode: 0, n: 130, size: 0.12, c1: '#fff0a0', c2: '#ff3a10' }], aura: 'forge', auraC: '#ff5a2a',
+  },
+  sun: {
+    mc: 'sun', dk: 'gold', tr: 'gold', inlay: '#ffffff', glow: '#ffd84a', glow2: '#ffffff', gem: '#ffb000',
+    cloth: { a: '#f4ecd8', b: '#c9b48a', t: '#d4a020', e: '#ffffff' }, emblem: 'star',
+    helm: 'winged', cape: 'cloth', tabard: true, plume: true, wings: 'crystal', parts: { pauldron: 'rosette' },
+    fx: [{ mode: 1, n: 90, size: 0.11, c1: '#fffbe0', c2: '#ffd84a', flare: true }], aura: 'radiant', auraC: '#ffe38a',
+  },
+  nebula: {
+    mc: 'void', dk: 'void', tr: 'crystal', inlay: '#9ff6ff', glow: '#5ef2ff', glow2: '#b07aff', gem: '#7ff8ff',
+    emblem: 'eye', helm: 'crystal', cape: 'cosmic', wings: 'energy', wingC: '#7ff6ff', halo: true, orbit: true, parts: { pauldron: 'crystal' },
+    fx: [{ mode: 3, n: 140, size: 0.12, c1: '#d0f8ff', c2: '#5ef2ff', c3: '#6a2cff' }, { mode: 2, n: 90, size: 0.08, c1: '#bff8ff', flare: true }],
+    aura: 'runes', auraC: '#7ff6ff',
+  },
+  rose: {
+    mc: 'rose', dk: 'silver', tr: 'gold', inlay: '#ffffff', glow: '#ff7ae0', glow2: '#ffe0f6', gem: '#ff4fd8',
+    cloth: { a: '#ffd6ec', b: '#b0508a', t: '#ffd27a', e: '#ffffff' }, emblem: 'star',
+    helm: 'crown', cape: 'cloth', wings: 'crystal', halo: true, backplate: true, parts: { pauldron: 'crystal' },
+    fx: [{ mode: 1, n: 80, size: 0.11, c1: '#ffffff', c2: '#ff9ae8', flare: true }, { mode: 4, n: 12, size: 0.17, c1: '#ffd27a', c2: '#ff7ad8' }],
+    aura: 'radiant', auraC: '#ffb0ec',
+  },
 };
 
 // ---------------------------------------------------------------- matcaps (métaux polis)
@@ -51,6 +94,13 @@ const MC = {
   crystal: { sky: '#f4ffff', hor: '#8eeaff', gh: '#1f7a9a', gnd: '#08243a', spec: '#ffffff', rim: '#d0fcff', rk: 1.1 },
   void: { sky: '#9a78c8', hor: '#3c2660', gh: '#150a28', gnd: '#04020a', spec: '#ffd6ff', rim: '#ff5ea8', rk: 1.2 },
   steel: { sky: '#aab4c6', hor: '#5a6478', gh: '#22283a', gnd: '#0b0e16', spec: '#e8f0ff', rim: '#8a9ab8', rk: 0.4, sk: 0.9 },
+  jade: { sky: '#e8fff4', hor: '#5fd6a0', gh: '#11603e', gnd: '#03200f', spec: '#ffffff', rim: '#8affc8', rk: 0.8 },
+  ruby: { sky: '#ffd0d0', hor: '#e0303a', gh: '#6a0610', gnd: '#1c0204', spec: '#fff0f0', rim: '#ff7a6a', rk: 0.9 },
+  rubyD: { sky: '#a83a3a', hor: '#5a0a12', gh: '#240206', gnd: '#0a0002', spec: '#ffb0a0', rim: '#ff4a3a', rk: 0.6, sk: 0.8 },
+  obsidian: { sky: '#5a5470', hor: '#1e1a2a', gh: '#08060e', gnd: '#020104', spec: '#e8e0ff', rim: '#ff4a5a', rk: 1.0, sk: 1.8 },
+  sapphire: { sky: '#e0f0ff', hor: '#3a7aff', gh: '#0a2470', gnd: '#020a24', spec: '#ffffff', rim: '#9fd0ff', rk: 0.9 },
+  sun: { sky: '#ffffff', hor: '#ffe7a0', gh: '#c08a20', gnd: '#4a3008', spec: '#ffffff', rim: '#fff0b0', rk: 0.9 },
+  rose: { sky: '#fff0f6', hor: '#f4a8c4', gh: '#8a3a5a', gnd: '#2a0c18', spec: '#ffffff', rim: '#ffd0e8', rk: 0.8 },
 };
 function matcap(k) {
   return once('mc:' + k, () => {
@@ -853,7 +903,7 @@ function makeWings(T, F, M) {
       }
       const hub = new THREE.Mesh(oct(1), M.gem); hub.scale.set(0.07, 0.1, 0.05); piv.add(hub);
     } else {
-      const ft = featherTex(), fm = once('feathM', () => new THREE.MeshBasicMaterial({ map: ft, color: '#c9b4ff', opacity: 0.85, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      const ft = featherTex(), fm = once('feathM:' + (T.wingC || ''), () => new THREE.MeshBasicMaterial({ map: ft, color: T.wingC || '#c9b4ff', opacity: 0.85, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
       const fg = once('feathG', () => { const g = new THREE.PlaneGeometry(0.2, 1); g.translate(0, 0.5, 0); return g; });
       const rows = [[9, 0.95, 0.05, 1.6, 0], [7, 0.62, 0.12, 1.45, 0.02], [5, 0.36, 0.2, 1.3, 0.04]];
       for (const [n, len, a0, a1, dz] of rows) for (let i = 0; i < n; i++) {

@@ -1,6 +1,7 @@
 // Client de jeu : rendu, joueur local, armes, objets, interpolation réseau
 import { Post } from './post.js';
 import { buildViewmodel, VM_REST, VM_ADS } from './gear.js';
+import { knifeViewmodel, animKnifeVM, INSPECT_T } from './knives.js';
 import * as THREE from 'three';
 import { World, makeSchedule, shipPath, shipPos, otRadius, TIDE_H, TIDE_R } from './world.js';
 import { makeBody, stepBody, startGrapple } from './physics.js';
@@ -89,7 +90,7 @@ export class Game {
     this.vmScene.add(new THREE.HemisphereLight('#e6dcff', '#ff9f80', 2.6));
     const vd = new THREE.DirectionalLight('#ffffff', 1.5); vd.position.set(-1, 2, 1); this.vmScene.add(vd);
     this.vm = new THREE.Group(); this.vmCam.add(this.vm); this.vmScene.add(this.vmCam);
-    this.vmKey = null;
+    this.vmKey = null; this.inspectT = -1; this.knifeDraw = Infinity;
 
     // --- acteurs ---
     this.actors = new Map();
@@ -131,7 +132,7 @@ export class Game {
     this.sendAcc = 0; this.voidSent = false; this.spectate = 0; this.dead = false; this.ended = false;
     this.lastHex = -1; this.phaseIdx = { warn: -1, fall: -1, voidT: false, final: false };
     // statistiques de la manche pour la progression (XP, défis, maîtrise)
-    this.ms = { kills: 0, dmg: 0, head: 0, grapple: 0, pulse: 0, relics: 0, echo: 0, ctr: 0, bty: 0, wk: {} }; this.awarded = null;
+    this.ms = { kills: 0, deaths: 0, dmg: 0, head: 0, grapple: 0, pulse: 0, relics: 0, echo: 0, ctr: 0, bty: 0, wk: {} }; this.awarded = null;
     this.kills = 0; this.lastHitT = -9; this.aimTarget = null; this.hpView = 100;
     this.myAv = makeAvatar(PLAYER_COLORS[this.meA.color], this.meA.skin ?? this.meA.color, this.meA.glider | 0); this.myAv.group.visible = false; this.scene.add(this.myAv.group);
     this.grapLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#9ff6ff' }));
@@ -628,7 +629,7 @@ export class Game {
   fire() {
     const w = this.activeW(); const key = w ? w.key : 'fists'; const W = WEAPONS[key];
     const ws = this.ws;
-    ws.cd = 60 / W.rpm; this.use = null;
+    ws.cd = 60 / W.rpm; this.use = null; this.inspectT = -1;
     if (this.input.lastDevice === 'pad') this.input.rumble(0.15, 0.35, 60);
     const o = this.camera.position.clone();
     const fwd = this.forward(new THREE.Vector3());
@@ -797,6 +798,7 @@ export class Game {
       const mates = [...this.actors.values()].some((a) => a.id !== this.me && a.team === this.myTeam && a.st !== 'dead');
       if (!mates) { const teams = new Set(); for (const a of this.actors.values()) if (a.id !== this.me && a.id !== m.v && a.st !== 'dead' && a.team !== this.myTeam) teams.add(a.team); this.deathPlace = teams.size + 1; }
     }
+    if (m.v === this.me && m.w !== 'fade' && m.w !== 'disperse' && m.w !== 'leave') this.ms.deaths++; // K/D
     if (m.v === this.me) {
       this.killer = m.k; this.endEmote();
       this.ui.vibrate(this.settings, [120, 60, 220]); this.input.rumble(1, 0.6, 350);
@@ -1164,6 +1166,7 @@ export class Game {
     if (I.hit('map') && !this.ui.invOpen && !this.ui.creOpen) this.ui.toggleMap(this);
     if (I.hit('inventory') && !this.ui.mapOpen && !this.ui.creOpen) this.ui.toggleInv(this);
     if (I.hit('creative') && this.opts.creative && !this.ui.mapOpen && !this.ui.invOpen) this.ui.toggleCreative(this);
+    if (I.hit('inspect') && this.vm.visible && this.ws.swap <= 0 && this.ws.reload <= 0) this.inspectT = 0;
     if (I.hit('emote') && !this.ui.mapOpen && !this.ui.invOpen && !this.ui.creOpen && (this.ui.emoOpen || this.canEmote())) this.ui.toggleEmotes(this);
     if (I.hit('pause')) { if (this.ui.mapOpen) this.ui.toggleMap(this); else if (this.ui.invOpen) this.ui.toggleInv(this); else if (this.ui.creOpen) this.ui.toggleCreative(this); else if (this.ui.emoOpen) this.ui.toggleEmotes(this); else if (this.builder.tool) this.builder.setTool(null); else this.app.pause(true); }
     if (this.emo) { // une émote s'arrête dès qu'on bouge, saute, tire ou vise
@@ -1711,12 +1714,24 @@ export class Game {
     // viewmodel
     const showVM = !third && me.st === 'alive' && (b.mode === 'walk' || b.mode === 'grapple') && !(W.scope && this.ws.ads > 0.85);
     this.vm.visible = showVM;
-    const key = this.activeKey() + ':' + (this.activeW() ? this.activeW().rarity : 0) + ':' + (S.gloves | 0);
+    const PR = this.app.progress, aKey = this.activeKey();
+    const wsk = aKey !== 'fists' ? PR.wsFor(aKey) : null, knife = aKey === 'fists' ? PR.knife : null;
+    const key = aKey + ':' + (this.activeW() ? this.activeW().rarity : 0) + ':' + (S.gloves | 0) + ':' + (wsk ? wsk.id : 0) + ':' + (knife ? knife.id : 0);
     if (this.vmKey !== key) {
+      const was = this.vmKey ? this.vmKey.split(':')[0] : '';
+      // libère les matériaux de finition et les pièces de couteau de l'ancien modèle
+      this.vm.traverse((o) => {
+        const own = o.isPoints || (o.material && o.material.userData && o.material.userData.U);
+        if (own) o.material.dispose();
+        if (o.isPoints || (o.isMesh && o.userData.ownGeo)) o.geometry.dispose();
+      });
       this.vmKey = key; this.vm.clear();
-      const parts = buildViewmodel(this.vm, this.activeKey(), this.activeW() ? this.activeW().rarity : 0, S.gloves | 0, PLAYER_COLORS[this.meA.color], makeWeaponMesh);
+      const parts = knife ? knifeViewmodel(this.vm, knife.id, S.gloves | 0, PLAYER_COLORS[this.meA.color])
+        : buildViewmodel(this.vm, aKey, this.activeW() ? this.activeW().rarity : 0, S.gloves | 0, PLAYER_COLORS[this.meA.color], makeWeaponMesh, wsk ? wsk.f : null);
       this.vmParts = parts; this.vmWeapon = parts.weapon;
       if (parts.fists) { this.fistL = parts.L; this.fistR = parts.R; }
+      if (knife && was !== aKey) this.knifeDraw = 0; else if (knife) this.knifeDraw = Infinity;
+      this.inspectT = -1;
     }
     const ws = this.ws, hs = Math.hypot(b.vx, b.vz);
     const ads = ws.ads;
@@ -1729,7 +1744,14 @@ export class Game {
     if (ws.swap > 0) py -= ws.swap * 0.6;
     if (this.use) { py -= 0.25; }
     if (hs > 7.5 && b.onGround && ads < 0.1 && !this.use) { ry += 0.5; rx -= 0.2; px -= 0.04; }
-    if (this.activeKey() === 'fists') {
+    if (this.inspectT >= 0) this.inspectT += dt;
+    if (this.vmParts && this.vmParts.knife) {
+      this.vm.position.set(0, -swayY, 0); this.vm.rotation.set(0, 0, 0);
+      if (this.knifeDraw < Infinity) { this.knifeDraw += dt; if (this.knifeDraw > 2) this.knifeDraw = Infinity; }
+      const sl = ws.punch > 0 ? 1 - ws.punch / 0.25 : 0;
+      if (sl > 0 || ws.swap > 0) this.inspectT = -1;
+      animKnifeVM(this.vmParts, { draw: this.knifeDraw, slash: sl, inspect: this.inspectT >= 0 && this.inspectT < INSPECT_T ? this.inspectT : -1, t, bob: swayY * 0.5 });
+    } else if (this.activeKey() === 'fists') {
       this.vm.position.set(0, -swayY, 0); this.vm.rotation.set(0, 0, 0);
       if (this.fistR && this.vmParts && this.vmParts.rest) {
         const p = Math.sin(Math.min(1, (0.25 - ws.punch) / 0.25) * Math.PI) * (ws.punch > 0 ? 1 : 0), r = this.vmParts.rest;
@@ -1737,7 +1759,15 @@ export class Game {
         this.fistR.position.set(r.R.x - p * 0.06, r.R.y + p * 0.03 + guard, r.R.z - p * 0.2);
         this.fistL.position.set(r.L.x, r.L.y - guard, r.L.z + p * 0.02);
       }
-    } else { this.vm.position.set(px, py, pz); this.vm.rotation.set(rx, ry, 0); }
+    } else {
+      // inspection de l'arme : on la tourne pour admirer le skin
+      let rz = 0;
+      if (this.inspectT >= 0 && this.inspectT < 2.4 && ws.reload <= 0 && ads < 0.1) {
+        const u = this.inspectT / 2.4, k = Math.sin(Math.min(1, u * 1.15) * Math.PI), k2 = Math.sin(u * Math.PI * 2) * (u > 0.45 ? 1 : 0);
+        ry += k * 0.95 - k2 * 0.25; rx += k * 0.18 + k2 * 0.3; rz = -k * 0.35; px -= k * 0.07; py += k * 0.035; pz += k * 0.04;
+      }
+      this.vm.position.set(px, py, pz); this.vm.rotation.set(rx, ry, rz);
+    }
     this.vmCam.aspect = cam.aspect; this.vmCam.updateProjectionMatrix();
   }
 

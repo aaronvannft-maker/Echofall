@@ -7,7 +7,7 @@ export const DEFAULT_BINDS = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', sprint: 'ShiftLeft',
   fire: 'Mouse0', ads: 'Mouse2', reload: 'KeyR', interact: 'KeyE', grapple: 'KeyF', pulse: 'KeyQ',
   slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', swap: 'KeyX',
-  heal1: 'Digit4', heal2: 'Digit5', shield1: 'Digit6', shield2: 'Digit7', grenade: 'KeyG', smoke: 'KeyT',
+  heal1: 'Digit4', heal2: 'Digit5', shield1: 'Digit6', shield2: 'Digit7', grenade: 'KeyG', smoke: 'KeyT', inspect: 'KeyY',
   ping: 'Mouse1', map: 'KeyM', inventory: 'Tab', pause: 'KeyP', creative: 'KeyB', emote: 'KeyV',
   echoUp: 'Space', echoDown: 'KeyC',
 };
@@ -15,7 +15,7 @@ export const BIND_LABELS = {
   forward: 'Avancer', back: 'Reculer', left: 'Gauche', right: 'Droite', jump: 'Sauter / Planer', crouch: 'Accroupi / Glissade', sprint: 'Courir',
   fire: 'Tirer', ads: 'Viser', reload: 'Recharger', interact: 'Interagir / Ramasser', grapple: "Ancre (grappin)", pulse: 'Pulsation de Résonance',
   slot1: 'Arme 1', slot2: 'Arme 2', slot3: 'Poings', swap: "Changer d'arme",
-  heal1: 'Pansement', heal2: 'Kit de soin', shield1: 'Cellule de bouclier', shield2: 'Batterie de bouclier', grenade: 'Grenade à onde', smoke: 'Grenade brume',
+  heal1: 'Pansement', heal2: 'Kit de soin', shield1: 'Cellule de bouclier', shield2: 'Batterie de bouclier', grenade: 'Grenade à onde', smoke: 'Grenade brume', inspect: 'Inspecter (arme / couteau)',
   ping: 'Marquer (ping)', map: 'Carte', inventory: 'Inventaire', pause: 'Pause / Menu (+ Échap)', creative: 'Menu créatif (bac à sable)', emote: 'Roue des émotes',
   echoUp: 'Monter', echoDown: 'Descendre',
   healBest: 'Meilleur soin dispo', shieldBest: 'Meilleur bouclier dispo',
@@ -24,11 +24,11 @@ export const BIND_LABELS = {
 export const DEFAULT_PAD = {
   jump: 0, crouch: 1, reload: 2, interact: 2, swap: 3, grapple: 4, grenade: 5, ads: 6, fire: 7, map: 8, pause: 9,
   sprint: 10, pulse: 11, healBest: 12, shieldBest: 13, ping: 14, inventory: 15, echoUp: 0, echoDown: 1,
-  smoke: -1, creative: -1, emote: -1, slot1: -1, slot2: -1, slot3: -1, heal1: -1, heal2: -1, shield1: -1, shield2: -1,
+  smoke: -1, inspect: -1, creative: -1, emote: -1, slot1: -1, slot2: -1, slot3: -1, heal1: -1, heal2: -1, shield1: -1, shield2: -1,
 };
 export const PAD_GROUPS = [
   ['Déplacements (stick gauche pour marcher)', ['jump', 'crouch', 'sprint']],
-  ['Combat (stick droit pour viser)', ['fire', 'ads', 'reload', 'swap', 'slot1', 'slot2', 'slot3', 'grenade', 'smoke']],
+  ['Combat (stick droit pour viser)', ['fire', 'ads', 'reload', 'swap', 'slot1', 'slot2', 'slot3', 'grenade', 'smoke', 'inspect']],
   ['Actions', ['interact', 'grapple', 'pulse', 'ping']],
   ['Soins & bouclier', ['healBest', 'shieldBest', 'heal1', 'heal2', 'shield1', 'shield2']],
   ['Mode Écho (fantôme)', ['echoUp', 'echoDown']],
@@ -42,7 +42,7 @@ export function padClash(a, b) {
 // Groupes affichés dans Paramètres > Contrôles
 export const BIND_GROUPS = [
   ['Déplacements', ['forward', 'back', 'left', 'right', 'jump', 'crouch', 'sprint']],
-  ['Combat', ['fire', 'ads', 'reload', 'slot1', 'slot2', 'slot3', 'swap', 'grenade', 'smoke']],
+  ['Combat', ['fire', 'ads', 'reload', 'slot1', 'slot2', 'slot3', 'swap', 'grenade', 'smoke', 'inspect']],
   ['Actions', ['interact', 'grapple', 'pulse', 'ping']],
   ['Soins & bouclier', ['heal1', 'heal2', 'shield1', 'shield2']],
   ['Mode Écho (fantôme)', ['echoUp', 'echoDown']],

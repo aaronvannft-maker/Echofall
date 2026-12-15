@@ -501,7 +501,7 @@ body.modal #touch { visibility: hidden; }
 #btn-ready.isready { background: rgba(125,255,176,.16); border: 2px solid #7dffb0; color: #b9ffd5; box-shadow: none; }
 .lb-foot { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); pointer-events: none; white-space: nowrap; }
 /* Casier */
-#scr-locker.sc { flex-direction: row; align-items: stretch; }
+#scr-locker.sc, #scr-shop.sc { flex-direction: row; align-items: stretch; }
 .lk-panel { width: min(560px, 54vw); display: flex; flex-direction: column; min-height: 0; max-height: 100%; padding: 14px; }
 .lk-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; } .lk-head h2 { margin: 0; }
 .lk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; overflow: auto; min-height: 0; flex: 1; padding: 2px; touch-action: pan-y; }

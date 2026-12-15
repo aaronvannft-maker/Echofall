@@ -302,7 +302,7 @@ function aimFore(hand, x, y, z) {
 // position de repos et de visée de l'arme dans la vue
 export const VM_REST = [0.13, -0.125, -0.37], VM_ADS = [0, -0.052, -0.31];
 // Construit l'arme + les mains dans le groupe vm. Renvoie les pièces animables.
-export function buildViewmodel(vm, key, rarity, gloveId, playerColor, makeWeaponMesh) {
+export function buildViewmodel(vm, key, rarity, gloveId, playerColor, makeWeaponMesh, finish = null) {
   const { R, L } = makeHands(gloveId, playerColor, key === 'fists');
   const out = { R, L, weapon: null, fists: key === 'fists' };
   if (key === 'fists') {
@@ -314,7 +314,7 @@ export function buildViewmodel(vm, key, rarity, gloveId, playerColor, makeWeapon
     out.rest = { R: R.position.clone(), L: L.position.clone() };
     return out;
   }
-  const w = makeWeaponMesh(key, rarity); w.scale.setScalar(w.userData.len ? 0.36 : 0.45); vm.add(w); out.weapon = w;
+  const w = makeWeaponMesh(key, rarity, finish); w.scale.setScalar(w.userData.len ? 0.36 : 0.45); vm.add(w); out.weapon = w;
   const len = (w.userData.len || 0.6) * 0.36, H = HOLD[key] || { lz: 0.5, ly: -0.015 };
   R.scale.setScalar(1.1); L.scale.setScalar(1.1);
   // main droite sur la poignée, avant-bras vers le bas à droite

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { makeGliderModel } from './gear.js';
 import { skinById } from './skins.js';
 import { addArmor } from './armor.js';
+import { applyFinish } from './finish.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -149,7 +150,7 @@ function mergeSimple(list) {
 
 // ---------- Armes ----------
 const RAR_GLOW = ['#d9d4ea', '#5ec8ff', '#c77dff', '#ffc24a'];
-export function makeGunModel(key, rarity, rarColor) {
+export function makeGunModel(key, rarity, rarColor, finish = null, opt = {}) {
   const spec = GUN_MODEL[key]; if (!spec || !store.has(spec[0])) return null;
   const inner = cloneScene(spec[0]);
   const box = new THREE.Box3().setFromObject(inner);
@@ -164,9 +165,10 @@ export function makeGunModel(key, rarity, rarColor) {
   const mat = new THREE.MeshBasicMaterial({ color: rarColor || RAR_GLOW[rarity || 0] });
   for (const sx of [-1, 1]) {
     const strip = new THREE.Mesh(new THREE.BoxGeometry(0.006, size.y * s * 0.07 + 0.008, L), mat);
-    strip.position.set(sx * hw, size.y * s * 0.12, -spec[1] * 0.12); g.add(strip);
+    strip.position.set(sx * hw, size.y * s * 0.12, -spec[1] * 0.12); strip.userData.noFinish = true; g.add(strip);
   }
   g.userData.len = spec[1];
+  if (finish) applyFinish(g, finish, opt); // skin d'arme
   return g;
 }
 

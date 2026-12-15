@@ -660,8 +660,8 @@ const WSHAPES = {
   refracteur: () => [[boxG(0.1, 0.12, 0.5, 0, 0.02, -0.15), 'b'], [boxG(0.13, 0.13, 0.04, 0, 0.02, -0.28), 'a'], [boxG(0.13, 0.13, 0.04, 0, 0.02, -0.38), 'a'], [boxG(0.13, 0.13, 0.04, 0, 0.02, -0.48), 'a'], [boxG(0.06, 0.18, 0.08, 0, -0.1, -0.05), 'd']],
   orage: () => [[boxG(0.16, 0.16, 0.62, 0, 0.04, -0.2), 'b'], [boxG(0.2, 0.2, 0.1, 0, 0.04, -0.52), 'a'], [boxG(0.07, 0.18, 0.09, 0, -0.1, -0.05), 'd'], [boxG(0.08, 0.08, 0.08, 0, 0.16, -0.25), 'a']],
 };
-export function makeWeaponMesh(key, rarity) {
-  const real = makeGunModel(key, rarity, RARITY[rarity || 0].color);
+export function makeWeaponMesh(key, rarity, finish = null) {
+  const real = makeGunModel(key, rarity, RARITY[rarity || 0].color, finish);
   if (real) return real;
   const g = new THREE.Group();
   const acc = RARITY[rarity || 0].color;
