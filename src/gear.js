@@ -289,6 +289,9 @@ const HOLD = {
   lancier: { lz: 0.42, ly: -0.012 },
   refracteur: { lz: 0.5, ly: -0.014 },
   orage: { lz: 0.5, ly: -0.016 },
+  tonnerre: { pistol: true },
+  faucheuse: { lz: 0.5, ly: -0.016 },
+  vigie: { lz: 0.42, ly: -0.012 },
 };
 // oriente l'avant-bras d'une main vers une direction donnée dans le repère de la vue
 const _Z = new THREE.Vector3(0, 0, 1);

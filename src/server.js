@@ -2,19 +2,20 @@
 import { World, makeSchedule, shipPath, shipPos, hexNorm } from './world.js';
 import { RNG, clamp, r2, angDiff } from './util.js';
 import { makeBody, stepBody } from './physics.js';
+import { VEH, newVehicle, waterSurface } from './vehicles.js';
 import {
   WEAPONS, WEAPON_IDS, WEAPON_KEYS, ITEMS, AMMO, AMMO_KEYS, RARITY, ARMOR_MAX, P, ECHO, RESONANCE,
   BOT_NAMES, PLAYER_COLORS, SHIP, F, ST, RELIC_TIMES, HEX_R, falloff,
 } from './config.js';
 
-const BOT_SCORE = { fists: 0, aiguille: 2, ruche: 5, eventail: 5, refracteur: 6, strate: 7, lancier: 6, orage: 7 };
-const PREF = { fists: 1.5, aiguille: 18, ruche: 12, eventail: 7, refracteur: 14, strate: 28, lancier: 70, orage: 30 };
-const WEAPON_WEIGHTS = { aiguille: 24, ruche: 20, strate: 18, eventail: 16, lancier: 8, refracteur: 12 };
+const BOT_SCORE = { fists: 0, aiguille: 2, tonnerre: 4, ruche: 5, eventail: 5, refracteur: 6, faucheuse: 6, vigie: 6, strate: 7, lancier: 6, orage: 7 };
+const PREF = { fists: 1.5, aiguille: 18, tonnerre: 16, ruche: 12, eventail: 7, refracteur: 14, faucheuse: 22, vigie: 50, strate: 28, lancier: 70, orage: 30 };
+const WEAPON_WEIGHTS = { aiguille: 22, tonnerre: 11, ruche: 19, strate: 17, faucheuse: 9, eventail: 15, vigie: 8, lancier: 7, refracteur: 11 };
 const RAR_WEIGHTS = [[60, 27, 10, 3], [22, 40, 27, 11], [0, 0, 25, 75]];
 // Arène : équipement imposé, différent à chaque manche
 const ARENA_KITS = [
-  [['strate', 2], ['eventail', 2]], [['ruche', 2], ['lancier', 2]], [['refracteur', 2], ['eventail', 1]],
-  [['strate', 3], ['aiguille', 2]], [['ruche', 3], ['strate', 1]], [['lancier', 3], ['ruche', 2]],
+  [['strate', 2], ['eventail', 2]], [['ruche', 2], ['vigie', 2]], [['faucheuse', 2], ['tonnerre', 2]], [['refracteur', 2], ['eventail', 1]],
+  [['strate', 3], ['tonnerre', 2]], [['ruche', 3], ['lancier', 2]], [['vigie', 3], ['faucheuse', 2]],
 ];
 function arenaKit(round) {
   const k = ARENA_KITS[(round - 1) % ARENA_KITS.length];
@@ -31,7 +32,7 @@ export class Server {
     this.settings = { game: 'br', mode: 1, fill: 30, botLevel: 1, speed: 1, aSize: 1, rounds: 3, sbBots: 1, sbCount: 12, names: 1, creative: 0 };
     this.mm = null; // classé : recherche de joueurs en cours { size, until }
     this.code = '';
-    this.actors = new Map(); this.loot = new Map(); this.crates = new Map(); this.shards = new Map();
+    this.actors = new Map(); this.loot = new Map(); this.crates = new Map(); this.shards = new Map(); this.vehicles = new Map(); this.vehId = 1;
     this.smokes = []; this.world = null; this.time = 0;
     this._last = performance.now();
     this.timer = setInterval(() => this.tick(), 33);
@@ -189,6 +190,8 @@ export class Server {
     else this.packTeams(list, ts);
     for (const a of list) this.actors.set(a.id, a);
     for (const s of this.world.lootSpots) if (this.rng.chance(s.inside ? 0.85 : 0.6)) this.spawnTable(s.x, s.y, s.z, 0, true);
+    this.vehicles = new Map(); this.vehId = 1;
+    if (G !== 'arena') for (const sp of this.world.vehicleSpots) this.addVehicle(sp.k, sp.x, sp.z, sp.ry, sp.y);
     for (const cr of this.world.crates) this.crates.set(cr.id, { id: cr.id, x: cr.x, y: cr.y, z: cr.z, sx: cr.sx, sz: cr.sz, tight: cr.tight, hex: cr.hex, opened: false, landAt: 0, q: 1 });
     this.relicTimes = br ? RELIC_TIMES.map((t) => t * this.speed) : [];
     this.phase = 'match'; this.t0 = performance.now(); this.time = 0; this.snapAcc = 0; this.ended = false; this.countdownAt = 0;
@@ -212,6 +215,27 @@ export class Server {
     teams.forEach((t, i) => { for (const a of t) a.team = i + 1; });
   }
   botLvl() { return this.ranked ? 3 : this.settings.botLevel; }
+  // ---------- Véhicules ----------
+  addVehicle(k, x, z, yaw, y) {
+    if (!VEH[k]) return null;
+    const W = this.world;
+    if (y == null) { const w = k === 'boat' ? waterSurface(W, x, z) : null; y = w != null ? w + 0.02 : W.groundAt(x, z); }
+    if (!Number.isFinite(y)) return null;
+    const v = newVehicle(this.vehId++, k, x, y, z, yaw);
+    this.vehicles.set(v.id, v);
+    return v;
+  }
+  vehInfo(v) { return [v.id, v.k, r2(v.x), r2(v.y), r2(v.z), r2(v.yaw), v.driver]; }
+  spawnVehicle(k, x, z, yaw) { // mode créatif
+    if (this.vehicles.size >= 80) return;
+    const v = this.addVehicle(k, x, z, yaw); if (v) this.broadcast({ t: 'vadd', v: this.vehInfo(v) });
+  }
+  releaseVeh(a) {
+    const v = this.vehicles.get(a.veh); a.veh = 0;
+    if (!v || v.driver !== a.id) return;
+    v.driver = 0;
+    this.broadcast({ t: 'veh', id: v.id, a: 0, s: [r2(v.x), r2(v.y), r2(v.z), r2(v.yaw)] });
+  }
   // ---------- Arène ----------
   startRound() {
     const A = this.arena, W = this.world, t = this.time;
@@ -275,7 +299,7 @@ export class Server {
     const S = this.settings, a = this.actors.get(c.actor);
     this.send(c.cid, { t: 'start', seed: this.seed, speed: this.speed, mode: this.game === 'sandbox' ? 1 : this.game === 'arena' ? S.aSize : S.mode, me: c.actor, actors: this.actorInfo, loot: [...this.loot.values()], time: this.time || 0,
       game: this.game, ranked: this.ranked, opts: { names: this.game === 'sandbox' ? S.names : 0, creative: this.game === 'sandbox' ? S.creative : 0 },
-      spawn: this.arena && a ? a.spawn : null, round: this.arena ? this.roundInfo() : null });
+      spawn: this.arena && a ? a.spawn : null, round: this.arena ? this.roundInfo() : null, veh: [...this.vehicles.values()].map((v) => this.vehInfo(v)) });
   }
 
   // ---------- Butin ----------
@@ -349,7 +373,31 @@ export class Server {
         if (a.st === 'dead') return;
         if ([m.x, m.y, m.z, m.yaw, m.pitch].every(Number.isFinite)) { a.x = m.x; a.y = m.y; a.z = m.z; a.yaw = m.yaw; a.pitch = m.pitch; }
         a.f = m.f | 0; a.w = clamp(m.w | 0, 0, WEAPON_IDS.length - 1); a.r = clamp(m.r | 0, 0, 3); a.gp = m.g || null;
+        if (a.veh && Array.isArray(m.v) && m.v[0] === a.veh && m.v.every(Number.isFinite)) {
+          const v = this.vehicles.get(a.veh); if (v) { [, v.x, v.y, v.z, v.yaw, v.pitch, v.roll] = m.v; }
+        }
         break;
+      case 'veh': { // monter / descendre d'un véhicule
+        const v = this.vehicles.get(m.id); if (!v) return;
+        if (m.on) {
+          if (a.st !== 'alive' || a.veh || v.driver || Math.hypot(v.x - a.x, v.z - a.z) > VEH[v.k].r + 4 || Math.abs(v.y - a.y) > 4) return;
+          v.driver = a.id; a.veh = v.id;
+          this.broadcast({ t: 'veh', id: v.id, a: a.id });
+        } else if (a.veh === v.id) {
+          if (Array.isArray(m.s) && m.s.length === 4 && m.s.every(Number.isFinite)) [v.x, v.y, v.z, v.yaw] = m.s;
+          this.releaseVeh(a);
+        }
+        break;
+      }
+      case 'ram': { // renversé par un véhicule
+        if (this.phase !== 'match' || a.st !== 'alive' || !a.veh) return;
+        const v = this.vehicles.get(a.veh), o = this.actors.get(m.v); if (!v || !o || o.st !== 'alive' || o.team === a.team || o.veh) return;
+        if (Math.hypot(o.x - v.x, o.z - v.z) > VEH[v.k].r + 3.5) return;
+        const now = this.time; o.ramT = o.ramT || {};
+        if (now - (o.ramT[a.id] || -9) < 0.8) return; o.ramT[a.id] = now;
+        this.damage(o, clamp((+m.s || 0) * 3.2, 15, 110), a, 'veh');
+        break;
+      }
       case 'hit': {
         if (this.phase !== 'match' || a.st !== 'alive') return;
         const v = this.actors.get(m.v); if (!v || v === a) return;
@@ -418,7 +466,7 @@ export class Server {
         else if (m.k === 'a' && AMMO[m.key]) items.push({ k: 'a', key: m.key, n: AMMO[m.key].pack * 3 });
         else if (m.k === 'i' && ITEMS[m.key]) items.push({ k: 'i', key: m.key, rar: 1, n: ITEMS[m.key].max });
         else if (m.k === 'r') items.push({ k: 'r', key: 'plaque', rar });
-        else if (m.k === 'v' && this.spawnVehicle) { this.spawnVehicle(m.key, a.x + Math.sin(a.yaw) * -4, a.z + Math.cos(a.yaw) * -4, a.yaw); return; }
+        else if (m.k === 'v' && VEH[m.key]) { const d = VEH[m.key].r + (m.key === 'heli' ? 6 : 3.5); this.spawnVehicle(m.key, a.x - Math.sin(a.yaw) * d, a.z - Math.cos(a.yaw) * d, a.yaw); return; }
         if (items.length) this.spawnAround(items, a.x - Math.sin(a.yaw) * 1.6, a.y, a.z - Math.cos(a.yaw) * 1.6, true);
         break;
       }
@@ -456,6 +504,7 @@ export class Server {
   }
   kill(v, att, w, head, noEcho) {
     if (v.st !== 'alive') return;
+    if (v.veh) this.releaseVeh(v);
     v.hp = 0; v.sh = 0;
     const t = this.time;
     const canEcho = !noEcho && (this.game === 'br' || this.game === 'ranked') && !v.echoUsed && w !== 'void' && w !== 'leave' && w !== 'storm' && t < this.schedule.phases[3].warn && this.phase === 'match';
@@ -587,7 +636,9 @@ export class Server {
       this.snapAcc = 0;
       const arr = [];
       for (const a of this.actors.values()) arr.push([a.id, r2(a.x), r2(a.y), r2(a.z), r2(a.yaw), r2(a.pitch), Math.ceil(a.hp), Math.ceil(a.sh), a.shMax, ST[a.st], a.f | 0, a.w | 0, a.r | 0, Math.floor(a.res), a.gp || 0]);
-      this.broadcast({ t: 's', time: Math.round(t * 1000) / 1000, a: arr });
+      const vh = [];
+      for (const v of this.vehicles.values()) if (v.driver) vh.push([v.id, r2(v.x), r2(v.y), r2(v.z), r2(v.yaw), r2(v.pitch), r2(v.roll)]);
+      this.broadcast(vh.length ? { t: 's', time: Math.round(t * 1000) / 1000, a: arr, vh } : { t: 's', time: Math.round(t * 1000) / 1000, a: arr });
     }
   }
   spawnRelic() {

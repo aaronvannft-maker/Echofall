@@ -16,9 +16,10 @@ import { Grass, buildWater, Motes } from './nature.js';
 import { FIRE_MAT } from './render.js';
 import { Effects } from './effects.js';
 import { PALETTES } from './settings.js';
+import { VEH, newVehicle, stepVehicle, makeVehicleMesh, poseVehicleMesh, seatPos, exitPos, restY } from './vehicles.js';
 
 const v3 = new THREE.Vector3();
-const KILL_TXT = { lava: 'a fondu dans la lave', void: 'est tombé dans le Vide', storm: 'a été dévoré par le Vide', leave: 'a quitté la partie', fade: "— son Écho s'est dissipé", disperse: 'a dispersé l’Écho de' };
+const KILL_TXT = { veh: 'a été renversé', lava: 'a fondu dans la lave', void: 'est tombé dans le Vide', storm: 'a été dévoré par le Vide', leave: 'a quitté la partie', fade: "— son Écho s'est dissipé", disperse: 'a dispersé l’Écho de' };
 
 export class Game {
   constructor(app, start, sharedWorld) {
@@ -94,6 +95,9 @@ export class Game {
     for (const c of this.world.crates) this.addCrate(c, false);
     this.shards = new Map();
     this.pings = []; this.revealed = new Map();
+    // --- véhicules ---
+    this.vehicles = new Map(); this.veh = null;
+    for (const d of start.veh || []) this.addVehicle(d);
 
     // --- joueur local ---
     this.body = makeBody(0, 190, 0); this.body.mode = 'ship';
@@ -123,6 +127,7 @@ export class Game {
   // Réapparition / début de manche : position imposée par le serveur, équipement éventuel
   applySpawn(m, first) {
     const b = this.body;
+    if (this.veh) this.leaveVehicle(false);
     b.x = m.x; b.y = m.y; b.z = m.z; b.vx = b.vy = b.vz = 0; b.mode = m.mode || 'walk'; b.onGround = false;
     if (Number.isFinite(m.yaw)) this.yaw = m.yaw;
     this.pitch = m.mode === 'fall' ? -0.6 : 0;
@@ -178,6 +183,8 @@ export class Game {
       case 'ping': this.onPing(m); break;
       case 'end': this.onEnd(m); break;
       case 'spawn': this.applySpawn(m); break;
+      case 'vadd': this.addVehicle(m.v); break;
+      case 'veh': this.onVeh(m); break;
       case 'round': this.onRound(m); break;
       case 'respawn': { const a = this.actors.get(m.id); if (a) { a.st = 'alive'; a.deadAt = 0; a.buf.length = 0; } break; }
     }
@@ -199,6 +206,114 @@ export class Game {
       if (a.buf.length > 30) a.buf.shift();
     }
     this.alive = alive; this.teamsAlive = teams.size;
+    if (m.vh) for (const e of m.vh) {
+      const v = this.vehicles.get(e[0]); if (!v || v === this.veh) continue;
+      v.buf.push({ t: m.time, x: e[1], y: e[2], z: e[3], yaw: e[4], pitch: e[5], roll: e[6] });
+      if (v.buf.length > 30) v.buf.shift();
+    }
+  }
+  // ---------- Véhicules ----------
+  addVehicle(d) {
+    const [id, k, x, y, z, yaw, driver] = d;
+    if (!VEH[k] || this.vehicles.has(id)) return;
+    const v = newVehicle(id, k, x, y, z, yaw); v.driver = driver || 0; v.buf = [];
+    v.mesh = makeVehicleMesh(k, id); this.scene.add(v.mesh);
+    poseVehicleMesh(v.mesh, v, 0, 0);
+    this.vehicles.set(id, v);
+  }
+  onVeh(m) {
+    const v = this.vehicles.get(m.id); if (!v) return;
+    const prev = v.driver;
+    v.driver = m.a || 0;
+    const pa = this.actors.get(prev); if (pa && pa.vehId === v.id) pa.vehId = 0;
+    const na = this.actors.get(v.driver); if (na) na.vehId = v.id;
+    if (Array.isArray(m.s) && v !== this.veh) { [v.x, v.y, v.z, v.yaw] = m.s; v.pitch = v.roll = 0; v.buf.length = 0; v.vy = 0; }
+    if (v.driver === this.me && this.veh !== v) this.enterVehicle(v);
+    else if (prev === this.me && v.driver !== this.me && this.veh === v) this.leaveVehicle(false);
+    if (v.driver === 0) { v.buf.length = 0; v.spd = 0; }
+  }
+  enterVehicle(v) {
+    if (this.meA.st !== 'alive') return;
+    const b = this.body;
+    this.veh = v; b.mode = 'veh'; b.vx = b.vy = b.vz = 0; b.gp = null;
+    this.use = null; this.ws.reload = 0; this.ws.ads = 0;
+    v.spd = 0; v.vx = v.vy = v.vz = 0; v.air = false; v.buf.length = 0;
+    this.yaw = v.yaw; this.pitch = -0.2;
+    this.audio.play('ui');
+    const k = (a) => this.keyName(a);
+    this.ui.tip(v.k === 'heli'
+      ? `Hélicoptère : ${k('forward')}${k('back')} avancer/reculer, ${k('left')}${k('right')} glisser, la vue oriente l'appareil, ${k('jump')} monter, ${k('crouch')} descendre. ${k('interact')} pour sortir.`
+      : `${VEH[v.k].name} : ${k('forward')} accélérer, ${k('back')} freiner / reculer, ${k('left')}${k('right')} tourner. ${k('interact')} pour sortir.`, 7);
+  }
+  // sortie du véhicule (send : prévenir l'hôte et garer le véhicule)
+  leaveVehicle(send = true) {
+    const v = this.veh; if (!v) return;
+    this.veh = null;
+    const b = this.body, p = exitPos(this.world, v);
+    b.x = p.x; b.y = p.y; b.z = p.z; b.vx = v.vx || -Math.sin(v.yaw) * v.spd * 0.3; b.vz = v.vz || -Math.cos(v.yaw) * v.spd * 0.3; b.vy = 0;
+    const g = this.world.groundAt(b.x, b.z);
+    b.mode = g === -Infinity || b.y - g > 4 ? 'fall' : 'walk'; b.onGround = false; b.airT = 0;
+    if (send) {
+      const ry = restY(this.world, v);
+      this.net.send({ t: 'veh', id: v.id, on: false, s: [v.x, Number.isFinite(ry) ? Math.min(v.y, ry) : v.y, v.z, v.yaw].map((n) => Math.round(n * 100) / 100) });
+    }
+    v.driver = 0; v.spd = 0; v.buf.length = 0;
+    this.ui.setPrompt(null);
+  }
+  updateDriving(dt, t, uiBlock) {
+    const I = this.input, v = this.veh, b = this.body;
+    const mv = I.move();
+    const inp = uiBlock ? { thr: 0, steer: 0, up: false, down: false, aimYaw: v.yaw, piloted: true }
+      : { thr: mv.y, steer: mv.x, up: I.down('jump'), down: I.down('crouch'), aimYaw: this.yaw, piloted: true };
+    const ev = stepVehicle(this.world, v, inp, dt);
+    if (ev.hit > 7) { this.audio.play('land', [v.x, v.y, v.z]); if (!this.settings.reduceMotion) this.shake = Math.min(0.6, this.shake + ev.hit * 0.02); }
+    if (ev.land > 8) this.audio.play('land', [v.x, v.y, v.z]);
+    const sp = seatPos(v); b.x = sp.x; b.y = sp.y; b.z = sp.z; b.vx = b.vz = b.vy = 0; b.onGround = true;
+    // percuter un adversaire
+    const spd = Math.abs(v.spd);
+    if (spd > 9 && v.k !== 'heli') {
+      const now = performance.now();
+      for (const a of this.actors.values()) {
+        if (a.id === this.me || a.team === this.myTeam || a.st === 'dead' || a.vehId) continue;
+        if (Math.hypot(a.pos.x - v.x, a.pos.z - v.z) < VEH[v.k].r + 1.1 && Math.abs(a.pos.y - v.y) < 2.2 && (!a.ramT || now - a.ramT > 900)) {
+          a.ramT = now; this.net.send({ t: 'ram', v: a.id, s: Math.round(spd) }); v.spd *= 0.75;
+          this.ui.hitmarker(); this.audio.play('hit');
+        }
+      }
+    }
+    if (v.y < P.voidY && !this.voidSent) { this.voidSent = true; this.net.send({ t: 'void' }); }
+    // sortir
+    this.ui.setPrompt(`Sortir : ${VEH[v.k].name} <small>${Math.round(Math.abs(v.spd) * 3.6)} km/h</small>`, this.input.lastDevice === 'touch' ? '' : this.input.lastDevice === 'pad' ? this.input.padLabel(this.input.padIdx('interact')) : this.input.keyLabel(this.settings.binds.interact));
+    if (I.touch) I.touch.showInteract(true);
+    if (!uiBlock && I.hit('interact')) this.leaveVehicle(true);
+  }
+  updateVehicles(dt, t) {
+    const rt = t - 0.11;
+    for (const v of this.vehicles.values()) {
+      if (v === this.veh) { poseVehicleMesh(v.mesh, v, dt, t); continue; }
+      if (v.driver && v.buf.length) {
+        const buf = v.buf; let i = buf.length - 1;
+        while (i > 0 && buf[i - 1].t > rt) i--;
+        const s1 = buf[i], s0 = buf[Math.max(0, i - 1)];
+        let k = s1.t === s0.t ? 1 : clamp((rt - s0.t) / (s1.t - s0.t), 0, 1);
+        if (rt > buf[buf.length - 1].t) k = 1;
+        v.x = lerp(s0.x, s1.x, k); v.y = lerp(s0.y, s1.y, k); v.z = lerp(s0.z, s1.z, k);
+        v.yaw = s0.yaw + angDiff(s0.yaw, s1.yaw) * k; v.pitch = lerp(s0.pitch, s1.pitch, k); v.roll = lerp(s0.roll, s1.roll, k);
+        if (v.k === 'heli') v.rotor = Math.min(1, v.rotor + dt / 1.8);
+      } else if (!v.driver) {
+        // véhicule garé : il retombe au sol (ou sur l'eau, ou dans le Vide si le secteur s'effondre)
+        if (v.k === 'heli') v.rotor = Math.max(0, v.rotor - dt / 3);
+        v.restT = (v.restT || 0) - dt;
+        if (v.restT <= 0) { v.restT = 0.25; v.rest = restY(this.world, v); }
+        if (v.y > v.rest + 0.02 || v.rest === -Infinity) {
+          v.vy = (v.vy || 0) - 22 * dt; v.y += v.vy * dt;
+          if (v.y <= v.rest) { v.y = v.rest; v.vy = 0; }
+        } else if (v.y < v.rest - 0.02) v.y += (v.rest - v.y) * Math.min(1, dt * 6);
+        v.pitch *= Math.exp(-3 * dt); v.roll *= Math.exp(-3 * dt);
+      }
+      v.mesh.visible = v.y > -300;
+      if (v.mesh.visible) poseVehicleMesh(v.mesh, v, dt, t);
+    }
   }
   onShot(m) {
     const a = this.actors.get(m.a);
@@ -499,11 +614,13 @@ export class Game {
   // ---------- Événements ----------
   onMyState(prev, st) {
     if (st === 'echo') {
+      if (this.veh) this.leaveVehicle(false);
       this.body.mode = 'echo'; this.body.vy = 3;
       this.audio.play('echo');
       this.ui.notify('MODE ÉCHO — récupère 3 éclats pour revenir !', 'echo', 4);
       this.ui.tip(this.input.lastDevice === 'touch' ? 'Mode Écho : Saut pour monter, Accroupi pour descendre.' : `Mode Écho : ${this.keyName('echoUp')} pour monter, ${this.keyName('echoDown')} pour descendre (modifiable dans Paramètres).`, 6);
     } else if (st === 'dead') {
+      if (this.veh) this.leaveVehicle(false);
       this.dead = true; this.body.mode = 'walk';
       this.use = null; this.ws.reload = 0;
       if (this.mode === 'sandbox') this.ui.notify('ÉLIMINÉ · réapparition dans 4 s', 'warn', 3.5);
@@ -674,6 +791,7 @@ export class Game {
 
     // --- acteurs distants ---
     this.updateActors(dt, t);
+    this.updateVehicles(dt, t);
     this.updateWorldVisuals(dt, t);
     this.fx.update(dt);
     this.updateCamera(dt);
@@ -697,6 +815,7 @@ export class Game {
       this.sendState(dt, t);
       return;
     }
+    if (this.veh) { this.updateDriving(dt, t, uiBlock); this.sendState(dt, t); return; }
     // déplacements
     const mv = I.move();
     let sprint = I.down('sprint');
@@ -824,13 +943,19 @@ export class Game {
       const p = c.mesh.position; const d = Math.hypot(p.x - b.x, p.y + 0.5 - (b.y + 0.8), p.z - b.z);
       if (d < 2.8 && d - 0.5 < bs) { bs = d - 0.5; best = c; bkind = 'crate'; }
     }
+    for (const v of this.vehicles.values()) {
+      if (v.driver || !v.mesh.visible) continue;
+      const d = Math.hypot(v.x - b.x, v.z - b.z), dy = Math.abs(v.y + 0.6 - (b.y + 0.8));
+      if (d < VEH[v.k].r + 2.2 && dy < 2.6 && d - 1 < bs) { bs = d - 1; best = v; bkind = 'veh'; }
+    }
     if (best) {
-      const label = bkind === 'crate' ? (best.relic ? '<b class="r3">Ouvrir le Reliquaire</b>' : 'Ouvrir la capsule') : this.lootLabel(best.d);
+      const label = bkind === 'veh' ? `${VEH[best.k].icon} ${VEH[best.k].verb}` : bkind === 'crate' ? (best.relic ? '<b class="r3">Ouvrir le Reliquaire</b>' : 'Ouvrir la capsule') : this.lootLabel(best.d);
       const full = bkind === 'loot' && !this.canTake(best.d);
       this.ui.setPrompt(full ? `${label} <small>— inventaire plein</small>` : label, this.input.lastDevice === 'touch' ? '' : this.input.lastDevice === 'pad' ? this.input.padLabel(this.input.padIdx('interact')) : this.input.keyLabel(this.settings.binds.interact));
       if (I.touch) I.touch.showInteract(!full);
       if (I.hit('interact') && !full) {
-        if (bkind === 'crate') { const cr = this.crates.get(best.d.id); if (cr && cr.relic && !cr.counted) { cr.counted = true; this.ms.relics++; } this.net.send({ t: 'open', id: best.d.id }); }
+        if (bkind === 'veh') { if (!best.req || performance.now() - best.req > 800) { best.req = performance.now(); this.net.send({ t: 'veh', id: best.id, on: true }); } }
+        else if (bkind === 'crate') { const cr = this.crates.get(best.d.id); if (cr && cr.relic && !cr.counted) { cr.counted = true; this.ms.relics++; } this.net.send({ t: 'open', id: best.d.id }); }
         else if (!best.req || performance.now() - best.req > 800) { best.req = performance.now(); this.net.send({ t: 'take', id: best.d.id }); }
       }
     } else { this.ui.setPrompt(null); if (I.touch) I.touch.showInteract(false); }
@@ -867,7 +992,10 @@ export class Game {
     if (ws.cd > 0 && this.activeKey() !== 'fists') f |= F.fire; if (ws.ads > 0.5) f |= F.ads; if (this.use) f |= F.heal;
     const w = this.activeW();
     const r = (v) => Math.round(v * 100) / 100;
-    this.net.send({ t: 'st', x: r(b.x), y: r(b.y), z: r(b.z), yaw: r(this.yaw), pitch: r(this.pitch), f, w: w ? WEAPON_IDS.indexOf(w.key) : 0, r: w ? w.rarity : 0, g: b.gp ? [r(b.gp.x), r(b.gp.y), r(b.gp.z)] : 0 });
+    const V = this.veh;
+    if (V) { f = F.veh | (VEH[V.k].sit ? F.crouch : 0); }
+    this.net.send({ t: 'st', x: r(b.x), y: r(b.y), z: r(b.z), yaw: r(V ? V.yaw : this.yaw), pitch: r(this.pitch), f, w: V ? 0 : w ? WEAPON_IDS.indexOf(w.key) : 0, r: w ? w.rarity : 0, g: b.gp ? [r(b.gp.x), r(b.gp.y), r(b.gp.z)] : 0,
+      v: V ? [V.id, r(V.x), r(V.y), r(V.z), r(V.yaw), r(V.pitch), r(V.roll)] : 0 });
   }
 
   updateSpectate(dt) {
@@ -925,7 +1053,8 @@ export class Game {
       const far = this.camera.position.distanceToSquared(a.pos) > 110 * 110;
       a.animAcc = (a.animAcc || 0) + dt;
       if (!far || (this.frameN + a.id) % 3 === 0) {
-        av.animate(a.animAcc, { spd: a.spd, pitch: a.pitch, turn: a.turn, fall: !!fall, glide: !!glide, crouch: !!crouch, vy: a.vy, armed: a.w > 0 && !isEcho, dead: a.st === 'dead' });
+        const inVeh = !!(a.f & F.veh);
+        av.animate(a.animAcc, { spd: inVeh ? 0 : a.spd, pitch: inVeh ? 0 : a.pitch, turn: inVeh ? 0 : a.turn, fall: !!fall, glide: !!glide, crouch: !!crouch, vy: a.vy, armed: a.w > 0 && !isEcho, dead: a.st === 'dead' });
         a.animAcc = 0;
       }
       if (isEcho) g.position.y += Math.sin(now * 2 + a.id) * 0.15;
@@ -1015,15 +1144,17 @@ export class Game {
     if (me.st === 'dead') {
       const a = this.actors.get(this.spectate);
       if (a) third = { x: a.pos.x, y: a.pos.y + 1.6, z: a.pos.z, dist: 4.5 };
-    } else if (b.mode === 'ship') { const p = shipPos(this.path, this.time()); third = { x: p.x, y: p.y + 4, z: p.z, dist: 60 }; }
+    } else if (this.veh) { const V = VEH[this.veh.k]; third = { x: this.veh.x, y: this.veh.y + V.camY, z: this.veh.z, dist: V.cam }; }
+    else if (b.mode === 'ship') { const p = shipPos(this.path, this.time()); third = { x: p.x, y: p.y + 4, z: p.z, dist: 60 }; }
     else if (b.mode === 'fall' || b.mode === 'glide') third = { x: b.x, y: b.y + 1.6, z: b.z, dist: 6 };
     this.myAv.group.visible = !!third && me.st !== 'dead' && b.mode !== 'ship';
     if (this.myAv.group.visible) {
       const g = this.myAv.group; g.position.set(b.x, b.y, b.z);
       const turn = angDiff(this.myYawPrev ?? this.yaw, this.yaw) / Math.max(dt, 1e-3); this.myYawPrev = this.yaw;
       this.myTurn = (this.myTurn || 0) + (turn - (this.myTurn || 0)) * Math.min(1, dt * 6);
-      g.rotation.set(0, this.yaw, 0); this.myAv.glider.visible = b.mode === 'glide';
-      this.myAv.animate(dt, { spd: Math.hypot(b.vx, b.vz), pitch: this.pitch, turn: this.myTurn, fall: b.mode === 'fall', glide: b.mode === 'glide', crouch: false, vy: b.vy, armed: false, dead: false });
+      g.rotation.set(0, this.veh ? this.veh.yaw : this.yaw, 0); this.myAv.glider.visible = b.mode === 'glide';
+      if (this.veh) g.position.y -= VEH[this.veh.k].sit ? 0.05 : 0;
+      this.myAv.animate(dt, { spd: this.veh ? 0 : Math.hypot(b.vx, b.vz), pitch: this.veh ? 0 : this.pitch, turn: this.veh ? 0 : this.myTurn, fall: b.mode === 'fall', glide: b.mode === 'glide', crouch: !!(this.veh && VEH[this.veh.k].sit), vy: this.veh ? 0 : b.vy, armed: false, dead: false });
     }
     if (third) {
       const f = this.forward(new THREE.Vector3());

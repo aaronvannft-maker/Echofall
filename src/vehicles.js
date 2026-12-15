@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { getModel } from './assets.js';
 
 export const VEH = {
-  car: { name: 'Tout-terrain', verb: 'Conduire', icon: '🚙', r: 1.25, half: 1.05, max: 30, rev: 9, acc: 12, brake: 24, turn: 1.75, seat: [0, 0.55, 0.1], cam: 7, camY: 2.2, hideDriver: true },
-  boat: { name: 'Bateau', verb: 'Piloter', icon: '🚤', r: 1.2, half: 1.1, max: 31, rev: 7, acc: 11, brake: 13, turn: 1.45, seat: [0, 0.45, 0.9], cam: 7.5, camY: 2.4, hideDriver: false },
-  heli: { name: 'Hélicoptère', verb: 'Piloter', icon: '🚁', r: 1.9, half: 0, max: 34, rev: 0, acc: 0, brake: 0, turn: 0, seat: [0, 0.55, -0.35], cam: 11, camY: 3.2, hideDriver: true, ceil: 165 },
+  car: { name: 'Voiture', verb: 'Conduire la voiture', icon: '🚙', r: 1.25, half: 1.05, max: 30, rev: 9, acc: 12, brake: 24, turn: 1.75, seat: [-0.42, 0.3, 0.15], cam: 8, camY: 2.7, sit: true },
+  boat: { name: 'Bateau', verb: 'Piloter le bateau', icon: '🚤', r: 1.2, half: 1.1, max: 31, rev: 7, acc: 11, brake: 13, turn: 1.45, seat: [0, 0.6, 0.35], cam: 7.5, camY: 2.4, sit: false },
+  heli: { name: 'Hélicoptère', verb: "Piloter l'hélicoptère", icon: '🚁', r: 1.9, half: 0, max: 34, rev: 0, acc: 0, brake: 0, turn: 0, seat: [0, 0.4, -0.55], cam: 11, camY: 3.2, sit: true, ceil: 165 },
 };
 export const VEH_KEYS = Object.keys(VEH);
 const angDiff = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -203,9 +203,10 @@ function fromGLB(name, len) {
   return wrap;
 }
 
-function carModel() {
+const CARS = ['suv', 'sedan', 'suv_luxury'];
+function carModel(id) {
   const g = new THREE.Group();
-  const real = fromGLB('suv', 4.3);
+  const real = fromGLB(CARS[(id | 0) % CARS.length], 4.3) || fromGLB('suv', 4.3);
   if (real) { g.add(real); return g; }
   g.add(box(2, 0.7, 4.2, 0, 0.75, 0, '#e8573c'), box(1.8, 0.7, 2.2, 0, 1.45, 0.3, '#2b2440'), box(1.84, 0.12, 2.3, 0, 1.85, 0.3, '#e8573c'));
   for (const [x, z] of [[-0.95, -1.3], [0.95, -1.3], [-0.95, 1.3], [0.95, 1.3]]) { const w = cyl(0.42, 0.42, 0.32, x, 0.42, z, '#222', 12); w.rotation.z = Math.PI / 2; g.add(w); }
@@ -244,8 +245,8 @@ function heliModel() {
   g.userData.rotor = rotor; g.userData.tail = tail;
   return g;
 }
-export function makeVehicleMesh(k) {
-  const inner = k === 'car' ? carModel() : k === 'boat' ? boatModel() : heliModel();
+export function makeVehicleMesh(k, id) {
+  const inner = k === 'car' ? carModel(id) : k === 'boat' ? boatModel() : heliModel();
   const g = new THREE.Group(); g.add(inner);
   g.userData.inner = inner; g.userData.rotor = inner.userData.rotor; g.userData.tail = inner.userData.tail;
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });

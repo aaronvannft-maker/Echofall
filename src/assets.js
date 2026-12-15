@@ -15,12 +15,14 @@ export const CHAR_VARIANTS = [
 export const GUN_MODEL = {
   aiguille: ['blaster_h', 0.42], ruche: ['blaster_j', 0.55], strate: ['blaster_d', 0.8], eventail: ['blaster_m', 0.66],
   lancier: ['blaster_e', 1.08], refracteur: ['blaster_q', 0.72], orage: ['blaster_i', 0.7],
+  tonnerre: ['blaster_b', 0.46], faucheuse: ['blaster_p', 0.95], vigie: ['blaster_f', 1.15],
 };
 const STATIC = [
   'tree_oak', 'tree_fat', 'tree_pine', 'tree_pine_tall', 'tree_dark', 'tree_autumn',
   'bush', 'bush_large', 'rock_tall', 'rock_small', 'crystal', 'crystal_rock',
   'stump', 'flower_red', 'mushroom_red', 'crate', 'chest', 'cargo_ship', 'grenade',
   'barrel', 'barrels', 'campfire', 'column', 'column_broken', 'fence', 'tent', 'log', 'generator', 'obelisk', 'rock_large', 'tree_palm',
+  'suv', 'sedan', 'suv_luxury',
 ];
 export const CHAR_H = 1.86; // taille d'un voyageur (m)
 

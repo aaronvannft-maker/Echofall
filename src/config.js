@@ -1,5 +1,5 @@
 // ECHOFALL — configuration centrale du jeu
-export const VERSION = '1.6';
+export const VERSION = '1.7';
 // Date de build lisible (heure de Paris), ex. « 14/12 20:41 »
 export const BUILD = (() => {
   try {
@@ -60,9 +60,16 @@ export const WEAPONS = {
     desc: 'Rayon continu : plus tu restes sur ta cible, plus il chauffe (jusqu’à x1.9).' },
   orage: { name: 'Orage', cls: 'Lance-orbes', ammo: 'energy', ammoPer: 5, dmg: 80, splash: 5, rpm: 55, auto: false, mag: 3, reload: 3.0, hip: 0.01, ads: 0.004, range: 200, head: 1, recoil: 0.08, zoom: 1.3, proj: { speed: 55, grav: 6 }, move: 0.9, special: true,
     desc: 'Arme de Reliquaire. Orbe explosif à zone d’effet (5 m).' },
+  tonnerre: { name: 'Tonnerre', cls: 'Revolver', ammo: 'light', dmg: 44, rpm: 150, auto: false, mag: 6, reload: 2.0, hip: 0.03, ads: 0.004, range: 120, head: 2.0, recoil: 0.05, zoom: 1.35, move: 1,
+    desc: 'Six coups lourds. Deux balles bien placées suffisent.' },
+  faucheuse: { name: 'Faucheuse', cls: 'Mitrailleuse', ammo: 'heavy', dmg: 16, rpm: 760, auto: true, mag: 60, reload: 3.6, hip: 0.05, ads: 0.013, range: 140, head: 1.5, recoil: 0.008, zoom: 1.5, move: 0.85,
+    desc: 'Chargeur de 60. Lente à recharger, impossible à arrêter en rafale.' },
+  vigie: { name: 'Vigie', cls: 'Fusil de tireur', ammo: 'heavy', dmg: 41, rpm: 210, auto: false, mag: 10, reload: 2.4, hip: 0.05, ads: 0.0025, range: 260, head: 1.9, recoil: 0.03, zoom: 2.6, move: 0.92,
+    desc: 'Semi-automatique à longue portée, viseur x2,6. Punit ceux qui restent à découvert.' },
 };
-export const WEAPON_KEYS = ['aiguille', 'ruche', 'strate', 'eventail', 'lancier', 'refracteur', 'orage'];
-export const WEAPON_IDS = ['fists', ...WEAPON_KEYS];
+// (nouvelles armes ajoutées à la fin : les numéros des anciennes ne changent pas sur le réseau)
+export const WEAPON_KEYS = ['aiguille', 'tonnerre', 'ruche', 'strate', 'faucheuse', 'eventail', 'vigie', 'lancier', 'refracteur', 'orage'];
+export const WEAPON_IDS = ['fists', 'aiguille', 'ruche', 'strate', 'eventail', 'lancier', 'refracteur', 'orage', 'tonnerre', 'faucheuse', 'vigie'];
 
 export const ITEMS = {
   pansement: { name: 'Pansement', kind: 'heal', hp: 20, time: 2.2, max: 8, color: '#ff8fa3', icon: '✚', desc: '+20 PV (2,2 s)' },
@@ -118,7 +125,7 @@ export const PLAYER_COLORS = ['#5ef2ff', '#ff6b8b', '#ffd166', '#7cff9b', '#b388
   '#a9e34b', '#e599f7', '#63e6be', '#ffa8a8'];
 
 // Flags d'état réseau
-export const F = { crouch: 1, slide: 2, fall: 4, glide: 8, ship: 16, grapple: 32, fire: 64, ads: 128, heal: 256 };
+export const F = { crouch: 1, slide: 2, fall: 4, glide: 8, ship: 16, grapple: 32, fire: 64, ads: 128, heal: 256, veh: 512 };
 export const ST = { alive: 0, echo: 1, dead: 2 };
 export const ST_NAMES = ['alive', 'echo', 'dead'];
 

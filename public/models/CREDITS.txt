@@ -6,7 +6,8 @@ voir CC0-1.0.txt. Aucune attribution n'est exigée ; nous créditons quand même
 Auteurs :
 - Kenney (https://www.kenney.nl) — CC0 1.0
   packs Mini Characters (personnages), Blaster Kit (armes, grenade),
-  Nature Kit (arbres, buissons, rochers, fleurs…), Space Kit (vaisseau, roches)
+  Nature Kit (arbres, buissons, rochers, fleurs…), Space Kit (vaisseau, roches),
+  Car Kit (voitures)
 - Quaternius (https://quaternius.com) — CC0 1.0
   modèles et accessoires low-poly
 

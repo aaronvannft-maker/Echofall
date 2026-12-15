@@ -88,6 +88,8 @@ const HOWTO = `
 <div class="card"><b>⚓ L'Ancre</b><p>Grappin à 2 charges (recharge 9 s). Vise une surface à moins de 60 m pour t'y projeter : fuir un secteur qui tombe, prendre un toit, surprendre un ennemi.</p></div>
 <div class="card"><b>◉ La Résonance</b><p>Ta jauge se remplit avec le temps, les dégâts et les éliminations. À 100 %, lance une <b>Pulsation</b> qui révèle les ennemis à 75 m pendant 6 s… mais ils sauront qu'ils sont repérés et verront ta position.</p></div>
 <div class="card"><b>⬆ Les Courants</b><p>Les colonnes de vent turquoise te soulèvent dans les airs et rouvrent ton planeur : parfait pour traverser la carte.</p></div>
+<div class="card"><b>🚙 Véhicules</b><p>Voitures sur les routes et en ville, bateaux aux pontons des lagons, hélicoptères sur les héliports. Approche-toi et interagis pour monter (et pour descendre). À pleine vitesse, une voiture <b>renverse</b> les ennemis.</p></div>
+<div class="card"><b>🎮 Modes de jeu</b><p>Dans le salon, l'hôte choisit : <b>Battle royale</b>, <b>Classé</b> (rangs Bronze → ECHOMASTER, skins exclusifs), <b>Arène</b> 1v1 à 4v4 en manches, ou <b>Bac à sable</b> (réapparition, mode créatif).</p></div>
 <div class="card"><b>✦ Fusion & Reliquaires</b><p>Ramasse une arme <b>identique et de même rareté</b> que la tienne pour la <b>fusionner</b> au niveau supérieur. Deux <b>Reliquaires</b> dorés tombent pendant la partie : butin légendaire et l'arme <b>Orage</b>.</p></div>
 </div>
 <h3>Mouvement</h3>
@@ -572,7 +574,7 @@ export class UI {
     this.hud = h;
     const big = document.createElement('div'); big.id = 'bigmap';
     big.innerHTML = `<button class="x-close" data-close aria-label="Fermer la carte">✕</button><div class="bm-wrap"><canvas width="900" height="900"></canvas><div class="bm-side"><h3>Carte de l'archipel</h3><div class="legend">
-      <span><i style="background:var(--warn)"></i>Secteur instable</span><span><i style="border:2px solid #ffc24a"></i>Le Cœur</span><span><i class="cy"></i>Courant ascendant</span><span><i class="gd"></i>Reliquaire</span></div>
+      <span><i style="background:var(--warn)"></i>Secteur instable</span><span><i style="border:2px solid #ffc24a"></i>Le Cœur</span><span><i class="cy"></i>Courant ascendant</span><span><i class="gd"></i>Reliquaire</span><span>▰ ⛵ ✈ Véhicules</span></div>
       <div class="sched"></div><p class="muted">Touche/clique la carte pour poser un repère.</p><button class="btn" data-close>Fermer</button></div></div>`;
     this.root.appendChild(big); this.big = big;
     big.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { if (this.mapOpen) this.toggleMap(this.app.game); }));
@@ -846,6 +848,7 @@ export class UI {
       const p = shipPos(g.path, t); ctx.fillStyle = '#ff7ae0'; ctx.beginPath(); ctx.arc(ox + p.x * s, oy + p.z * s, 5, 0, 7); ctx.fill();
     }
     const dot = (x, z, col, r, sym) => { const px = ox + x * s, py = oy + z * s; if (sym) { ctx.fillStyle = col; ctx.font = `700 ${r * 2.4}px Fredoka, system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(sym, px, py); ctx.textBaseline = 'alphabetic'; } else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill(); } };
+    if (g.vehicles) for (const v of g.vehicles.values()) if (!v.driver && v.mesh.visible && (big || Math.hypot(v.x - g.body.x, v.z - g.body.z) < 260)) dot(v.x, v.z, '#e9f4ff', big ? 7 : 5, v.k === 'heli' ? '✈' : v.k === 'boat' ? '⛵' : '▰');
     for (const c of g.crates.values()) if (c.relic && !c.opened) dot(c.d.x, c.d.z, '#ffc24a', big ? 9 : 6, '✦');
     for (const sh of g.shards.values()) if (sh.d.owner === g.me) dot(sh.d.x, sh.d.z, '#9ff6ff', big ? 7 : 5, '✧');
     for (const p of g.pings) dot(p.x, p.z, p.k === 'enemy' ? (PALETTES[this.settings.colorblind] || PALETTES.none).enemy : p.color, big ? 8 : 5, p.k === 'wp' ? '⬇' : '◆');
