@@ -422,3 +422,31 @@ body.touch .notify { top: 30%; }
 .lk-card.pad-focus { transform: translateY(-4px); }
 .pad-status { border: 3px solid rgba(255,255,255,.2); border-radius: 14px; padding: 8px 12px; background: rgba(14,6,36,.45); }
 .pad-status.on { border-color: rgba(124,255,155,.6); }
+
+/* ===== Menu principal : tient en entier sur un téléphone en paysage ===== */
+#scr-main { overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 460px) and (orientation: landscape) {
+  #scr-main { justify-content: flex-start; gap: 6px; padding: 6px 10px; }
+  #scr-main .logo h1 { font-size: 34px; -webkit-text-stroke: 3px var(--ink); text-shadow: 0 3px 0 var(--ink); margin: 0; line-height: 1; }
+  #scr-main .logo p { font-size: 9px; letter-spacing: .25em; margin: 2px 0 0; }
+  #scr-main .menu-grid { grid-template-columns: minmax(200px, 1fr) minmax(250px, 1.3fr); gap: 8px; width: min(720px, 100%); }
+  #scr-main .panel { padding: 8px 10px; gap: 4px; border-radius: 16px; }
+  #scr-main .lvl-card { padding: 5px 8px; min-height: 0; }
+  #scr-main .lvl-card * { font-size: 11px; }
+  #scr-main label { font-size: 10px; margin: 2px 0 0; }
+  #scr-main input { padding: 6px 9px; font-size: 14px; }
+  #scr-main .swatches { gap: 4px; display: flex; flex-wrap: wrap; }
+  #scr-main .swatches button, #scr-main .swatches .sw { width: 22px; height: 22px; }
+  #scr-main .actions { gap: 6px; }
+  #scr-main .btn.big { padding: 7px 12px 8px; }
+  #scr-main .btn.big b { font-size: 16px; }
+  #scr-main .btn.big small { font-size: 10px; }
+  #scr-main .row3 { grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  #scr-main .row3 .btn { font-size: 9px; letter-spacing: 0; padding: 6px 2px; border-radius: 11px; overflow-wrap: anywhere; }
+  #scr-main .foot { font-size: 10px; margin-top: 2px; }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  #scr-main .logo p, #scr-main .foot { display: none; }
+  #scr-main .logo h1 { font-size: 28px; }
+  #scr-main .lvl-card { display: none; }
+}

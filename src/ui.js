@@ -141,9 +141,8 @@ export class UI {
           <div class="swatches" id="swatches"></div>
         </div>
         <div class="panel actions">
-          <button class="btn primary big" data-act="solo"><b>▶ Partie rapide</b><small>Toi contre 19 bots, tout de suite</small></button>
-          <button class="btn big blue" data-act="host"><b>⊕ Créer un salon</b><small>Joue avec tes amis (PC & mobile)</small></button>
-          <button class="btn big pink" data-act="join"><b>⇥ Rejoindre un salon</b><small>Avec un code à 5 lettres</small></button>
+          <button class="btn primary big" data-act="host"><b>⊕ Créer un salon</b><small>Battle royale, classé, arène, bac à sable…</small></button>
+          <button class="btn big pink" data-act="join"><b>⇥ Rejoindre un salon</b><small>Avec le code à 5 lettres d'un ami</small></button>
           <div class="row3">
             <button class="btn hl" data-act="locker">Casier</button>
             <button class="btn blue" data-act="profile">Profil & défis</button>

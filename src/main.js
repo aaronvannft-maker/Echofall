@@ -25,6 +25,7 @@ import { Showcase } from './showcase.js';
 import { skinById } from './skins.js';
 import { makeAvatar } from './render.js';
 import { PLAYER_COLORS } from './config.js';
+import { applyFavicon } from './favicon.js';
 
 // Empêche tout zoom de page sur mobile (iOS ignore user-scalable=no) : pincement, double-tap, gestes Safari.
 // - Contrôles du jeu (zones tactiles, boutons, canvas 3D) : 100 % pointer events, donc on annule toute action tactile par défaut.
@@ -96,6 +97,7 @@ const LOCAL = params.has('local');
 
 class App {
   constructor() {
+    applyFavicon();
     this.settings = loadSettings();
     this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.quality !== 'low', powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.NoToneMapping;
@@ -350,9 +352,11 @@ class App {
       this.host = LOCAL ? new BCHost(this.server, this.server.code) : new PeerHost(this.server, this.server.code, this.settings);
       await this.host.start();
     } catch (e) {
-      this.cleanup(); this.ui.show('main');
-      alert('Impossible d’ouvrir le salon en ligne : ' + (e.message || e.type || e) + '\nTu peux toujours lancer une partie rapide hors ligne.');
-      return;
+      // pas de réseau : on garde un salon hors ligne (contre des bots)
+      console.warn('salon en ligne impossible', e);
+      if (this.host) { try { this.host.close && this.host.close(); } catch (er) { /* ignore */ } this.host = null; }
+      this.server.code = '';
+      setTimeout(() => this.ui.notify('Hors ligne : salon local contre des bots', 'small', 4), 600);
     }
     this.net = new LoopbackNet(this.server); this.bindNet();
     this.hello();
