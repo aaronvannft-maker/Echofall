@@ -199,7 +199,7 @@ export class UI {
         <div class="cfg-sec" data-sec="ranked">
           <div class="rk-card" id="rk-card"></div>
           <label>Taille des équipes</label><div class="seg" data-cfg="mode"><button data-v="1">Solo</button><button data-v="2">Duo</button><button data-v="3">Trio</button></div>
-          <p class="muted small">On cherche pendant 30 s d'autres joueurs classés, en priorité ceux de cote ELO proche, puis des bots réglés sur la cote du salon complètent la partie (30 participants). Carte et anomalie tirées au hasard. L'ELO se gagne en restant en vie, en éliminant et en finissant Top 20, 15, 10 ou 1.</p>
+          <p class="muted small">On cherche pendant 30 s d'autres joueurs classés, en priorité ceux de cote ELO proche, puis des bots complètent la partie (30 participants) : plus la cote des joueurs est haute, plus les bots sont forts (vision, réflexes, précision). Carte et anomalie tirées au hasard. L'ELO se gagne en restant en vie, en éliminant et en finissant Top 20, 15, 10 ou 1.</p>
         </div>
         <div class="cfg-sec" data-sec="arena">
           <label>Format</label><div class="seg" data-cfg="aSize"><button data-v="1">1v1</button><button data-v="2">2v2</button><button data-v="3">3v3</button><button data-v="4">4v4</button></div>
@@ -229,7 +229,7 @@ export class UI {
     <section id="scr-locker" class="screen sc">
       <div class="panel lk-panel">
         <div class="lk-head"><h2>Casier</h2><span class="muted" id="lk-count"></span></div>
-        <div class="tabs lk-tabs" id="lk-tabs"><button data-lkt="skin">Skins</button><button data-lkt="ws">Armes</button><button data-lkt="knife">Couteaux</button><button data-lkt="gloves">Gants</button><button data-lkt="glider">Planeurs</button></div>
+        <div class="tabs lk-tabs" id="lk-tabs"><button data-lkt="skin">Skins</button><button data-lkt="ws">Armes</button><button data-lkt="gloves">Gants</button><button data-lkt="glider">Planeurs</button></div>
         <div class="lk-wsel hidden" id="lk-wsel"></div>
         <div class="lk-grid" id="lk-grid"></div>
       </div>
@@ -320,7 +320,7 @@ export class UI {
     this.menus.classList.toggle('on', !!name);
     this.current = name;
     if (name === 'settings') this.renderSettings();
-    if (name === 'locker') { this.lkTab = this.lkTabNext || 'skin'; this.lkTabNext = null; this.lkSel = this.lkEquipped(); this.renderLocker(); }
+    if (name === 'locker') { this.lkTab = this.lkTabNext || 'skin'; if (this.lkTab === 'knife') { this.lkTab = 'ws'; this.lkWeapon = 'melee'; } this.lkTabNext = null; this.lkSel = this.lkEquipped(); this.renderLocker(); }
     if (name === 'shop') { this.shTab = this.shTabNext || 'skins'; this.shTabNext = null; this.shSel = null; this.renderShop(); }
     if (name === 'profile') this.renderProfile();
     if (name === 'main') { this.renderLevelCard(); this.accStatus(); this.renderCoins(); }
@@ -431,7 +431,9 @@ export class UI {
     this.accStatus();
   }
   // ===== Casier : skins, planeurs, gants =====
-  lkEquipped(tab = this.lkTab) {
+  // onglet effectif : dans « Armes », la catégorie Mêlée liste les couteaux (Poings si aucun)
+  lkKind() { const t = this.lkTab || 'skin'; return t === 'knife' || (t === 'ws' && this.lkWeapon === 'melee') ? 'knife' : t; }
+  lkEquipped(tab = this.lkKind()) {
     const s = this.settings, P = this.app.progress;
     if (tab === 'ws') return P.p.equip.ws[this.lkWeapon || 'aiguille'] | 0;
     if (tab === 'knife') return P.knife ? P.knife.id : 0;
@@ -450,18 +452,22 @@ export class UI {
   // vignette d'un objet cosmétique (rendue à la demande, voir main.js renderThumb)
   cosThumb(key) { return this.app.skinThumb(key) || ''; }
   renderLocker() {
-    const P = this.app.progress, s = this.settings, tab = this.lkTab || 'skin';
+    const P = this.app.progress, s = this.settings, tabRaw = this.lkTab || 'skin';
     if (!this.lkWeapon) this.lkWeapon = 'aiguille';
+    const tab = this.lkKind();
     if (this.lkSel == null) this.lkSel = this.lkEquipped();
     $('#lk-tabs').querySelectorAll('[data-lkt]').forEach((b) => {
-      b.classList.toggle('on', b.dataset.lkt === tab);
+      b.classList.toggle('on', b.dataset.lkt === tabRaw);
       b.onclick = () => { if (this.lkTab === b.dataset.lkt) return; this.lkTab = b.dataset.lkt; this.lkSel = this.lkEquipped(); this.click(); this.renderLocker(); this.app.updateShowcase(); };
     });
     // onglet Armes : choix de l'arme
-    const wsel = $('#lk-wsel'); wsel.classList.toggle('hidden', tab !== 'ws');
-    if (tab === 'ws') {
-      const keys = WEAPON_KEYS.filter((k) => k !== 'fists');
-      wsel.innerHTML = keys.map((k) => { const n = WSKINS.filter((w) => w.w === k && P.ownsWs(w.id)).length; return `<button data-wk="${k}" class="${k === this.lkWeapon ? 'on' : ''}">${esc(WEAPONS[k].name)}${n ? `<small>${n}</small>` : ''}</button>`; }).join('');
+    const wsel = $('#lk-wsel'); wsel.classList.toggle('hidden', tabRaw !== 'ws');
+    if (tabRaw === 'ws') {
+      const keys = ['melee', ...WEAPON_KEYS.filter((k) => k !== 'fists')];
+      wsel.innerHTML = keys.map((k) => {
+        const n = k === 'melee' ? KNIVES.filter((x) => P.knifeUnlocked(x)).length : WSKINS.filter((w) => w.w === k && P.ownsWs(w.id)).length;
+        return `<button data-wk="${k}" class="${k === this.lkWeapon ? 'on' : ''}${k === 'melee' ? ' melee' : ''}">${k === 'melee' ? '★ Mêlée' : esc(WEAPONS[k].name)}${n ? `<small>${n}</small>` : ''}</button>`;
+      }).join('');
       wsel.querySelectorAll('[data-wk]').forEach((b) => b.addEventListener('click', () => { this.lkWeapon = b.dataset.wk; this.lkSel = this.lkEquipped(); this.click(); this.renderLocker(); this.app.updateShowcase(); }));
     }
     const gearOk = (d) => P.level >= (d.lvl || 1);
@@ -481,7 +487,7 @@ export class UI {
     } else if (tab === 'knife') {
       items = [{ id: 0, base: true, rar: 'commun' }, ...KNIVES.slice().sort((a, b) => KNIFE_KEYS.indexOf(a.type) - KNIFE_KEYS.indexOf(b.type) || (b.lvl ? 1 : 0) - (a.lvl ? 1 : 0))];
       ok = (k) => k.base || P.knifeUnlocked(k); thumb = (k) => (k.base ? 'h' + (s.gloves | 0) : 'k' + k.id); rarOf = (k) => COS_RAR[k.rar];
-      nameOf = (k) => (k.base ? 'Poings (sans couteau)' : knifeName(k));
+      nameOf = (k) => (k.base ? 'Poings' : knifeName(k));
       lockTxt = (k) => (k.lvl ? `Niveau ${k.lvl}` : 'Dans les caisses');
     } else {
       items = tab === 'glider' ? GLIDERS : GLOVES;
@@ -499,10 +505,10 @@ export class UI {
     }).join('');
     $('#lk-grid').querySelectorAll('[data-skin]').forEach((b) => b.addEventListener('click', () => { this.lkSel = +b.dataset.skin; this.click(); this.renderLocker(); this.app.updateShowcase(); }));
     const k = items.find((x) => x.id === this.lkSel) || items[0], u = ok(k), R = rarOf(k);
-    const kind = { skin: '', glider: 'Planeur · ', gloves: 'Gants · ', ws: 'Skin d’arme · ', knife: 'Couteau · ' }[tab];
+    const kind = { skin: '', glider: 'Planeur · ', gloves: 'Gants · ', ws: 'Skin d’arme · ', knife: 'Arme de mêlée · ' }[tab];
     $('#lk-rar').textContent = kind + R.label; $('#lk-rar').style.color = R.color;
     $('#lk-skin').textContent = nameOf(k);
-    const desc = tab === 'knife' && !k.base ? KNIFE_TYPES[k.type].desc : tab === 'ws' && !k.base ? 'Visible en vue à la 1re personne et sur l’icône de l’arme. Touche d’inspection : ' + (this.settings.binds.inspect ? this.app.input.keyLabel(this.settings.binds.inspect) : '—') + '.' : (k.desc || '');
+    const desc = tab === 'knife' ? (k.base ? 'Aucune arme de mêlée équipée : tu te bats aux poings, avec les gants choisis dans l’onglet Gants.' : `${KNIFE_TYPES[k.type].name} — ${KNIFE_TYPES[k.type].desc}`) : tab === 'ws' && !k.base ? 'Visible en vue à la 1re personne et sur l’icône de l’arme. Touche d’inspection : ' + (this.settings.binds.inspect ? this.app.input.keyLabel(this.settings.binds.inspect) : '—') + '.' : (k.desc || '');
     $('#lk-lock').textContent = u ? (k.id === eqId ? 'Équipé' : desc) : `🔒 ${lockTxt(k)}`;
     $('#lk-tags').innerHTML = (tab === 'ws' || tab === 'knife') && !k.base ? this.finTags(k.f) + (tab === 'knife' ? '<i>Animation de sortie</i>' : '') : '';
     const big = $('#lk-big'); big.classList.toggle('hidden', tab !== 'gloves');
@@ -515,8 +521,8 @@ export class UI {
   // objet présenté dans la vitrine 3D (casier, boutique)
   lockerProp() {
     if (this.current === 'locker') {
+      if (this.lkKind() === 'knife') return this.lkSel ? { kind: 'knife', id: this.lkSel | 0 } : null;
       if (this.lkTab === 'ws') { const w = wskinById(this.lkSel | 0); return { kind: 'ws', w: this.lkWeapon || 'aiguille', f: w && w.w === this.lkWeapon ? w.f : null }; }
-      if (this.lkTab === 'knife') return this.lkSel ? { kind: 'knife', id: this.lkSel | 0 } : null;
     }
     if (this.current === 'shop') {
       if (this.shTab === 'ws' && this.shSel) { const w = wskinById(this.shSel); return w ? { kind: 'ws', w: w.w, f: w.f } : null; }
@@ -560,7 +566,7 @@ export class UI {
       if (this.shSel == null || this.shSel >= items.length) this.shSel = 0;
       $('#shop-hint').textContent = 'Une caisse à chaque nouvelle division atteinte en classé (Prestige quand tu changes de rang). Les doublons sont rendus en Éclats.';
       html = items.length ? items.map((c, i) => { const C = CASES[c.kind]; return `<button class="lk-card case ${i === this.shSel ? 'sel' : ''}" data-id="${i}" style="--r:${C.color}"><div class="case-ico" style="--c:${C.color}"><i></i></div><span>${esc(C.name)}</span><em class="case-sub">${esc(c.label || '')}</em></button>`; }).join('')
-        : '<div class="shop-empty"><b>Aucune caisse pour l’instant</b><p>Joue en classé : chaque nouvelle division atteinte (Bronze II, Bronze I, Argent III…) te donne une caisse, et une Caisse Prestige à chaque nouveau rang.</p></div>';
+        : '<div class="shop-empty"><b>Aucune caisse pour l’instant</b><p>Joue en classé : chaque nouvelle division atteinte (Bronze II, Bronze III, Argent I…) te donne une caisse, et une Caisse Prestige à chaque nouveau rang.</p></div>';
     }
     const grid = $('#shop-grid'); grid.className = 'lk-grid' + (tab === 'ws' ? ' wide' : tab === 'cases' ? ' cases' : ''); grid.innerHTML = html;
     grid.querySelectorAll('[data-id]').forEach((b) => b.addEventListener('click', () => { this.shSel = +b.dataset.id; this.click(); this.renderShop(); this.app.updateShowcase(); }));

@@ -249,7 +249,7 @@ class App {
         clearTimeout(this.loT); this.account.logout(); break;
       }
       case 'equip': {
-        const tab = this.ui.lkTab || 'skin', id = this.ui.lkSel | 0;
+        const tab = this.ui.lkKind(), id = this.ui.lkSel | 0;
         if (tab === 'ws' || tab === 'knife') {
           if (tab === 'ws') this.progress.equipWs(this.ui.lkWeapon, id); else this.progress.equipKnife(id);
           this.ui.renderLocker(); this.updateShowcase(); this.audio.play('ui'); break;

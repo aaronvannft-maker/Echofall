@@ -1,6 +1,6 @@
 // Progression du joueur (sauvegardée dans le navigateur) : XP, niveaux, défis, maîtrise d'armes, titres, succès.
 import { SKINS, ACH } from './skins.js';
-import { TIERS, blankRanked, tierOf, applyRanked, rollSeason, migrateRanked, rpToElo } from './ranked.js';
+import { TIERS, blankRanked, tierOf, applyRanked, rollSeason, migrateRanked, rpToElo, stepLabel } from './ranked.js';
 import { COINS, CASES, DUPE_REFUND, SKIN_PRICE, wskinById, knifeById, rollCase } from './cosmetics.js';
 
 const KEY = 'echofall.profile.v1';
@@ -86,6 +86,7 @@ export class Progress {
     P.owned = Object.assign(b.owned, P.owned && typeof P.owned === 'object' ? P.owned : {});
     for (const k of ['skins', 'ws', 'knives']) P.owned[k] = Array.isArray(P.owned[k]) ? P.owned[k].filter((x) => Number.isInteger(x)) : [];
     P.cases = Array.isArray(P.cases) ? P.cases.filter((c) => c && CASES[c.kind]).slice(0, 60) : [];
+    for (const c of P.cases) if (Number.isInteger(c.step)) c.label = stepLabel(c.step); // libellé recalculé (divisions désormais croissantes)
     P.equip = Object.assign(b.equip, P.equip && typeof P.equip === 'object' ? P.equip : {});
     if (!P.equip.ws || typeof P.equip.ws !== 'object') P.equip.ws = {};
     if (!P.welcome) { P.welcome = true; P.cases.unshift({ kind: 'bienvenue', label: 'Cadeau de bienvenue' }); }

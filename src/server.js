@@ -10,21 +10,24 @@ import {
 } from './config.js';
 
 const BOT_SCORE = { fists: 0, aiguille: 2, tonnerre: 4, ruche: 5, eventail: 5, refracteur: 6, faucheuse: 6, vigie: 6, strate: 7, lancier: 6, orage: 7 };
-// Réglages des bots par niveau : Recrue, Vétéran, Élite, Classé
+// Réglages des bots par niveau : Recrue, Vétéran, Élite, Classé (Diamant), Maître (ECHOMASTER)
 const BOT = {
-  see: [34, 48, 60, 70],        // distance de repérage (m)
-  fire: [24, 36, 46, 55],       // distance de tir max (m), x1.5 avec lunette
-  fov: [0.5, 0.5, 0.34, 0.26],  // cône de vision (cosinus du demi-angle : 60°, 60°, 70°, 75°)
-  hear: [6, 8, 10, 12],         // entendus / sentis dans le dos à cette distance
-  react: [1.0, 0.7, 0.45, 0.32],
-  turn: [3, 4.5, 6, 7.5],
-  acc: [0.09, 0.16, 0.22, 0.27],
-  head: [0.04, 0.06, 0.08, 0.1],
+  see: [34, 48, 60, 70, 78],          // distance de repérage (m)
+  fire: [24, 36, 46, 55, 60],         // distance de tir max (m), x1.5 avec lunette
+  fov: [0.5, 0.5, 0.34, 0.26, 0.17],  // cône de vision (cosinus du demi-angle : 60°, 60°, 70°, 75°, 80°)
+  hear: [6, 8, 10, 12, 15],           // entendus / sentis dans le dos à cette distance
+  react: [1.0, 0.7, 0.45, 0.32, 0.22],
+  turn: [3, 4.5, 6, 7.5, 9.5],
+  acc: [0.09, 0.16, 0.22, 0.27, 0.33],
+  head: [0.04, 0.06, 0.08, 0.1, 0.14],
 };
 // valeur du tableau BOT pour un niveau fractionnaire (classé : niveau calé sur la cote ELO du bot)
 const bv = (k, l) => { const A = BOT[k], i = Math.max(0, Math.min(A.length - 2, Math.floor(l))), f = Math.max(0, Math.min(1, l - i)); return A[i] + (A[i + 1] - A[i]) * f; };
-// cote ELO → niveau de bot (1000 ≈ entre Vétéran et Élite, 1650+ = Élite renforcée)
-export const eloLvl = (e) => Math.max(0.6, Math.min(3, 0.8 + (e - 800) / 360));
+// cote ELO → niveau de bot, croissant sur toute l'échelle : 1000 ≈ entre Vétéran et Élite,
+// 1500 (Diamant) ≈ 2,7, 1800 (ECHOMASTER) ≈ 3,4, 2100 et plus = Maître (4)
+export const eloLvl = (e) => Math.max(0.6, Math.min(4, e < 1592 ? 0.8 + (e - 800) / 360 : 3 + (e - 1592) / 500));
+// cote de référence des bots d'une partie classée : la moyenne des joueurs, tirée vers le meilleur d'entre eux
+export const botBaseElo = (elos) => { if (!elos.length) return 1000; const avg = elos.reduce((a, b) => a + b, 0) / elos.length; return Math.round(avg * 0.65 + Math.max(...elos) * 0.35); };
 const PREF = { fists: 1.5, aiguille: 18, tonnerre: 16, ruche: 12, eventail: 7, refracteur: 14, faucheuse: 22, vigie: 50, strate: 28, lancier: 70, orage: 30 };
 const WEAPON_WEIGHTS = { aiguille: 22, tonnerre: 11, ruche: 19, strate: 17, faucheuse: 9, eventail: 15, vigie: 8, lancier: 7, refracteur: 11 };
 const RAR_WEIGHTS = [[60, 27, 10, 3], [22, 40, 27, 11], [0, 0, 25, 75]];
@@ -214,13 +217,13 @@ export class Server {
     const humans = [...this.clients.values()].filter((c) => c.joined);
     const list = []; let id = 1;
     for (const c of humans) { const a = this.newActor(id++, c.name, c.color, false); a.cid = c.cid; a.skin = c.skin; a.glider = c.glider | 0; a.title = c.title; a.level = c.level; a.elo = c.elo || 1000; c.actor = a.id; list.push(a); }
-    const avg = this.avgElo();
+    const avg = botBaseElo(humans.map((c) => c.elo || 1000));
     const total = G === 'arena' ? Math.max(2 * S.aSize, humans.length) : G === 'sandbox' ? humans.length + (S.sbBots ? S.sbCount : 0) : G === 'ranked' ? Math.max(30, humans.length) : Math.max(S.fill, humans.length);
     const names = this.rng.shuffle(BOT_NAMES.slice());
     for (let k = humans.length; k < total; k++) {
       const b = this.newActor(id++, names[k % names.length], this.rng.int(0, PLAYER_COLORS.length - 1), true); b.skin = this.rng.int(0, 999); b.glider = this.rng.int(0, 99);
-      // classé : chaque bot a une cote proche de celle du salon, et le niveau qui va avec
-      if (this.ranked) { b.elo = Math.round(avg + this.rng.range(-170, 170) * this.rng.range(0.4, 1)); b.lvl = eloLvl(b.elo); }
+      // classé : chaque bot a une cote proche de celle des joueurs (plus elle est haute, plus il est fort)
+      if (this.ranked) { b.elo = Math.round(avg + this.rng.range(-140, 140) * this.rng.range(0.4, 1)); b.lvl = eloLvl(b.elo); }
       list.push(b);
     }
     const ts = G === 'sandbox' ? 1 : S.mode;

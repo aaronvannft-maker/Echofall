@@ -248,8 +248,15 @@ export function makeCharAvatar(skinId, color, gliderId = 0) {
   const holdA = act('holding-both');
   if (holdA) { holdA.play(); holdA.setEffectiveWeight(0); }
   let cur = null, dieA = null, emoteLeft = 0, emo = null;
+  // Os retouchés à la main (visée, chute, émotes) : le mélangeur d'animations ne réécrit un os que si
+  // sa valeur change ; avec une pose fixe (« holding-both »), la retouche s'ajouterait image après image
+  // et les bras finiraient par tourner en rond. On remet donc chaque os retouché à sa valeur d'animation
+  // avant la mise à jour suivante.
+  const baseQ = {}, touched = new Set();
+  const mark = (n) => { const b = bones[n]; if (!b) return null; if (!touched.has(n)) { touched.add(n); (baseQ[n] || (baseQ[n] = new THREE.Quaternion())).copy(b.quaternion); } return b; };
+  const restoreBones = () => { for (const n of touched) bones[n].quaternion.copy(baseQ[n]); touched.clear(); };
   // pose une articulation (rotation ajoutée à la pose de repos), mélangée selon w
-  const limb = (n, w, x, y, z) => { const b = bones[n]; if (!b || w < 0.01) return; _q2.copy(rest[n]).multiply(_q.setFromEuler(_e.set(x, y, z))); b.quaternion.slerp(_q2, Math.min(1, w)); };
+  const limb = (n, w, x, y, z) => { if (w < 0.01) return; const b = mark(n); if (!b) return; _q2.copy(rest[n]).multiply(_q.setFromEuler(_e.set(x, y, z))); b.quaternion.slerp(_q2, Math.min(1, w)); };
   const av = {
     group, glider, hold, mats, model, pose, kind: 'model',
     setColor(c) { glider.userData.rebuild(c); },
@@ -278,6 +285,7 @@ export function makeCharAvatar(skinId, color, gliderId = 0) {
     stopEmote() { if (emo) { emo = null; pose.position.y = 0.9; pose.rotation.set(0, 0, 0); } },
     get emoting() { return !!emo; },
     animate(dt, s) {
+      restoreBones();
       if (emo && (s.dead || s.fall || s.glide || s.spd > 1.2 || (s.vy || 0) > 2 || emo.t > emo.dur)) this.stopEmote();
       if (emo) {
         emo.t += dt; mixer.update(dt); for (const f of accTicks) f(dt, s); if (holdA) holdA.setEffectiveWeight(0); hold.visible = false;
@@ -339,11 +347,10 @@ export function makeCharAvatar(skinId, color, gliderId = 0) {
         const p = Math.max(-1.1, Math.min(1.1, s.pitch || 0));
         if (armed) {
           _q.setFromAxisAngle(_ax, -p);
-          if (bones['arm-right']) bones['arm-right'].quaternion.premultiply(_q);
-          if (bones['arm-left']) bones['arm-left'].quaternion.premultiply(_q);
+          for (const n of ['arm-right', 'arm-left']) { const b = mark(n); if (b) b.quaternion.premultiply(_q); }
         }
         _q.setFromAxisAngle(_ax, -p * 0.45);
-        if (bones.head) bones.head.quaternion.premultiply(_q);
+        { const b = mark('head'); if (b) b.quaternion.premultiply(_q); }
         holdPivot.rotation.x = -p;
       }
       hold.visible = armed;

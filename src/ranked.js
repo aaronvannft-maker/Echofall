@@ -12,7 +12,7 @@ export const TIERS = [
   { id: 3, name: 'Diamant', color: '#7af0ff', glow: '#2a8ac8', elo: 1500 },
   { id: 4, name: 'ECHOMASTER', color: '#ff5ea8', glow: '#9a2aff', elo: 1800 },
 ];
-const DIV = ['III', 'II', 'I'];
+const DIV = ['I', 'II', 'III']; // divisions croissantes : on entre en I et on monte jusqu'à III
 const BRONZE_FLOOR = 800; // les divisions du Bronze se comptent à partir de 800
 
 export function blankRanked() { return { elo: ELO0, peak: ELO0, played: 0, best: 0, wins: 0, history: [], season: seasonNow().n, past: [] }; }
@@ -59,7 +59,7 @@ export function tierOf(r) {
   for (const x of TIERS) if (x.id > 0 && elo >= x.elo) t = x;
   return t;
 }
-// palier de division (1 = Bronze III … 9 = Diamant I, 10 = ECHOMASTER) : sert aux caisses de rang
+// palier de division (1 = Bronze I … 9 = Diamant III, 10 = ECHOMASTER) : sert aux caisses de rang
 export function rankStep(r) {
   const t = tierOf(r);
   if (t.id === 4) return 10;
