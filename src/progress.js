@@ -65,6 +65,23 @@ const blank = () => ({
   coins: 0, owned: { skins: [], ws: [], knives: [] }, cases: [], equip: { ws: {}, knife: 0 }, welcome: false,
 });
 
+// Lien admin (« ?admin=CODE ») : seul le hash SHA-256 du code est dans le code source.
+const ADMIN_HASH = '55ea7120b57496007c0c8903f0359c22c891a10c035e8bac2cd58eb2774666e0';
+const ADMIN_KEY = 'echofall.admin';
+function adminDevice() { try { return localStorage.getItem(ADMIN_KEY) === ADMIN_HASH; } catch (e) { return false; } }
+export async function checkAdminLink(progress) {
+  const u = new URL(location.href), code = u.searchParams.get('admin');
+  if (code == null) return null;
+  u.searchParams.delete('admin'); history.replaceState(null, '', u.pathname + u.search + u.hash); // le code ne reste pas dans l'adresse
+  if (code === 'off') { try { localStorage.removeItem(ADMIN_KEY); } catch (e) { /* ignore */ } delete progress.p.all; progress.save(); return 'off'; }
+  if (!crypto.subtle) return 'bad';
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code.trim()));
+  const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (hex !== ADMIN_HASH) return 'bad';
+  try { localStorage.setItem(ADMIN_KEY, ADMIN_HASH); } catch (e) { /* ignore */ }
+  progress.p.all = true; progress.save();
+  return 'on';
+}
 export class Progress {
   constructor() {
     let raw = {};
@@ -89,6 +106,7 @@ export class Progress {
     for (const c of P.cases) if (Number.isInteger(c.step)) c.label = stepLabel(c.step); // libellé recalculé (divisions désormais croissantes)
     P.equip = Object.assign(b.equip, P.equip && typeof P.equip === 'object' ? P.equip : {});
     if (!P.equip.ws || typeof P.equip.ws !== 'object') P.equip.ws = {};
+    if (adminDevice()) P.all = true; // appareil du créateur : le mode reste actif même si une copie du compte arrive
     if (!P.welcome) { P.welcome = true; P.cases.unshift({ kind: 'bienvenue', label: 'Cadeau de bienvenue' }); }
     this.seasonDone = rollSeason(this.p.ranked); if (this.seasonDone && !this.seasonDone.played) this.seasonDone = null;
     this.save();
@@ -107,11 +125,14 @@ export class Progress {
     const s = this.p.stats;
     return { win1: s.wins >= 1, win10: s.wins >= 10, kills50: s.kills >= 50, relics10: s.relics >= 10 }[a] || false;
   }
-  skinUnlocked(sk) { return sk.shop ? this.ownsSkin(sk.id) : sk.rank ? (this.p.ranked.best || 0) >= sk.rank : sk.ach ? this.achieved(sk.ach) : this.level >= (sk.lvl || 1); }
+  // mode « tout débloqué » (compte du créateur du jeu, activé par le lien admin) : tout le casier est ouvert
+  get all() { return !!this.p.all; }
+  gearUnlocked(d) { return this.all || this.level >= ((d && d.lvl) || 1); }
+  skinUnlocked(sk) { if (this.all) return true; return sk.shop ? this.ownsSkin(sk.id) : sk.rank ? (this.p.ranked.best || 0) >= sk.rank : sk.ach ? this.achieved(sk.ach) : this.level >= (sk.lvl || 1); }
   get tier() { return tierOf(this.p.ranked); }
   // ratio éliminations / morts (K/D) de carrière
   get kd() { const s = this.p.stats; return s.kills / Math.max(1, s.deaths || 0); }
-  titleUnlocked(t) { return t.ach ? this.achieved(t.ach) : this.level >= (t.lvl || 1); }
+  titleUnlocked(t) { if (this.all) return true; return t.ach ? this.achieved(t.ach) : this.level >= (t.lvl || 1); }
   titleName() { const t = TITLES.find((x) => x.id === this.p.title && this.titleUnlocked(x)) || TITLES[0]; return t.name; }
   unlockText(o) { return o.shop ? 'En boutique' : o.rank ? `Rang ${TIERS[o.rank].name} en classé` : o.ach ? ACH[o.ach] : `Niveau ${o.lvl}`; }
 
@@ -197,9 +218,9 @@ export class Progress {
 
   // ---------- Boutique, skins d'armes, couteaux, caisses ----------
   get coins() { return this.p.coins | 0; }
-  ownsSkin(id) { return this.p.owned.skins.includes(id); }
-  ownsWs(id) { return this.p.owned.ws.includes(id); }
-  knifeUnlocked(k) { return !!k && (k.lvl ? this.level >= k.lvl : this.p.owned.knives.includes(k.id)); }
+  ownsSkin(id) { return this.all || this.p.owned.skins.includes(id); }
+  ownsWs(id) { return this.all || this.p.owned.ws.includes(id); }
+  knifeUnlocked(k) { return !!k && (this.all || (k.lvl ? this.level >= k.lvl : this.p.owned.knives.includes(k.id))); }
   skinPrice(sk) { return sk.shop ? (sk.price != null ? sk.price : SKIN_PRICE[sk.rar] || 0) : null; }
   // achat : renvoie un message d'erreur, ou null si c'est fait
   buySkin(sk) {
@@ -231,6 +252,7 @@ export class Progress {
   }
   // prochain déblocage (pour motiver)
   nextUnlock() {
+    if (this.all) return null;
     const L = this.level;
     const sk = SKINS.filter((k) => !k.ach && !k.rank && !k.shop && (k.lvl || 1) > L).sort((a, b) => a.lvl - b.lvl)[0];
     return sk ? { name: sk.name, lvl: sk.lvl, rar: sk.rar } : null;

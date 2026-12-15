@@ -470,7 +470,7 @@ export class UI {
       }).join('');
       wsel.querySelectorAll('[data-wk]').forEach((b) => b.addEventListener('click', () => { this.lkWeapon = b.dataset.wk; this.lkSel = this.lkEquipped(); this.click(); this.renderLocker(); this.app.updateShowcase(); }));
     }
-    const gearOk = (d) => P.level >= (d.lvl || 1);
+    const gearOk = (d) => P.gearUnlocked(d);
     let items, ok, thumb, rarOf, nameOf, lockTxt;
     nameOf = (k) => k.name; lockTxt = (k) => 'Niveau ' + k.lvl;
     if (tab === 'skin') {
@@ -692,6 +692,17 @@ export class UI {
     const why = k.lines ? `<ul class="rk-lines">${k.lines.map(([l, v]) => `<li><span>${esc(l)}</span><b class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : ''}${v}</b></li>`).join('')}</ul>`
       : k.avg ? `<p class="rk-why">Cote moyenne des adversaires : <b>${k.avg}</b></p>` : '';
     return `<div class="aw-ranked"><span class="rk-delta ${k.delta >= 0 ? 'up' : 'down'}">${k.delta >= 0 ? '+' : ''}${k.delta} ELO</span>${this.rankCard(P, true)}</div>${why}${msg}`;
+  }
+  // Petit bandeau d'information (même style que celui de l'XP), disparaît tout seul
+  menuBanner(title, txt, good = true) {
+    const old = document.getElementById('aw-banner'); if (old) old.remove();
+    const el = document.createElement('div'); el.id = 'aw-banner'; el.className = 'aw-toast';
+    el.innerHTML = `<span class="lv">${good ? '★' : '!'}</span><div><p><b>${esc(title)}</b><em class="${good ? 'up' : 'down'}">${esc(txt)}</em></p></div>`;
+    this.menus.appendChild(el);
+    const hide = () => { el.classList.remove('on'); setTimeout(() => el.remove(), 450); };
+    el.addEventListener('click', hide);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
+    setTimeout(hide, 5000);
   }
   // Petit bandeau d'XP après une partie : compact, disparaît tout seul (ou au toucher)
   showAwardBanner(r) {

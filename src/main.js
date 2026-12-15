@@ -22,7 +22,7 @@ import { buildWater } from './nature.js';
 import { Post } from './post.js';
 import { loadAssets, makeGunModel } from './assets.js';
 import { makeKnife } from './knives.js';
-import { Progress } from './progress.js';
+import { Progress, checkAdminLink } from './progress.js';
 import { Account } from './account.js';
 import { Showcase } from './showcase.js';
 import { skinById } from './skins.js';
@@ -112,11 +112,20 @@ class App {
     this.input = new Input(this);
     this.progress = new Progress();
     { const k = skinById(this.settings.skin); if (!this.progress.skinUnlocked(k)) this.settings.skin = k.base; }
-    if (this.progress.level < gliderById(this.settings.glider).lvl) this.settings.glider = 0;
-    if (this.progress.level < gloveById(this.settings.gloves).lvl) this.settings.gloves = 0;
+    if (!this.progress.gearUnlocked(gliderById(this.settings.glider))) this.settings.glider = 0;
+    if (!this.progress.gearUnlocked(gloveById(this.settings.gloves))) this.settings.gloves = 0;
     this.thumbs = new Map(); this.thumbQ = []; this.mmHosts = []; this.mmLocal = false; this.party = "";
     this.ui = new UI(this);
     this.account = new Account(this); // compte en ligne (facultatif) : sauvegarde la progression sur le serveur
+    // lien admin (?admin=CODE) : tout le casier débloqué sur ce profil, synchronisé avec le compte
+    checkAdminLink(this.progress).then((r) => {
+      if (!r) return;
+      const msg = r === 'on' ? ['Mode créateur', 'Tout est débloqué !'] : r === 'off' ? ['Mode créateur', 'désactivé'] : ['Lien admin', 'code invalide'];
+      this.ui.profileChanged(); this.sendLook(); this.updateShowcase();
+      if (r === 'on') setTimeout(() => this.progress.save(), 5000); // envoie le drapeau au compte même s'il a été chargé entre-temps
+      const show = () => { if (!this.menu) { setTimeout(show, 300); return; } this.ui.menuBanner(msg[0], msg[1], r !== 'bad'); }; // une fois le menu affiché
+      setTimeout(show, 500);
+    });
     this.useTouch = this.settings.touchMode === 'on' || (this.settings.touchMode === 'auto' && isTouch());
     if (this.useTouch) { this.input.touch = new TouchControls(document.getElementById('ui'), this.settings); this.input.touch.setVisible(false); this.input.lastDevice = 'touch'; }
     this.input.onUnlock = () => this.onUnlock();
@@ -255,7 +264,7 @@ class App {
           this.ui.renderLocker(); this.updateShowcase(); this.audio.play('ui'); break;
         }
         if (tab === 'skin') { const k = skinById(id); if (!this.progress.skinUnlocked(k)) break; this.settings.skin = k.id; }
-        else { const d = (tab === 'glider' ? gliderById : gloveById)(id); if (this.progress.level < (d.lvl || 1)) break; this.settings[tab === 'glider' ? 'glider' : 'gloves'] = d.id; }
+        else { const d = (tab === 'glider' ? gliderById : gloveById)(id); if (!this.progress.gearUnlocked(d)) break; this.settings[tab === 'glider' ? 'glider' : 'gloves'] = d.id; }
         this.saveSettings(); this.sendLook(); this.ui.renderLocker(); this.updateShowcase(); this.audio.play('ui'); break;
       }
       case 'lbcfg': document.getElementById('lobby-cfg').classList.toggle('hidden'); break;
@@ -507,8 +516,8 @@ class App {
   profileChanged() {
     const s = this.settings, P = this.progress;
     { const k = skinById(s.skin); if (!P.skinUnlocked(k)) s.skin = k.base; }
-    if (P.level < gliderById(s.glider).lvl) s.glider = 0;
-    if (P.level < gloveById(s.gloves).lvl) s.gloves = 0;
+    if (!P.gearUnlocked(gliderById(s.glider))) s.glider = 0;
+    if (!P.gearUnlocked(gloveById(s.gloves))) s.gloves = 0;
     if (!(s.color >= 0 && s.color < PLAYER_COLORS.length)) s.color = 0;
     this.saveSettings(); this.ui.profileChanged(); this.sendLook(); this.updateShowcase();
   }
