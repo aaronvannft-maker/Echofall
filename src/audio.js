@@ -125,5 +125,7 @@ const SOUNDS = {
   crate: { fn: (a, o, t) => { a._noise(o, t, 0.2, 'bandpass', 1200, 3, 0.002, 0.7); a._tone(o, t + 0.1, 0.5, 'triangle', 660, 990, 0.3); }, vol: 0.8, maxD: 40 },
   relic: { fn: (a, o, t) => { [330, 415, 494, 659].forEach((f, i) => a._tone(o, t + i * 0.18, 1.4, 'triangle', f, f, 0.25, 0.05)); }, vol: 0.8 },
   win: { fn: (a, o, t) => { [523, 659, 784, 1046, 1318].forEach((f, i) => a._tone(o, t + i * 0.12, 1.5, 'triangle', f, f, 0.3, 0.02)); }, vol: 0.9 },
+  skid: { fn: (a, o, t) => { a._noise(o, t, 0.28, 'bandpass', 1500, 6, 0.02, 0.5); a._tone(o, t, 0.25, 'triangle', 820, 760, 0.06); }, vol: 0.5, maxD: 60 },
+  boost: { fn: (a, o, t) => { a._noise(o, t, 0.9, 'bandpass', 500, 1.5, 0.02, 0.8, 3200); a._tone(o, t, 0.7, 'sawtooth', 180, 620, 0.12, 0.02); a._tone(o, t + 0.05, 0.6, 'sine', 360, 1240, 0.18, 0.02); }, vol: 0.8 },
   eject: { fn: (a, o, t) => a._noise(o, t, 1.2, 'bandpass', 400, 0.7, 0.05, 0.7, 1500), vol: 0.7 },
 };

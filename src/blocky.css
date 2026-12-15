@@ -552,3 +552,10 @@ body.kc #hud .cross, body.kc #hud .bl, body.kc #hud .br, body.kc #hud .items { o
 #hud .cine.on b { transform: none; }
 #hud .cine small { font-size: 15px; color: #ffd9e0; text-shadow: 0 2px 0 var(--ink); }
 body.rm #hud .cine::before, body.rm #hud .cine::after { display: none; }
+/* Lignes de vitesse (plaque turbo) */
+#hud .speedl { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s;
+  background: repeating-conic-gradient(from 0deg at 50% 52%, rgba(160,250,255,.0) 0deg 5deg, rgba(160,250,255,.32) 5.4deg 5.8deg, rgba(160,250,255,0) 6.2deg 11deg);
+  -webkit-mask: radial-gradient(ellipse at 50% 52%, transparent 34%, #000 78%); mask: radial-gradient(ellipse at 50% 52%, transparent 34%, #000 78%); }
+#hud .speedl.on { opacity: 1; transition: opacity .1s; animation: speedSpin .35s linear infinite; }
+@keyframes speedSpin { from { filter: hue-rotate(0deg); transform: scale(1); } 50% { transform: scale(1.04); } to { filter: hue-rotate(40deg); transform: scale(1); } }
+body.rm #hud .speedl { display: none; }

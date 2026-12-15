@@ -68,7 +68,10 @@ export function stepVehicle(world, v, inp, dt) {
     if (Math.abs(v.spd) < 0.15 && Math.abs(t) < 0.05) v.spd = 0;
     // la pente freine en montée et accélère en descente
     if (!boat) v.spd -= Math.sin(v.pitch) * 9 * dt;
-    v.spd = clamp(v.spd, -S.rev, wet ? 6 : S.max);
+    // plaque turbo : poussée vers l'avant et vitesse max relevée quelques instants
+    if (v.boost > 0) { v.boost -= dt; if (t > -0.05) v.spd = Math.max(v.spd, 6) + 30 * dt; }
+    v.spd = clamp(v.spd, -S.rev, wet ? 6 : v.boost > 0 || v.spd > S.max ? Math.max(S.max, Math.min(S.max * 1.5, v.spd)) : S.max);
+    if (!(v.boost > 0) && v.spd > S.max) v.spd = Math.max(S.max, v.spd - (9 + S.acc) * dt);
     v.yaw -= inp.steer * S.turn * clamp(v.spd / 7, -1, 1) * dt;
   }
   if (boat && !afloat) v.spd *= Math.exp(-4 * dt); // échoué : il glisse à peine

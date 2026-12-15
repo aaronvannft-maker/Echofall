@@ -104,7 +104,7 @@ const GRASS_VERT_PARS = /* glsl */`
 uniform sampler2D gA; uniform sampler2D gC;
 uniform vec2 gOrigin; uniform vec2 gSize;
 uniform vec3 gCenter; uniform float gR; uniform float gTime; uniform float gWidth;
-uniform vec3 gPlayer;
+uniform vec3 gPlayer; uniform vec4 gWash;
 uniform float gHexOff[NHEX];
 uniform vec3 gTip[NHEX];
 attribute vec4 aBlade;
@@ -146,6 +146,10 @@ const GRASS_VERT_MAIN = /* glsl */`
   vec2 pd = wp - gPlayer.xz; float pl = length(pd);
   float push = (1.0 - smoothstep(0.25, 1.5, pl)) * step(abs(gPlayer.y - y0), 1.6);
   lean += (pd / max(pl, 0.001)) * push * 1.3;
+  // souffle d'un hélicoptère en vol stationnaire : l'herbe se couche en cercle et frémit
+  vec2 wd = wp - gWash.xz; float wl = length(wd);
+  float wk = gWash.w * (1.0 - smoothstep(2.5, 11.0, wl)) * (1.0 - smoothstep(3.0, 20.0, gWash.y - y0));
+  lean += (wd / max(wl, 0.001)) * wk * (1.25 + 0.4 * sin(gTime * 24.0 + wl * 1.9 + r1 * 6.0));
   float bt = t * t;
   float wdt = gWidth * (0.75 + 0.5 * r2) * (1.0 + dist / gR * 1.4) * step(0.003, hgt); // brin éteint = dégénéré
   vec3 gp = vec3(wp.x + side.x * position.x * wdt * (1.0 - 0.2 * t), y0 + t * hgt, wp.y + side.y * position.x * wdt * (1.0 - 0.2 * t));
@@ -166,7 +170,7 @@ function makeGrassMaterial(world, data, R, width) {
     gOrigin: { value: new THREE.Vector2(world.bounds.minX, world.bounds.minZ) },
     gSize: { value: new THREE.Vector2(data.W, data.D) },
     gCenter: { value: new THREE.Vector3() }, gR: { value: R }, gTime: { value: 0 }, gWidth: { value: width },
-    gPlayer: { value: new THREE.Vector3(0, -999, 0) },
+    gPlayer: { value: new THREE.Vector3(0, -999, 0) }, gWash: { value: new THREE.Vector4(0, -999, 0, 0) },
     gHexOff: { value: world.hexes.map(() => 0) },
     gTip: { value: tips },
   };
@@ -217,12 +221,13 @@ export class Grass {
       this.group.add(m); this.mats.push(mat);
     }
   }
-  update(t, cam, player) {
+  update(t, cam, player, wash) {
     const off = this.world.hexes;
     for (const m of this.mats) {
       const u = m.userData.u;
       u.gTime.value = t; u.gCenter.value.copy(cam);
       if (player) u.gPlayer.value.copy(player); else u.gPlayer.value.set(0, -999, 0);
+      if (wash) u.gWash.value.copy(wash); else u.gWash.value.set(0, -999, 0, 0);
       const a = u.gHexOff.value;
       for (let i = 0; i < off.length; i++) a[i] = off[i].state === 'gone' ? -9999 : off[i].offsetY;
     }

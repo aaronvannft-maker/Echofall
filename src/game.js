@@ -16,7 +16,7 @@ import { Grass, buildWater, Motes } from './nature.js';
 import { FIRE_MAT } from './render.js';
 import { Effects } from './effects.js';
 import { PALETTES } from './settings.js';
-import { VEH, newVehicle, stepVehicle, makeVehicleMesh, poseVehicleMesh, seatPos, exitPos, restY } from './vehicles.js';
+import { VEH, newVehicle, stepVehicle, makeVehicleMesh, poseVehicleMesh, seatPos, exitPos, restY, waterSurface } from './vehicles.js';
 
 const v3 = new THREE.Vector3();
 const KILL_TXT = { veh: 'a été renversé', lava: 'a fondu dans la lave', void: 'est tombé dans le Vide', storm: 'a été dévoré par le Vide', leave: 'a quitté la partie', fade: "— son Écho s'est dissipé", disperse: 'a dispersé l’Écho de' };
@@ -98,6 +98,8 @@ export class Game {
     // --- véhicules ---
     this.vehicles = new Map(); this.veh = null;
     for (const d of start.veh || []) this.addVehicle(d);
+    this.buildBoostPads();
+    this.wash = new THREE.Vector4(0, -999, 0, 0);
 
     // --- joueur local ---
     this.body = makeBody(0, 190, 0); this.body.mode = 'ship';
@@ -215,6 +217,88 @@ export class Game {
     }
   }
   // ---------- Véhicules ----------
+  // plaques turbo : chevrons lumineux qui défilent, posés sur la chaussée (ils tombent avec leur secteur)
+  buildBoostPads() {
+    this.padMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      uniforms: { time: { value: 0 } },
+      vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `varying vec2 vU; uniform float time;
+        void main(){ vec2 u = vU; float y = fract(u.y * 3.0 - time * 1.6); float c = abs(u.x - 0.5) * 1.3;
+          float chev = smoothstep(0.1, 0.0, abs(y - 0.55 - c * 0.9 + 0.25)) ; float edge = smoothstep(0.06, 0.0, min(min(u.x, 1.0 - u.x), min(u.y, 1.0 - u.y)));
+          vec3 col = mix(vec3(0.25, 0.95, 1.0), vec3(1.0, 0.55, 0.95), u.y);
+          gl_FragColor = vec4(col * (chev * 1.2 + edge * 0.8 + 0.12), 1.0); }`,
+    });
+    const geo = new THREE.PlaneGeometry(3.4, 6.5); geo.rotateX(-Math.PI / 2);
+    for (const p of this.world.boostPads || []) {
+      const h = this.world.hexes[p.hex]; if (!h.group) continue;
+      const m = new THREE.Mesh(geo, this.padMat); m.position.set(p.x, p.y + 0.06, p.z); m.rotation.y = p.ry; m.renderOrder = 2;
+      h.group.add(m);
+    }
+  }
+  padAt(x, z) {
+    for (const p of this.world.boostPads || []) {
+      const h = this.world.hexes[p.hex]; if (h.state === 'gone') continue;
+      const dx = x - p.x, dz = z - p.z, c = Math.cos(p.ry), sn = Math.sin(p.ry);
+      const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      if (Math.abs(lx) < 2.2 && Math.abs(lz) < 3.8) return p;
+    }
+    return null;
+  }
+  // effets d'un véhicule (le mien comme ceux des autres) : traces, poussière, écume, souffle des pales
+  vehFx(v, dt) {
+    const cam = this.camera.position;
+    if (dt <= 0 || !v.mesh.visible || Math.hypot(v.x - cam.x, v.z - cam.z) > 130) { v.fxp = null; return; }
+    const p = v.fxp; v.fxp = { x: v.x, z: v.z, yaw: v.yaw, sp: p ? p.sp : 0 };
+    if (!p) return;
+    const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), rx = -fz, rz = fx;
+    let sp = ((v.x - p.x) * fx + (v.z - p.z) * fz) / dt;
+    if (Math.abs(sp) > 90) return; // téléportation
+    sp = p.sp + (sp - p.sp) * Math.min(1, dt * 10); v.fxp.sp = sp;
+    const yr = angDiff(p.yaw, v.yaw) / dt, acc = (Math.abs(sp) - Math.abs(p.sp)) / dt, as = Math.abs(sp);
+    const W = this.world, F = this.fx;
+    if (v.k === 'car') {
+      const g = W.groundAt(v.x, v.z), onG = v.y - g < 0.7 && W.waterDepth(v.x, v.z, v.y + 0.3) < 0.3;
+      const skid = onG && as > 6 && (Math.abs(yr * sp) > 16 || acc < -16 || v.boostFx > 0);
+      v.boostFx = Math.max(0, (v.boostFx || 0) - dt);
+      const hx = W.hexAt(v.x, v.z), B = hx && BIOMES[hx.biome], city = hx && hx.biome === 'ville';
+      const dust = city ? '#b9b2c8' : (B && B.ground ? B.ground[2] : '#d8c6a0');
+      v.sk = v.sk || [null, null];
+      for (let i = 0; i < 2; i++) {
+        const sx = (i ? 0.78 : -0.78), wx = v.x - fx * 1.35 + rx * sx, wz = v.z - fz * 1.35 + rz * sx;
+        if (onG && as > 7 && Math.random() < dt * as * (city ? 0.25 : 0.7)) F.puff(wx, W.groundAt(wx, wz) + 0.1, wz, dust, 1, 0.5, 0.6, 1.1 + as * 0.03, 1.1, 0.35, city ? 0.25 : 0.42, -fx * sp * 0.15, -fz * sp * 0.15);
+        if (skid) {
+          const wy = W.groundAt(wx, wz) + 0.05, q = v.sk[i];
+          if (q && Math.hypot(wx - q[0], wz - q[2]) > 0.3) { if (Math.hypot(wx - q[0], wz - q[2]) < 4) F.skid(q[0], q[1], q[2], wx, wy, wz); v.sk[i] = [wx, wy, wz]; } else if (!q) v.sk[i] = [wx, wy, wz];
+          if (Math.random() < dt * 14) F.puff(wx, wy + 0.1, wz, '#e8e4ee', 1, 0.4, 0.8, 1.3, 1.4, 0.5, 0.4);
+        } else v.sk[i] = null;
+      }
+      if (skid && v === this.veh) { v.skidSnd = (v.skidSnd || 0) - dt; if (v.skidSnd <= 0) { v.skidSnd = 0.22; this.audio.play('skid', [v.x, v.y, v.z]); } }
+    } else if (v.k === 'boat') {
+      const w = waterSurface(W, v.x, v.z);
+      if (w != null && v.y - w < 1 && as > 2.5) {
+        const n = dt * (4 + as * 1.1);
+        for (const sx of [-1, 1]) {
+          if (Math.random() < n) F.puff(v.x - fx * 1.9 + rx * sx * 0.7, w + 0.08, v.z - fz * 1.9 + rz * sx * 0.7, '#ffffff', 1, 0.3, 0.05, 1 + as * 0.04, 2.2, 0, 0.75, rx * sx * (1.5 + as * 0.12) - fx * as * 0.2, rz * sx * (1.5 + as * 0.12) - fz * as * 0.2);
+          if (as > 12 && Math.random() < n * 0.4) F.puff(v.x + fx * 1.6 + rx * sx * 0.9, w + 0.3, v.z + fz * 1.6 + rz * sx * 0.9, '#e8fbff', 1, 0.2, 2.2, 0.7, 0.7, -3, 0.6, rx * sx * 3, rz * sx * 3);
+        }
+      }
+    } else if (v.k === 'heli' && v.rotor > 0.55) {
+      const wy = waterSurface(W, v.x, v.z), g = W.groundAt(v.x, v.z), top = wy != null ? Math.max(wy, g) : g;
+      const hgt = v.y - top;
+      if (hgt < 22 && top > -Infinity) {
+        const k = v.rotor * (1 - Math.max(0, hgt - 2) / 20);
+        const d2 = Math.hypot(v.x - cam.x, v.z - cam.z);
+        if (!this.washV || d2 < this.washD) { this.washV = v; this.washD = d2; this.wash.set(v.x, v.y, v.z, k); }
+        const col = wy != null && wy >= g ? '#f2fbff' : (() => { const hx = W.hexAt(v.x, v.z); return hx && BIOMES[hx.biome] ? BIOMES[hx.biome].ground[2] : '#d8c6a0'; })();
+        if (Math.random() < dt * 30 * k) {
+          const a = Math.random() * Math.PI * 2, r = 2.5 + Math.random() * 4, x = v.x + Math.cos(a) * r, z = v.z + Math.sin(a) * r;
+          const y = (wy != null && wy >= g ? wy : W.groundAt(x, z)) + 0.15;
+          F.puff(x, y, z, col, 1, 0.5, 0.3, 1.6, 1.1, 0.2, 0.38 * k + 0.1, Math.cos(a) * (6 + 6 * k), Math.sin(a) * (6 + 6 * k));
+        }
+      }
+    }
+  }
   addVehicle(d) {
     const [id, k, x, y, z, yaw, driver] = d;
     if (!VEH[k] || this.vehicles.has(id)) return;
@@ -267,6 +351,17 @@ export class Game {
     const mv = I.move();
     const inp = uiBlock ? { thr: 0, steer: 0, up: false, down: false, aimYaw: v.yaw, piloted: true }
       : { thr: mv.y, steer: mv.x, up: I.down('jump'), down: I.down('crouch'), aimYaw: this.yaw, piloted: true };
+    // plaque turbo
+    if (v.k === 'car' && !v.air && !(v.boost > 0.3)) {
+      const pad = this.padAt(v.x, v.z);
+      if (pad && pad !== v.lastPad) {
+        v.boost = 1.6; v.boostFx = 0.4; v.spd = Math.max(v.spd, 18);
+        this.audio.play('boost'); this.input.rumble(0.6, 0.6, 250); this.ui.vibrate(this.settings, 60);
+        this.ui.boost(1.6);
+        this.fx.spark(v.x, v.y + 0.5, v.z, '#7ff4ff', 24, 8, 0.5, 2);
+      }
+      v.lastPad = pad;
+    } else if (v.k === 'car') v.lastPad = this.padAt(v.x, v.z);
     const ev = stepVehicle(this.world, v, inp, dt);
     if (ev.hit > 7) { this.audio.play('land', [v.x, v.y, v.z]); if (!this.settings.reduceMotion) this.shake = Math.min(0.6, this.shake + ev.hit * 0.02); }
     if (ev.land > 8) this.audio.play('land', [v.x, v.y, v.z]);
@@ -316,6 +411,9 @@ export class Game {
       v.mesh.visible = v.y > -300;
       if (v.mesh.visible) poseVehicleMesh(v.mesh, v, dt, t);
     }
+    this.washV = null; this.washD = 1e9; this.wash.w = 0;
+    for (const v of this.vehicles.values()) this.vehFx(v, dt);
+    if (this.padMat) this.padMat.uniforms.time.value = t;
   }
   onShot(m) {
     const a = this.actors.get(m.a);
@@ -1157,7 +1255,7 @@ export class Game {
     }
     for (const u of this.world.updrafts) if (u.mat) u.mat.uniforms.time.value = now;
     const B = this.body, pp = this.dead || !B ? null : this._pp.set(B.x, B.y, B.z);
-    this.grass.update(now, this.camera.position, pp);
+    this.grass.update(now, this.camera.position, pp, this.wash.w > 0.02 ? this.wash : null);
     for (const w of this.water) w.mat.uniforms.time.value = now;
     FIRE_MAT.uniforms.time.value = now;
     if (this.motes) this.motes.update(now, this.camera.position, this.app.renderer.getPixelRatio());
@@ -1305,7 +1403,9 @@ export class Game {
       if (me.st === 'dead' || b.mode !== 'ship') { const rd = this.world.raycast(third.x, third.y, third.z, -f.x, -f.y, -f.z, dist, true); dist = Math.min(dist, rd - 0.3); }
       cam.position.set(third.x - f.x * dist, third.y - f.y * dist + (b.mode === 'ship' ? 10 : 0.4), third.z - f.z * dist);
       cam.rotation.set(this.pitch, this.yaw, 0);
-      cam.fov = S.fov;
+      const bk = this.veh && this.veh.boost > 0 && !S.reduceMotion ? 14 : 0;
+      this.fovKick += (bk - this.fovKick) * Math.min(1, dt * 4);
+      cam.fov = S.fov + (this.veh ? this.fovKick : 0);
     } else {
       const eye = b.mode === 'echo' ? P.eye : (b.crouch ? P.crouchEye : P.eye);
       this.eyeY += (eye - this.eyeY) * Math.min(1, dt * 12);

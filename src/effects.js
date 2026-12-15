@@ -41,6 +41,29 @@ export class Effects {
     });
     this.fPts = new THREE.Points(this.fGeo, this.fMat); this.fPts.frustumCulled = false; this.fPts.renderOrder = 2; scene.add(this.fPts);
     this.fl = []; for (let i = 0; i < this.maxF; i++) this.fl.push({ life: 0 }); this.fi = 0;
+    // traces de pneus : anneau de quads posés sur le sol, qui s'effacent avec le temps
+    this.skMax = 900;
+    this.skPos = new Float32Array(this.skMax * 4 * 3); this.skBirth = new Float32Array(this.skMax * 4).fill(-999);
+    const skIdx = new Uint16Array(this.skMax * 6);
+    for (let i = 0; i < this.skMax; i++) { const a = i * 4, o = i * 6; skIdx.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], o); }
+    this.skGeo = new THREE.BufferGeometry();
+    this.skGeo.setAttribute('position', new THREE.BufferAttribute(this.skPos, 3)); this.skGeo.setAttribute('birth', new THREE.BufferAttribute(this.skBirth, 1));
+    this.skGeo.setIndex(new THREE.BufferAttribute(skIdx, 1));
+    this.skMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      uniforms: { time: { value: 0 } },
+      vertexShader: 'attribute float birth; varying float vA; uniform float time; void main(){ vA = 0.5 * (1.0 - clamp((time - birth) / 30.0, 0.0, 1.0)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'varying float vA; void main(){ if (vA <= 0.0) discard; gl_FragColor = vec4(0.09, 0.07, 0.09, vA); }',
+    });
+    this.skMesh = new THREE.Mesh(this.skGeo, this.skMat); this.skMesh.frustumCulled = false; this.skMesh.renderOrder = 1; scene.add(this.skMesh);
+    this.ski = 0; this.skT = 0;
+  }
+  skid(x0, y0, z0, x1, y1, z1, w = 0.32) {
+    const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1, nx = -dz / l * w * 0.5, nz = dx / l * w * 0.5;
+    const i = this.ski; this.ski = (this.ski + 1) % this.skMax;
+    this.skPos.set([x0 + nx, y0, z0 + nz, x0 - nx, y0, z0 - nz, x1 + nx, y1, z1 + nz, x1 - nx, y1, z1 - nz], i * 12);
+    this.skBirth.fill(this.skT, i * 4, i * 4 + 4);
+    this.skGeo.attributes.position.needsUpdate = true; this.skGeo.attributes.birth.needsUpdate = true;
   }
   // éclats cubiques : vitesse radiale + vers le haut, rebond sur le sol puis disparition
   debris(x, y, z, color, n = 10, speed = 6, size = 0.25, life = 1.6, up = 1) {
@@ -130,6 +153,7 @@ export class Effects {
     this.projs.push({ mesh, x: o[0], y: o[1], z: o[2], vx: v[0], vy: v[1], vz: v[2], kind, owner, onHit, t: 0, fuse: kind === 'orage' ? 6 : 2.2, grav: kind === 'orage' ? 6 : 16 });
   }
   update(dt) {
+    this.skT += dt; this.skMat.uniforms.time.value = this.skT;
     for (let i = this.tracers.length - 1; i >= 0; i--) {
       const t = this.tracers[i]; t.life -= dt;
       t.obj.material.opacity = Math.max(0, t.life / t.max) * 0.9;
@@ -227,7 +251,7 @@ export class Effects {
     for (const t of this.tracers) this.scene.remove(t.obj);
     for (const t of this.smokes) this.scene.remove(t.obj);
     for (const t of this.projs) this.scene.remove(t.mesh);
-    this.scene.remove(this.pts); this.scene.remove(this.cMesh); this.scene.remove(this.fPts);
+    this.scene.remove(this.pts); this.scene.remove(this.cMesh); this.scene.remove(this.fPts); this.scene.remove(this.skMesh); this.skGeo.dispose(); this.skMat.dispose();
     this.cMesh.geometry.dispose(); this.cMesh.material.dispose(); this.fGeo.dispose(); this.fMat.dispose();
   }
 }

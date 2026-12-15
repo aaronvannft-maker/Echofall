@@ -64,7 +64,7 @@ export class World {
     this._genPonds();
     this._planSites();
     this._buildHeights();
-    this.colliders = []; this.grid = new Map(); this._stamp = 1; this._q = [];
+    this.colliders = []; this.grid = new Map(); this._stamp = 1; this._q = []; this.boostPads = [];
     this.parts = this.hexes.map(() => ({ solid: [], glow: [] }));
     this.lootSpots = []; this.crates = []; this.updrafts = [];
     this.foot = this.hexes.map(() => []); // emprises au sol (pas d'herbe)
@@ -439,6 +439,12 @@ export class World {
   // Ville : rues, lampadaires, parcs, parkings avec voitures, place centrale
   _city(h, rng, occ) {
     const L = h.baseL;
+    // plaques turbo sur la chaussée (aucun tirage aléatoire : la génération reste identique)
+    for (const [ox, oz, ry] of [[14, 8, 0], [-14, -8, 0], [14, -28, 0], [-14, 28, 0], [0, 12.5, Math.PI / 2], [0, -12.5, Math.PI / 2], [-28, 12.5, Math.PI / 2], [28, -12.5, Math.PI / 2]]) {
+      if (hexNorm(ox, oz) > 0.74) continue;
+      const x = h.cx + ox, z = h.cz + oz;
+      this.boostPads.push({ x, z, y: this.terrainH(x, z), ry, hex: h.i });
+    }
     const lamp = (x, z) => { this.parts[h.i].solid.push({ t: 'lamp', x, y: this.terrainH(x, z), z }); this._cyl(h, x, z, 0.15, this.terrainH(x, z) - 1, this.terrainH(x, z) + 4.2); };
     for (const ox of [-14, 14]) for (let oz = -36; oz <= 36; oz += 18) { const x = h.cx + ox, z = h.cz + oz; if (hexNorm(ox, oz) < 0.85) lamp(x, z); }
     for (const oz of [-12.5, 12.5]) for (let ox = -36; ox <= 36; ox += 24) { const x = h.cx + ox, z = h.cz + oz; if (hexNorm(ox, oz) < 0.85 && Math.abs(Math.abs(ox) - 14) > 3) lamp(x, z); }

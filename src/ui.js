@@ -577,7 +577,7 @@ export class UI {
     <div class="br"><div class="weps"></div><div class="ammo"></div></div>
     <div class="dirs"></div><div class="svz"></div><div class="marks"></div><div class="nums"></div>
     <div class="flash"></div><div class="scope"><div></div></div><div class="echo-ov"><div class="echo-box"><b>ÉCHO</b><span class="et"></span><span class="es"></span></div></div>
-    <div class="spect"></div><div class="banner"></div><div class="killcam"></div><div class="cine"><b></b><small></small></div><button class="cre-btn" title="Mode créatif">✦ Créatif</button>
+    <div class="spect"></div><div class="banner"></div><div class="killcam"></div><div class="speedl"></div><div class="cine"><b></b><small></small></div><button class="cre-btn" title="Mode créatif">✦ Créatif</button>
     <div class="fps"></div>`;
     this.root.appendChild(h);
     this.hud = h;
@@ -769,6 +769,12 @@ export class UI {
     el.innerHTML = name ? `<span class="kc-tag">KILLCAM</span><p>Éliminé par <b>${esc(name)}</b></p><small>${weapon ? esc(weapon) : ''}${head ? ' · tir à la tête' : ''}${hp != null ? ` · <i>❤ ${hp}</i>` : ''}</small><em>${this.app.input.lastDevice === 'touch' ? 'Touche' : 'Tir'} pour passer</em>` : '';
     document.body.classList.toggle('kc', !!name);
     el.onclick = name ? () => { const g = this.app.game; if (g && g.killcam) g.endKillcam(); } : null;
+  }
+  // lignes de vitesse pendant un turbo
+  boost(dur) {
+    const el = this.hud.querySelector('.speedl'); if (!el) return;
+    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    clearTimeout(this.boostT); this.boostT = setTimeout(() => el.classList.remove('on'), dur * 1000);
   }
   // titre « cinéma » (bandes noires + grand texte), utilisé pour le dernier effondrement
   cinematic(title, sub, dur = 2.5) {
