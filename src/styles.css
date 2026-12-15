@@ -372,6 +372,7 @@ body.hc .feed div, body.hc .timer { color: #fff; }
 .tbtn.heal { left: calc(50% + 136px * var(--ui-scale) + 8px); bottom: 6px; width: calc(46px * var(--tsize)); height: calc(46px * var(--tsize)); }
 .tbtn.ping { right: calc(50% + 136px * var(--ui-scale) + 8px); bottom: 6px; width: calc(44px * var(--tsize)); height: calc(44px * var(--tsize)); }
 .tbtn.map { left: calc(14px + 200px * var(--ui-scale) + var(--safe-l)); top: 6px; width: calc(44px * var(--tsize)); height: calc(44px * var(--tsize)); }
+.tbtn.emote { left: calc(22px + 200px * var(--ui-scale) + 44px * var(--tsize) + var(--safe-l)); top: 6px; width: calc(44px * var(--tsize)); height: calc(44px * var(--tsize)); }
 .tbtn.pause { right: calc(18px + 160px * var(--ui-scale) + var(--safe-r)); top: 6px; width: calc(44px * var(--tsize)); height: calc(44px * var(--tsize)); }
 #touch .tray { position: absolute; left: 50%; bottom: calc(20px + 100px * var(--ui-scale)); transform: translateX(-50%); display: flex; gap: 6px; pointer-events: auto; background: var(--bg); padding: 8px; border-radius: 14px; border: 1px solid var(--line); }
 #touch .tray.hidden { display: none; }

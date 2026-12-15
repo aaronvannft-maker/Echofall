@@ -1,6 +1,6 @@
 // Progression du joueur (sauvegardée dans le navigateur) : XP, niveaux, défis, maîtrise d'armes, titres, succès.
 import { SKINS, ACH } from './skins.js';
-import { TIERS, blankRanked, tierOf, applyRanked } from './ranked.js';
+import { TIERS, blankRanked, tierOf, applyRanked, rollSeason } from './ranked.js';
 
 const KEY = 'echofall.profile.v1';
 const MAX_LVL = 100;
@@ -67,6 +67,8 @@ export class Progress {
     try { this.p = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { this.p = blank(); }
     this.p.stats = Object.assign(blank().stats, this.p.stats);
     this.p.ranked = Object.assign(blankRanked(), this.p.ranked);
+    this.seasonDone = rollSeason(this.p.ranked); if (this.seasonDone && !this.seasonDone.played) this.seasonDone = null;
+    this.save();
     this.refreshChallenges();
   }
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.p)); } catch (e) { /* ignore */ } }
@@ -143,7 +145,7 @@ export class Progress {
     }
     // classé : points de classement
     let ranked = null;
-    if (m.ranked) { ranked = applyRanked(p.ranked, place, n, m.kills); add('Partie classée', 40); }
+    if (m.ranked) { rollSeason(p.ranked); ranked = applyRanked(p.ranked, place, n, m.kills); add('Partie classée', 40); }
     const gained = lines.reduce((a, l) => a + l[1], 0);
     p.xp += gained;
     const after = levelInfo(p.xp);

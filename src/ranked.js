@@ -11,7 +11,25 @@ export const TIERS = [
 ];
 const DIV = ['III', 'II', 'I'];
 
-export function blankRanked() { return { rp: 0, played: 0, best: 0, wins: 0, history: [] }; }
+export function blankRanked() { return { rp: 0, played: 0, best: 0, wins: 0, history: [], season: seasonNow().n, past: [] }; }
+
+// Saisons de 4 semaines (début le lundi 5 janvier 2026, minuit UTC)
+const SEASON_EPOCH = Date.UTC(2026, 11, 7), SEASON_LEN = 28 * 864e5;
+export function seasonNow(now = Date.now()) {
+  const n = Math.floor((now - SEASON_EPOCH) / SEASON_LEN) + 1, end = SEASON_EPOCH + n * SEASON_LEN;
+  return { n, end, daysLeft: Math.max(0, Math.ceil((end - now) / 864e5)) };
+}
+// Changement de saison : on garde les skins (meilleur rang), on archive la saison, on repart avec 40 % des PC
+// et 3 nouvelles parties de placement. Renvoie le résumé de la saison terminée (ou null).
+export function rollSeason(r, now = Date.now()) {
+  const cur = seasonNow(now).n;
+  if (!r.season) { r.season = cur; return null; }
+  if (r.season >= cur) return null;
+  const done = { n: r.season, tier: tierOf(r).id, rp: r.rp, wins: r.wins || 0, played: r.played };
+  r.past = [done, ...(r.past || [])].slice(0, 12);
+  r.rp = Math.round(r.rp * 0.4); r.played = 0; r.wins = 0; r.history = []; r.season = cur;
+  return done;
+}
 
 export function tierOf(r) {
   if (!r || r.played < PLACEMENT) return TIERS[0];

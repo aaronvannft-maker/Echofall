@@ -127,5 +127,6 @@ const SOUNDS = {
   win: { fn: (a, o, t) => { [523, 659, 784, 1046, 1318].forEach((f, i) => a._tone(o, t + i * 0.12, 1.5, 'triangle', f, f, 0.3, 0.02)); }, vol: 0.9 },
   skid: { fn: (a, o, t) => { a._noise(o, t, 0.28, 'bandpass', 1500, 6, 0.02, 0.5); a._tone(o, t, 0.25, 'triangle', 820, 760, 0.06); }, vol: 0.5, maxD: 60 },
   boost: { fn: (a, o, t) => { a._noise(o, t, 0.9, 'bandpass', 500, 1.5, 0.02, 0.8, 3200); a._tone(o, t, 0.7, 'sawtooth', 180, 620, 0.12, 0.02); a._tone(o, t + 0.05, 0.6, 'sine', 360, 1240, 0.18, 0.02); }, vol: 0.8 },
+  forge: { fn: (a, o, t) => { for (let i = 0; i < 3; i++) { a._tone(o, t + 0.3 + i * 0.32, 0.5, 'triangle', 1320 - i * 90, 1250 - i * 90, 0.3); a._noise(o, t + 0.3 + i * 0.32, 0.12, 'highpass', 3000, 1, 0.001, 0.6); } a._tone(o, t + 1.2, 1.4, 'sine', 70, 40, 0.9); a._noise(o, t + 1.2, 0.8, 'lowpass', 1800, 0.7, 0.002, 1, 200); }, vol: 0.9 },
   eject: { fn: (a, o, t) => a._noise(o, t, 1.2, 'bandpass', 400, 0.7, 0.05, 0.7, 1500), vol: 0.7 },
 };

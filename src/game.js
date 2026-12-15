@@ -14,6 +14,7 @@ import {
 } from './render.js';
 import { Grass, buildWater, Motes } from './nature.js';
 import { FIRE_MAT } from './render.js';
+import { EMOTES } from './assets.js';
 import { Effects } from './effects.js';
 import { PALETTES } from './settings.js';
 import { VEH, newVehicle, stepVehicle, makeVehicleMesh, poseVehicleMesh, seatPos, exitPos, restY, waterSurface } from './vehicles.js';
@@ -185,6 +186,7 @@ export class Game {
       case 'revive': this.onRevive(m); break;
       case 'pulse': this.onPulse(m); break;
       case 'ping': this.onPing(m); break;
+      case 'emote': { const a = m.id !== this.me && this.actors.get(m.id); if (a && a.av.playEmote && a.st !== 'dead') a.av.playEmote(m.k); break; }
       case 'end': this.onEnd(m); break;
       case 'spawn': this.applySpawn(m); break;
       case 'vadd': this.addVehicle(m.v); break;
@@ -765,7 +767,8 @@ export class Game {
       if (!mates) { const teams = new Set(); for (const a of this.actors.values()) if (a.id !== this.me && a.id !== m.v && a.st !== 'dead' && a.team !== this.myTeam) teams.add(a.team); this.deathPlace = teams.size + 1; }
     }
     if (m.v === this.me) {
-      this.killer = m.k;
+      this.killer = m.k; this.endEmote();
+      this.ui.vibrate(this.settings, [120, 60, 220]); this.input.rumble(1, 0.6, 350);
       if (!m.e) this.startKillcam(m);
       const inv = this.inv, items = [];
       inv.slots.forEach((s) => { if (s) items.push({ k: 'w', key: s.key, rar: s.rarity, n: 1 }); });
@@ -865,12 +868,40 @@ export class Game {
     }
     if (m.sb) this.audio.play('shieldbreak');
   }
+  // ---------- Émotes ----------
+  canEmote() { return this.meA.st === 'alive' && !this.veh && this.body.mode === 'walk' && !this.ended && this.myAv.kind === 'model'; }
+  doEmote(k) {
+    if (!EMOTES[k] || !this.canEmote()) return;
+    const now = performance.now() / 1000;
+    if (now - (this.emoT || 0) < 1.05) return;
+    this.emoT = now;
+    // caméra : on se retourne pour voir son personnage de face, la souris tourne autour
+    if (!this.emo) { this.emo = { yaw: this.yaw, pitch: this.pitch }; this.yaw += Math.PI * 0.82; this.pitch = -0.16; }
+    this.emo.k = k; this.ui.hud.classList.add('emo');
+    this.myAv.playEmote(k);
+    this.net.send({ t: 'emote', k });
+  }
+  endEmote() {
+    if (!this.emo) return;
+    this.yaw = this.emo.yaw; this.pitch = this.emo.pitch; this.emo = null; this.ui.hud.classList.remove('emo');
+    this.myAv.stopEmote();
+  }
+  // Pose de victoire : mon personnage danse face caméra derrière l'écran de fin
+  startVictory() {
+    if (this.meA.st !== 'alive' || this.myAv.kind !== 'model') return;
+    if (this.veh) this.leaveVehicle(true);
+    this.endEmote();
+    this.victory = { t0: performance.now() / 1000, yaw: this.yaw, k: 0 };
+    this.myAv.playEmote('cheer');
+  }
   onEnd(m) {
     this.ended = true;
     const me = m.stats.find((s) => s.id === this.me);
     if (me && me.place === 1) this.audio.play('win');
     if (!this.settings.tutorialDone) { this.settings.tutorialDone = true; this.app.saveSettings(); }
     const res = this.finishMatch(m);
+    const ar = m.arena, won = ar ? ar[this.myTeam - 1] > ar[2 - this.myTeam] : !!(me && me.place === 1);
+    if (won) this.startVictory();
     this.ui.showEnd(this, m, res);
   }
   // Progression : appelé une seule fois, à la fin de la manche ou quand on la quitte
@@ -908,7 +939,12 @@ export class Game {
     if (I.hit('map') && !this.ui.invOpen && !this.ui.creOpen) this.ui.toggleMap(this);
     if (I.hit('inventory') && !this.ui.mapOpen && !this.ui.creOpen) this.ui.toggleInv(this);
     if (I.hit('creative') && this.opts.creative && !this.ui.mapOpen && !this.ui.invOpen) this.ui.toggleCreative(this);
-    if (I.hit('pause')) { if (this.ui.mapOpen) this.ui.toggleMap(this); else if (this.ui.invOpen) this.ui.toggleInv(this); else if (this.ui.creOpen) this.ui.toggleCreative(this); else this.app.pause(true); }
+    if (I.hit('emote') && !this.ui.mapOpen && !this.ui.invOpen && !this.ui.creOpen && (this.ui.emoOpen || this.canEmote())) this.ui.toggleEmotes(this);
+    if (I.hit('pause')) { if (this.ui.mapOpen) this.ui.toggleMap(this); else if (this.ui.invOpen) this.ui.toggleInv(this); else if (this.ui.creOpen) this.ui.toggleCreative(this); else if (this.ui.emoOpen) this.ui.toggleEmotes(this); else this.app.pause(true); }
+    if (this.emo) { // une émote s'arrête dès qu'on bouge, saute, tire ou vise
+      const mv = I.move();
+      if (Math.hypot(mv.x, mv.y) > 0.25 || I.hit('jump') || I.down('fire') || I.hit('ads') || I.hit('crouch') || I.hit('interact') || me.st !== 'alive' || this.veh || b.mode !== 'walk' || !this.myAv.emoting) this.endEmote();
+    }
 
     // --- regard ---
     const W = WEAPONS[this.activeKey()];
@@ -1137,7 +1173,7 @@ export class Game {
     const r = (v) => Math.round(v * 100) / 100;
     const V = this.veh;
     if (V) { f = F.veh | (VEH[V.k].sit ? F.crouch : 0); }
-    this.net.send({ t: 'st', x: r(b.x), y: r(b.y), z: r(b.z), yaw: r(V ? V.yaw : this.yaw), pitch: r(this.pitch), f, w: V ? 0 : w ? WEAPON_IDS.indexOf(w.key) : 0, r: w ? w.rarity : 0, g: b.gp ? [r(b.gp.x), r(b.gp.y), r(b.gp.z)] : 0,
+    this.net.send({ t: 'st', x: r(b.x), y: r(b.y), z: r(b.z), yaw: r(V ? V.yaw : this.emo ? this.emo.yaw : this.yaw), pitch: r(this.emo ? this.emo.pitch : this.pitch), f, w: V ? 0 : w ? WEAPON_IDS.indexOf(w.key) : 0, r: w ? w.rarity : 0, g: b.gp ? [r(b.gp.x), r(b.gp.y), r(b.gp.z)] : 0,
       v: V ? [V.id, r(V.x), r(V.y), r(V.z), r(V.yaw), r(V.pitch), r(V.roll)] : 0 });
   }
 
@@ -1382,20 +1418,39 @@ export class Game {
       this.fx.fMat.uniforms.scale.value = innerHeight * this.app.renderer.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360));
       return;
     }
+    const vic = this.victory;
+    if (vic && me.st === 'alive' && !this.veh) {
+      // victoire : caméra face au personnage, qui enchaîne les émotes ; il se tient à gauche, l'écran de fin à droite
+      const tt = performance.now() / 1000 - vic.t0, g = this.myAv.group;
+      g.visible = true; this.vm.visible = false; this.myAv.glider.visible = false;
+      g.position.set(b.x, b.y, b.z); g.rotation.set(0, vic.yaw, 0);
+      if (!this.myAv.emoting) { vic.k++; this.myAv.playEmote(['dance', 'flex', 'cheer', 'wave', 'clap'][vic.k % 5]); }
+      this.myAv.animate(dt, { spd: 0, pitch: 0, turn: 0, fall: false, glide: false, crouch: false, vy: 0, armed: false, dead: false });
+      const e = 1 - Math.pow(1 - Math.min(1, tt / 1.6), 3);
+      const a = vic.yaw + Math.sin(tt * 0.35) * 0.4, dist = lerp(8, 5.4, e);
+      const sx = -Math.sin(a), sz = -Math.cos(a), rx = -Math.cos(a), rz = Math.sin(a);
+      cam.position.set(b.x + sx * dist, b.y + lerp(3.2, 1.7, e), b.z + sz * dist);
+      const off = innerWidth > innerHeight ? 1.5 : 0;
+      cam.lookAt(b.x + rx * off, b.y + 1.05, b.z + rz * off);
+      cam.fov = 50; cam.updateProjectionMatrix();
+      this.fx.fMat.uniforms.scale.value = innerHeight * this.app.renderer.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360));
+      return;
+    }
     if (me.st === 'dead') {
       const a = this.actors.get(this.spectate);
       if (a) third = { x: a.pos.x, y: a.pos.y + 1.6, z: a.pos.z, dist: 4.5 };
     } else if (this.veh) { const V = VEH[this.veh.k]; third = { x: this.veh.x, y: this.veh.y + V.camY, z: this.veh.z, dist: V.cam }; }
     else if (b.mode === 'ship') { const p = shipPos(this.path, this.time()); third = { x: p.x, y: p.y + 4, z: p.z, dist: 60 }; }
     else if (b.mode === 'fall' || b.mode === 'glide') third = { x: b.x, y: b.y + 1.6, z: b.z, dist: 6 };
+    else if (this.emo) third = { x: b.x, y: b.y + 1.3, z: b.z, dist: 4.8 };
     this.myAv.group.visible = !!third && me.st !== 'dead' && b.mode !== 'ship';
     if (this.myAv.group.visible) {
       const g = this.myAv.group; g.position.set(b.x, b.y, b.z);
       const turn = angDiff(this.myYawPrev ?? this.yaw, this.yaw) / Math.max(dt, 1e-3); this.myYawPrev = this.yaw;
       this.myTurn = (this.myTurn || 0) + (turn - (this.myTurn || 0)) * Math.min(1, dt * 6);
-      g.rotation.set(0, this.veh ? this.veh.yaw : this.yaw, 0); this.myAv.glider.visible = b.mode === 'glide';
+      g.rotation.set(0, this.veh ? this.veh.yaw : this.emo ? this.emo.yaw : this.yaw, 0); this.myAv.glider.visible = b.mode === 'glide';
       if (this.veh) g.position.y -= VEH[this.veh.k].sit ? 0.05 : 0;
-      this.myAv.animate(dt, { spd: this.veh ? 0 : Math.hypot(b.vx, b.vz), pitch: this.veh ? 0 : this.pitch, turn: this.veh ? 0 : this.myTurn, fall: b.mode === 'fall', glide: b.mode === 'glide', crouch: !!(this.veh && VEH[this.veh.k].sit), vy: this.veh ? 0 : b.vy, armed: false, dead: false });
+      this.myAv.animate(dt, { spd: this.veh ? 0 : Math.hypot(b.vx, b.vz), pitch: this.veh || this.emo ? 0 : this.pitch, turn: this.veh ? 0 : this.myTurn, fall: b.mode === 'fall', glide: b.mode === 'glide', crouch: !!(this.veh && VEH[this.veh.k].sit), vy: this.veh ? 0 : b.vy, armed: false, dead: false });
     }
     if (third) {
       const f = this.forward(new THREE.Vector3());

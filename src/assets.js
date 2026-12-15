@@ -183,6 +183,24 @@ function charClips(name) {
 }
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _ax = new THREE.Vector3(1, 0, 0), _e = new THREE.Euler();
 
+// Émotes : soit une animation du modèle (clip), soit une pose procédurale sur les os (bras, jambes, tête, corps)
+export const EMOTES = {
+  wave: { name: 'Salut', ico: '👋', dur: 2.6, pose: (t, w, L) => { L('arm-right', w, 0.1, 0, -2.6 + Math.sin(t * 11) * 0.38); L('head', w, 0, 0, Math.sin(t * 5.5) * 0.12); } },
+  dance: { name: 'Danse', ico: '🕺', dur: 5.5, pose: (t, w, L, P) => {
+    const b = t * 8.5; L('arm-left', w, -0.3, 0, 1.3 + Math.sin(b) * 0.9); L('arm-right', w, -0.3, 0, -1.3 + Math.sin(b + Math.PI) * 0.9);
+    L('leg-left', w, Math.max(0, Math.sin(b)) * 0.6, 0, 0.1); L('leg-right', w, Math.max(0, -Math.sin(b)) * 0.6, 0, -0.1); L('head', w, 0, Math.sin(b * 0.5) * 0.4, 0);
+    P.position.y = 0.9 + Math.abs(Math.sin(b)) * 0.09 * w; P.rotation.y = Math.sin(t * 4.2) * 0.45 * w; P.rotation.z = Math.sin(b) * 0.06 * w; } },
+  cheer: { name: 'Victoire', ico: '🙌', dur: 3.2, pose: (t, w, L, P) => {
+    const b = t * 7; L('arm-left', w, 0, 0, 2.75 + Math.sin(b) * 0.15); L('arm-right', w, 0, 0, -2.75 - Math.sin(b) * 0.15); L('head', w, -0.35, 0, 0);
+    const j = Math.abs(Math.sin(b * 0.5)); P.position.y = 0.9 + j * 0.35 * w; L('leg-left', w * j, 0.5, 0, 0.1); L('leg-right', w * j, 0.5, 0, -0.1); } },
+  clap: { name: 'Bravo', ico: '👏', dur: 2.8, pose: (t, w, L) => { const c = Math.abs(Math.sin(t * 9)); L('arm-left', w, -1.35, 0, 0.15 + c * 0.45); L('arm-right', w, -1.35, 0, -0.15 - c * 0.45); L('head', w, 0.15 * Math.sin(t * 4.5), 0, 0); } },
+  flex: { name: 'Costaud', ico: '💪', dur: 2.8, pose: (t, w, L, P) => { const k = 0.5 + 0.5 * Math.sin(t * 5); L('arm-left', w, -0.9 - k * 0.4, 0, 1.5); L('arm-right', w, -0.9 - k * 0.4, 0, -1.5); L('head', w, -0.2, 0, 0); P.rotation.y = Math.sin(t * 2.5) * 0.3 * w; } },
+  yes: { name: 'Oui !', ico: '😄', dur: 1.6, clip: 'emote-yes' },
+  no: { name: 'Non', ico: '🙅', dur: 1.6, clip: 'emote-no' },
+  sit: { name: 'Pause', ico: '🪑', dur: Infinity, clip: 'sit', loop: true },
+};
+export const EMOTE_KEYS = Object.keys(EMOTES);
+
 // Renvoie un avatar animé, ou null si les modèles ne sont pas chargés.
 export function makeCharAvatar(skinId, color, gliderId = 0) {
   const skin = skinById(skinId);
@@ -225,7 +243,7 @@ export function makeCharAvatar(skinId, color, gliderId = 0) {
   const act = (k) => { if (!actions.has(k)) { const c = clips[k]; if (!c) return null; const a = mixer.clipAction(c); actions.set(k, a); } return actions.get(k); };
   const holdA = act('holding-both');
   if (holdA) { holdA.play(); holdA.setEffectiveWeight(0); }
-  let cur = null, dieA = null, emoteLeft = 0;
+  let cur = null, dieA = null, emoteLeft = 0, emo = null;
   // pose une articulation (rotation ajoutée à la pose de repos), mélangée selon w
   const limb = (n, w, x, y, z) => { const b = bones[n]; if (!b || w < 0.01) return; _q2.copy(rest[n]).multiply(_q.setFromEuler(_e.set(x, y, z))); b.quaternion.slerp(_q2, Math.min(1, w)); };
   const av = {
@@ -245,7 +263,23 @@ export function makeCharAvatar(skinId, color, gliderId = 0) {
       if (prev && prev !== a) a.crossFadeFrom(prev, 0.15, false);
       cur = k; emoteLeft = clips[k].duration - 0.12;
     },
+    // émote de la roue (procédurale ou animation du modèle) ; loop : jusqu'à ce qu'on bouge
+    playEmote(k, loop = false) {
+      const E = EMOTES[k]; if (!E) return;
+      emo = { k, t: 0, dur: loop ? Infinity : E.dur, E };
+      if (E.clip) { const a = act(E.clip); if (a) { const prev = cur && actions.get(cur); a.reset(); a.setLoop(E.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true; a.enabled = true; a.play(); if (prev && prev !== a) a.crossFadeFrom(prev, 0.2, false); cur = E.clip; } }
+      else { const a = act('idle'); if (a && cur !== 'idle') { const prev = cur && actions.get(cur); a.reset(); a.setLoop(THREE.LoopRepeat, Infinity); a.enabled = true; a.play(); if (prev && prev !== a) a.crossFadeFrom(prev, 0.2, false); cur = 'idle'; } }
+      emoteLeft = 0;
+    },
+    stopEmote() { if (emo) { emo = null; pose.position.y = 0.9; pose.rotation.set(0, 0, 0); } },
+    get emoting() { return !!emo; },
     animate(dt, s) {
+      if (emo && (s.dead || s.fall || s.glide || s.spd > 1.2 || (s.vy || 0) > 2 || emo.t > emo.dur)) this.stopEmote();
+      if (emo) {
+        emo.t += dt; mixer.update(dt); for (const f of accTicks) f(dt, s); if (holdA) holdA.setEffectiveWeight(0); hold.visible = false;
+        if (emo.E.pose) { const w = Math.min(1, emo.t * 5, (emo.dur - emo.t) * 5); emo.E.pose(emo.t, w, limb, pose); }
+        return;
+      }
       if (emoteLeft > 0) { emoteLeft -= dt; mixer.update(dt); for (const f of accTicks) f(dt, s); return; }
       let k, rate = 1;
       if (s.dead) k = 'die';

@@ -473,6 +473,12 @@ export class Server {
       case 'ping':
         for (const o of this.actors.values()) if (o.team === a.team && o.cid) this.send(o.cid, { t: 'ping', a: a.id, x: m.x, y: m.y, z: m.z, k: String(m.k || 'go').slice(0, 10) });
         break;
+      case 'emote': { // émote : relayée à tout le monde (1 par seconde au plus)
+        const now = Date.now(), k = String(m.k || '');
+        if (a.st !== 'alive' || !/^[a-z]{2,8}$/.test(k) || now - (a.emoteT || 0) < 1000) return;
+        a.emoteT = now; this.broadcast({ t: 'emote', id: a.id, k });
+        break;
+      }
     }
   }
 

@@ -122,6 +122,7 @@ class App {
     this.assetsP = loadAssets((k) => { this.assetPct = k; if (this.waitingAssets) this.ui.loading(`Chargement des modèles… ${Math.round(k * 100)} %`); });
     this.assetsP.then(() => this.buildMenuScene());
     this.ui.show('main');
+    if (this.progress.seasonDone) setTimeout(() => this.ui.showSeasonEnd(this.progress.seasonDone), 1800);
     if (params.get('room')) { this.ui.show('join'); document.getElementById('in-code').value = params.get('room').toUpperCase().slice(0, 5); }
     window.addEventListener('resize', () => this.onResize());
     window.addEventListener('keydown', (e) => {

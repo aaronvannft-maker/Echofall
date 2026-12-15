@@ -613,6 +613,7 @@ function makeBoxAvatar(color, gliderId = 0) {
     group: g, hipL, hipR, body, armR, armL, hold, glider, mats: [mat, dark, visorMat], kind: 'box',
     setColor(c) { mat.color.set(c); glider.userData.rebuild(c); },
     setEcho(on, col) { for (const m of this.mats) { m.transparent = on; m.opacity = on ? 0.35 : 1; m.depthWrite = !on; } mat.color.set(on ? col : color); },
+    playEmote() {}, stopEmote() {}, emoting: false,
     animate(dt, st) {
       phase += dt * st.spd * 1.7;
       const sw = Math.sin(phase) * 0.7 * Math.min(1, st.spd / 5);

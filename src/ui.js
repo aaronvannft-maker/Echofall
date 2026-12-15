@@ -6,7 +6,8 @@ import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER
 import { hexCorners } from './world.js';
 import { shipPos } from './world.js';
 import { esc, fmtTime, clamp } from './util.js';
-import { TIERS, tierOf, tierProgress, rankLabel } from './ranked.js';
+import { EMOTES, EMOTE_KEYS } from './assets.js';
+import { TIERS, tierOf, tierProgress, rankLabel, seasonNow } from './ranked.js';
 import { BIND_LABELS, DEFAULT_BINDS, DEFAULT_PAD, PAD_GROUPS, padClash, DEFAULTS, BIND_GROUPS, bindsClash, PALETTES, isTouch, IS_MOBILE } from './settings.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -395,6 +396,7 @@ export class UI {
     el.addEventListener('click', hide);
     requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
     clearTimeout(this.awT); this.awT = setTimeout(hide, extra.length ? 6000 : 4500);
+    if (r.ranked && r.ranked.promoted && r.ranked.after.tier > 0) setTimeout(() => this.showPromotion(r.ranked.after.tier), 700);
   }
   // compte à rebours affiché localement (le serveur donne le temps restant)
   lobbyCd(cd) {
@@ -449,7 +451,50 @@ export class UI {
   rankCard(r, small) {
     const t = tierOf(r), pr = tierProgress(r);
     return `<div class="rk ${small ? 'sm' : ''}" style="--tc:${t.color};--tg:${t.glow}"><div class="rk-ico">${RANK_ICO[t.id]}</div><div class="rk-txt"><small>Ton rang</small><b>${esc(rankLabel(r))}</b>
-      <div class="rk-bar"><i style="width:${Math.round(pr.k * 100)}%"></i></div><small>${t.id === 0 ? `encore ${pr.left} partie${pr.left > 1 ? 's' : ''} de placement` : t.id === 4 ? 'Rang maximum' : `${r.rp} PC · ${pr.left} PC avant ${TIERS[t.id + 1].name}`}</small></div></div>`;
+      <div class="rk-bar"><i style="width:${Math.round(pr.k * 100)}%"></i></div><small>${t.id === 0 ? `encore ${pr.left} partie${pr.left > 1 ? 's' : ''} de placement` : t.id === 4 ? 'Rang maximum' : `${r.rp} PC · ${pr.left} PC avant ${TIERS[t.id + 1].name}`}</small>
+      ${small ? '' : `<small class="rk-season">Saison ${seasonNow().n} · fin dans ${seasonNow().daysLeft} j</small>`}</div></div>`;
+  }
+  // Emblème de rang en SVG : six éclats autour du symbole (forgé pendant la cérémonie de promotion)
+  emblemSvg(t) {
+    const pts = (k) => { const a0 = (k / 6) * Math.PI * 2 - Math.PI / 2, a1 = ((k + 1) / 6) * Math.PI * 2 - Math.PI / 2; return `50,50 ${50 + Math.cos(a0) * 46},${50 + Math.sin(a0) * 46} ${50 + Math.cos(a1) * 46},${50 + Math.sin(a1) * 46}`; };
+    const shards = [0, 1, 2, 3, 4, 5].map((k) => `<polygon class="sh s${k}" points="${pts(k)}" style="--k:${k}"/>`).join('');
+    return `<svg viewBox="0 0 100 100" class="emb"><defs><linearGradient id="eg${t.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".35" stop-color="${t.color}"/><stop offset="1" stop-color="${t.glow}"/></linearGradient></defs>
+      <g fill="url(#eg${t.id})" stroke="#170a33" stroke-width="2.4" stroke-linejoin="round">${shards}</g><text x="50" y="62" text-anchor="middle" class="emb-ico">${RANK_ICO[t.id]}</text></svg>`;
+  }
+  // Cérémonie de promotion : l'emblème se forge, puis le skin exclusif apparaît (à équiper tout de suite)
+  showPromotion(tierId) {
+    const t = TIERS[tierId], skin = SKINS.find((x) => x.rank === tierId);
+    const old = document.getElementById('promo'); if (old) old.remove();
+    const el = document.createElement('div'); el.id = 'promo'; el.style.setProperty('--tc', t.color); el.style.setProperty('--tg', t.glow);
+    const sparks = Array.from({ length: 18 }, (_, i) => `<i style="--a:${i * 20}deg;--d:${60 + (i * 37) % 70}px"></i>`).join('');
+    el.innerHTML = `<div class="pr-rays"></div><div class="pr-box"><div class="pr-emb">${this.emblemSvg(t)}<div class="pr-sparks">${sparks}</div></div>
+      <p class="pr-kick">PROMOTION</p><h2 class="pr-name">${esc(t.name)}</h2><p class="pr-sub">Saison ${seasonNow().n} · Nouveau rang atteint</p>
+      ${skin ? `<div class="pr-skin"><img alt="" data-thumb="${skin.id}" src="${this.app.skinThumb(skin.id) || ''}"><div><small>Skin exclusif débloqué</small><b>${esc(skin.name)}</b></div></div>` : ''}
+      <div class="row">${skin ? '<button class="btn primary" data-p="equip">Équiper</button>' : ''}<button class="btn" data-p="ok">Continuer</button></div></div>`;
+    this.menus.appendChild(el);
+    this.app.audio.play('forge'); setTimeout(() => this.app.audio.play('fusion'), 1250);
+    const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 400); };
+    el.querySelector('[data-p=ok]').addEventListener('click', () => { this.click(); close(); });
+    const eq = el.querySelector('[data-p=equip]');
+    if (eq) eq.addEventListener('click', () => {
+      this.click(); this.settings.skin = skin.id; this.app.saveSettings(); this.app.sendLook(); this.app.updateShowcase();
+      const s = this.app.showcase && [...this.app.showcase.slots.values()].find((x) => x.key === 'me' || x.tag.classList.contains('me'));
+      if (s && s.av.emote) setTimeout(() => s.av.emote('emote-yes'), 300);
+      close();
+    });
+    const it = setInterval(() => { if (!document.body.contains(el)) return clearInterval(it); const im = el.querySelector('img[data-thumb]'); if (im && !im.getAttribute('src')) { const u = this.app.skinThumb(skin.id); if (u) im.src = u; } else clearInterval(it); }, 300);
+  }
+  // Fin de saison : petit récapitulatif au retour sur le menu
+  showSeasonEnd(d) {
+    const t = TIERS[d.tier];
+    this.notifyMenu(`<b>Saison ${d.n} terminée</b> · rang final <b style="color:${t.color}">${esc(t.name)}</b> (${d.rp} PC). La saison ${seasonNow().n} commence : 3 parties de placement, tes skins sont gardés.`);
+  }
+  notifyMenu(html) {
+    const el = document.createElement('div'); el.className = 'aw-toast season'; el.innerHTML = `<span class="lv">✦</span><div><p>${html}</p></div>`;
+    this.menus.appendChild(el);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
+    const hide = () => { el.classList.remove('on'); setTimeout(() => el.remove(), 450); };
+    el.addEventListener('click', hide); setTimeout(hide, 9000);
   }
   renderSettings() {
     const tabs = $('#set-tabs'), body = $('#set-body');
@@ -598,6 +643,12 @@ export class UI {
     const inv = document.createElement('div'); inv.id = 'inventory'; this.root.appendChild(inv); this.inv = inv;
     const cre = document.createElement('div'); cre.id = 'creative'; this.root.appendChild(cre); this.cre = cre;
     h.querySelector('.cre-btn').addEventListener('click', () => this.toggleCreative(this.app.game));
+    const emo = document.createElement('div'); emo.id = 'emotes'; this.root.appendChild(emo); this.emo = emo;
+    emo.addEventListener('click', (e) => { if (e.target === emo && this.emoOpen) this.toggleEmotes(this.app.game); });
+    addEventListener('keydown', (e) => { // 1 à 8 : choisir une émote quand la roue est ouverte
+      if (!this.emoOpen || !/^Digit[1-8]$/.test(e.code)) return;
+      const k = EMOTE_KEYS[+e.code.slice(5) - 1]; if (k) { e.preventDefault(); this.pickEmote(k); }
+    });
     const ov = document.createElement('div'); ov.id = 'overlay'; this.root.appendChild(ov); this.ov = ov;
     h.querySelector('.items').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-use]'); if (b && this.app.game) { e.preventDefault(); this.app.game.startUse(b.dataset.use); } });
     h.querySelector('.weps').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-w]'); if (b && this.app.game) { e.preventDefault(); this.app.game.switchTo(+b.dataset.w); } });
@@ -611,14 +662,36 @@ export class UI {
     this.bm = big.querySelector('canvas').getContext('2d');
     this.markEls = new Map();
   }
-  showHUD(v) { this.hud.classList.toggle('on', v); if (!v) { this.big.classList.remove('on'); this.inv.classList.remove('on'); this.cre.classList.remove('on'); this.mapOpen = this.invOpen = this.creOpen = false; this.syncModal(); } }
-  modalOpen() { return this.mapOpen || this.invOpen || this.creOpen || this.app.paused; }
+  showHUD(v) { this.hud.classList.toggle('on', v); if (!v) { this.big.classList.remove('on'); this.inv.classList.remove('on'); this.cre.classList.remove('on'); this.emo.classList.remove('on'); this.mapOpen = this.invOpen = this.creOpen = this.emoOpen = false; this.syncModal(); } }
+  modalOpen() { return this.mapOpen || this.invOpen || this.creOpen || this.emoOpen || this.app.paused; }
   // Grande bannière centrale (début / fin de manche)
   banner(title, sub, cls = '') {
     const el = this.hud.querySelector('.banner');
     el.className = 'banner ' + cls; el.innerHTML = `<b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}`;
     void el.offsetWidth; el.classList.add('on');
     clearTimeout(this._bannerT); this._bannerT = setTimeout(() => el.classList.remove('on'), 2600);
+  }
+  // ---------- Roue des émotes ----------
+  toggleEmotes(g) {
+    if (!g) return;
+    this.emoOpen = !this.emoOpen; this.emo.classList.toggle('on', this.emoOpen); this.syncModal();
+    if (this.emoOpen) { this.renderEmotes(g); if (this.app.input.locked) { this.app.input.unlockSoft = true; this.app.input.unlock(); } }
+    else if (!this.app.paused) this.app.relock();
+  }
+  renderEmotes(g) {
+    const n = EMOTE_KEYS.length, dev = this.app.input.lastDevice;
+    const items = EMOTE_KEYS.map((k, i) => {
+      const a = i / n * Math.PI * 2 - Math.PI / 2;
+      return `<button class="emo-it" data-k="${k}" style="--x:${Math.cos(a).toFixed(3)};--y:${Math.sin(a).toFixed(3)};--d:${i * 25}ms"><span>${EMOTES[k].ico}</span><b>${esc(EMOTES[k].name)}</b>${dev === 'touch' || dev === 'pad' ? '' : `<kbd>${i + 1}</kbd>`}</button>`;
+    }).join('');
+    this.emo.innerHTML = `<div class="emo-wheel"><div class="emo-ring"></div>${items}<div class="emo-c"><b>ÉMOTES</b><small>${dev === 'touch' ? 'Touche une émote' : dev === 'pad' ? 'Choisis une émote' : 'Clique ou 1 à 8'}</small></div></div>`;
+    this.emo.querySelectorAll('.emo-it').forEach((b) => b.addEventListener('click', () => this.pickEmote(b.dataset.k)));
+  }
+  pickEmote(k) {
+    const g = this.app.game; if (!g) return;
+    this.click();
+    if (this.emoOpen) this.toggleEmotes(g);
+    g.doEmote(k);
   }
   // ---------- Mode créatif (bac à sable) ----------
   toggleCreative(g) {
@@ -647,7 +720,7 @@ export class UI {
     }));
   }
   startMatch(g) {
-    this.showHUD(true); this.ov.className = ''; this.ov.innerHTML = '';
+    this.showHUD(true); this.hud.classList.remove('vic', 'emo'); this.ov.className = ''; this.ov.innerHTML = '';
     this.hud.querySelector('.feed').innerHTML = ''; this.hud.querySelector('.selffeed').innerHTML = ''; this.hud.querySelector('.team').innerHTML = '';
     this.cache = {};
     this.hud.querySelector('.k-pulse').textContent = this.app.input.keyLabel(this.settings.binds.pulse);
@@ -918,7 +991,7 @@ export class UI {
     this.set('sched', rows, (v) => { this.big.querySelector('.sched').innerHTML = `<ol>${v}</ol>`; });
   }
   syncModal() {
-    const m = !!(this.mapOpen || this.invOpen || this.creOpen || (this.app.game && this.current));
+    const m = !!(this.mapOpen || this.invOpen || this.creOpen || this.emoOpen || (this.app.game && this.current));
     document.body.classList.toggle('modal', m);
     if (m && this.app.input.touch) this.app.input.touch.reset();
   }
@@ -973,7 +1046,8 @@ export class UI {
     const me = m.stats.find((s) => s.id === g.me) || { place: '?', kills: 0, dmg: 0 };
     const ar = m.arena, mine = ar ? ar[g.myTeam - 1] : 0, theirs = ar ? ar[2 - g.myTeam] : 0;
     const win = ar ? mine > theirs : me.place === 1;
-    this.ov.className = 'end on' + (win ? ' win' : '');
+    this.ov.className = 'end on' + (win ? ' win' : '') + (g.victory ? ' vic' : '');
+    this.hud.classList.toggle('vic', !!g.victory);
     const rows = m.stats.slice(0, 12).map((s) => `<tr class="${s.id === g.me ? 'me' : ''} ${g.actors.get(s.id) && g.actors.get(s.id).team === g.myTeam ? 'mate' : ''}"><td>${ar ? (s.team === g.myTeam ? 'Alliés' : 'Adverses') : '#' + s.place}</td><td>${esc(s.name)}${s.bot ? ' <small>bot</small>' : ''}</td><td>${s.kills}</td><td>${s.dmg}</td></tr>`).join('');
     const head = ar ? `<h2 class="${win ? 'gold' : ''}">${win ? 'VICTOIRE !' : mine === theirs ? 'ÉGALITÉ' : 'DÉFAITE'}</h2><div class="arena-score">${mine} – ${theirs}</div><p>Arène ${g.teamMode}v${g.teamMode} · manches gagnées</p>`
       : `<h2 class="${win ? 'gold' : ''}">${win ? 'DERNIER ÉCHO !' : 'Manche terminée'}</h2>${g.ranked ? '<p class="muted">Partie classée</p>' : ''}`;

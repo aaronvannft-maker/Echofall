@@ -559,3 +559,73 @@ body.rm #hud .cine::before, body.rm #hud .cine::after { display: none; }
 #hud .speedl.on { opacity: 1; transition: opacity .1s; animation: speedSpin .35s linear infinite; }
 @keyframes speedSpin { from { filter: hue-rotate(0deg); transform: scale(1); } 50% { transform: scale(1.04); } to { filter: hue-rotate(40deg); transform: scale(1); } }
 body.rm #hud .speedl { display: none; }
+/* ===== Cérémonie de promotion (classé) ===== */
+#promo { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--tg) 55%, #0b0418) 0%, rgba(8,3,20,.94) 62%); animation: prIn .4s; }
+#promo.out { animation: prOut .4s forwards; }
+@keyframes prIn { from { opacity: 0; } } @keyframes prOut { to { opacity: 0; transform: scale(1.04); } }
+#promo .pr-rays { position: absolute; left: 50%; top: 40%; width: 160vmax; height: 160vmax; transform: translate(-50%, -50%); opacity: 0;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--tc) 30%, transparent) 0deg 6deg, transparent 6deg 18deg);
+  -webkit-mask: radial-gradient(circle, #000 0%, transparent 55%); mask: radial-gradient(circle, #000 0%, transparent 55%); animation: prRays 1s 1.2s forwards, prSpin 30s 1.2s linear infinite; }
+@keyframes prRays { to { opacity: 1; } } @keyframes prSpin { to { transform: translate(-50%, -50%) rotate(360deg); } }
+#promo .pr-box { position: relative; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px; max-width: 94vw; }
+#promo .pr-emb { position: relative; width: min(210px, 42vh); aspect-ratio: 1; animation: prStrike .5s 1.15s; }
+#promo .emb { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 8px 0 #170a33) drop-shadow(0 0 0 var(--tc)); animation: prGlow 2.4s 1.3s ease-in-out infinite; }
+#promo .emb .sh { transform-origin: 50px 50px; animation: prShard 1.05s cubic-bezier(.5,0,.25,1.2) backwards; animation-delay: calc(var(--k) * 70ms); }
+#promo .emb .s0 { --fx: -40px; --fy: -150px; --fr: -120deg; } #promo .emb .s1 { --fx: 150px; --fy: -90px; --fr: 160deg; } #promo .emb .s2 { --fx: 160px; --fy: 110px; --fr: -90deg; }
+#promo .emb .s3 { --fx: 20px; --fy: 170px; --fr: 140deg; } #promo .emb .s4 { --fx: -160px; --fy: 100px; --fr: -170deg; } #promo .emb .s5 { --fx: -150px; --fy: -100px; --fr: 100deg; }
+@keyframes prShard { 0% { transform: translate(var(--fx), var(--fy)) rotate(var(--fr)) scale(.4); opacity: 0; } 30% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+#promo .emb-ico { font: 400 34px var(--font-d); fill: #fff; stroke: #170a33; stroke-width: 3px; paint-order: stroke fill; opacity: 0; animation: prIco .4s 1.2s forwards; }
+@keyframes prIco { from { opacity: 0; transform: scale(2); transform-origin: 50px 50px; } to { opacity: 1; transform: none; transform-origin: 50px 50px; } }
+@keyframes prStrike { 0% { transform: scale(1); } 25% { transform: scale(1.14) rotate(-3deg); filter: brightness(2.2); } 60% { transform: scale(.97) rotate(1deg); } 100% { transform: none; } }
+@keyframes prGlow { 50% { filter: drop-shadow(0 8px 0 #170a33) drop-shadow(0 0 24px var(--tc)); } }
+#promo .pr-sparks { position: absolute; inset: 0; pointer-events: none; }
+#promo .pr-sparks i { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; border-radius: 2px; background: #fff; box-shadow: 0 0 10px var(--tc), 0 0 3px #fff; opacity: 0;
+  transform: rotate(var(--a)) translateX(0); animation: prSpark .8s 1.18s ease-out forwards; }
+@keyframes prSpark { 0% { opacity: 1; transform: rotate(var(--a)) translateX(10px) scale(1.2); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(calc(var(--d) + 60px)) scale(.3); } }
+#promo .pr-kick { margin: 8px 0 0; font: 400 16px var(--font-d); letter-spacing: 6px; color: #fff; opacity: 0; animation: prUp .5s 1.5s forwards; }
+#promo .pr-name { margin: 0; font: 400 clamp(34px, 7vw, 64px) var(--font-d); color: var(--tc); -webkit-text-stroke: 6px #170a33; paint-order: stroke fill; text-shadow: 0 6px 0 #170a33, 0 0 40px var(--tc);
+  opacity: 0; animation: prName .7s 1.6s var(--pop) forwards; }
+#promo .pr-sub { margin: 0 0 6px; opacity: 0; animation: prUp .5s 1.9s forwards; color: #e8dcff; }
+@keyframes prUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes prName { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+#promo .pr-skin { display: flex; align-items: center; gap: 12px; padding: 8px 18px 8px 8px; border-radius: 18px; border: 3px solid var(--tc); background: linear-gradient(180deg, var(--p1), var(--p3));
+  box-shadow: 0 5px 0 #170a33, 0 0 30px color-mix(in srgb, var(--tc) 50%, transparent); opacity: 0; animation: prName .7s 2.4s var(--pop) forwards; text-align: left; }
+#promo .pr-skin img { width: 74px; height: 74px; border-radius: 12px; background: rgba(255,255,255,.08); object-fit: cover; }
+#promo .pr-skin small { display: block; opacity: .8; } #promo .pr-skin b { font: 400 22px var(--font-d); color: #fff; }
+#promo .row { margin-top: 12px; opacity: 0; animation: prUp .5s 2.9s forwards; display: flex; gap: 10px; justify-content: center; }
+body.rm #promo *, body.rm #promo { animation-duration: .01s !important; animation-delay: 0s !important; }
+.rk-season { display: block; margin-top: 2px; opacity: .7; font-size: 11px; }
+.aw-toast.season { max-width: min(480px, 94vw); border-color: rgba(159,246,255,.7); }
+.aw-toast.season p { font-size: 13px; line-height: 1.35; display: block; }
+
+/* ---------- Roue des émotes ---------- */
+#emotes { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: auto; z-index: 6;
+  background: radial-gradient(circle at center, rgba(40,20,90,.5), rgba(13,5,36,.15) 65%, transparent); }
+#emotes.on { display: flex; }
+.emo-wheel { --r: min(150px, 28vh); --s: min(92px, 19vh); position: relative; width: calc(var(--r) * 2 + var(--s)); height: calc(var(--r) * 2 + var(--s)); animation: emoIn .25s var(--pop); }
+.emo-ring { position: absolute; left: 50%; top: 50%; width: calc(var(--r) * 2); height: calc(var(--r) * 2); transform: translate(-50%, -50%); border-radius: 50%;
+  border: calc(var(--s) * .5) solid rgba(58,36,124,.55); box-shadow: 0 0 0 3px var(--ink), inset 0 0 0 3px var(--ink), 0 10px 40px rgba(10,4,30,.5); }
+.emo-it { position: absolute; left: calc(50% + var(--x) * var(--r)); top: calc(50% + var(--y) * var(--r)); width: var(--s); height: var(--s); margin: calc(var(--s) * -.5) 0 0 calc(var(--s) * -.5);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 50%; cursor: pointer; color: #fff;
+  border: 3px solid var(--edge); background: linear-gradient(180deg, #8b6cff, #5a3bd0); box-shadow: 0 5px 0 var(--ink), var(--sh-in);
+  transition: transform .14s var(--pop), background .14s; animation: emoPop .34s var(--d) var(--pop) backwards; }
+.emo-it span { font-size: calc(var(--s) * .38); line-height: 1; filter: drop-shadow(0 2px 0 rgba(0,0,0,.3)); }
+.emo-it b { font: 400 calc(var(--s) * .15) var(--font-d); letter-spacing: .03em; text-shadow: 0 2px 0 var(--ink); }
+.emo-it kbd { position: absolute; top: -3px; right: -3px; min-width: 22px; padding: 1px 5px; border-radius: 8px; font: 700 12px var(--font); color: var(--ink); background: #fff; box-shadow: 0 2px 0 var(--ink); }
+.emo-it:hover, .emo-it:focus-visible { transform: scale(1.14); background: linear-gradient(180deg, #ffe16a, #f39a17); outline: none; }
+.emo-it:active { transform: scale(1.02) translateY(3px); box-shadow: 0 2px 0 var(--ink), var(--sh-in); }
+.emo-c { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; color: #fff; pointer-events: none; }
+.emo-c b { display: block; font: 400 26px var(--font-d); letter-spacing: .06em; text-shadow: 0 3px 0 var(--ink); }
+.emo-c small { color: var(--muted); font-weight: 600; font-size: 12px; }
+@keyframes emoIn { from { transform: scale(.6) rotate(-12deg); opacity: 0; } }
+@keyframes emoPop { from { transform: scale(0); opacity: 0; } }
+/* ---------- Écran de fin : pose de victoire (le personnage danse à gauche) ---------- */
+@media (min-aspect-ratio: 1/1) {
+  #overlay.end.vic { justify-content: flex-end; padding-right: max(2vw, env(safe-area-inset-right, 0px)); backdrop-filter: none;
+    background: linear-gradient(90deg, transparent 0 34%, rgba(15,8,32,.35) 48%, rgba(15,8,32,.72) 70%); }
+  #overlay.end.vic .panel.wide { width: min(600px, 56vw); animation: vicIn .6s var(--pop) backwards .3s; }
+}
+@keyframes vicIn { from { transform: translateX(60px); opacity: 0; } }
+#hud.emo .cross, #hud.emo .hitm { opacity: 0; }
+#hud.vic > * { opacity: 0; transition: opacity .4s; }

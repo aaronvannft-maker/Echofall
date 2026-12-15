@@ -144,6 +144,7 @@ const BTNS = [
   { k: 'swap', a: 'swap', label: 'Arme', cls: 'swap', icon: '⇄', name: "Changer d'arme" },
   { k: 'ping', a: 'ping', label: 'Ping', cls: 'ping', icon: '◆' },
   { k: 'map', a: 'map', label: 'Carte', cls: 'map', icon: '▦' },
+  { k: 'emote', a: 'emote', label: 'Émote', cls: 'emote', icon: '☺', name: 'Émotes' },
   { k: 'pause', a: 'pause', label: 'Menu', cls: 'pause', icon: '☰', must: true },
 ];
 export const TOUCH_BUTTONS = BTNS;
