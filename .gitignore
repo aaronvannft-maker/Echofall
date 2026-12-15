@@ -5,3 +5,4 @@ dist
 shots/
 apercu-*.png
 _preview*.html
+public/models/_tmp/

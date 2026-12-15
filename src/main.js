@@ -13,7 +13,7 @@ import { Audio } from './audio.js';
 import { Input, TouchControls } from './input.js';
 import { UI } from './ui.js';
 import { Server } from './server.js';
-import { LoopbackNet, PeerHost, PeerClient, BCHost, BCClient, makeRoomCode } from './net.js';
+import { LoopbackNet, PeerHost, PeerClient, BCHost, BCClient, makeRoomCode, probeRooms } from './net.js';
 import { Game } from './game.js';
 import { World } from './world.js';
 import { createSky, createClouds, buildWorldMeshes, createDistantIslands, SUN_DIR, FOG_COLOR, makeShip } from './render.js';
@@ -24,7 +24,7 @@ import { Progress } from './progress.js';
 import { Showcase } from './showcase.js';
 import { skinById } from './skins.js';
 import { makeAvatar } from './render.js';
-import { PLAYER_COLORS } from './config.js';
+import { PLAYER_COLORS, VERSION } from './config.js';
 import { applyFavicon } from './favicon.js';
 
 // Empêche tout zoom de page sur mobile (iOS ignore user-scalable=no) : pincement, double-tap, gestes Safari.
@@ -110,7 +110,7 @@ class App {
     { const k = skinById(this.settings.skin); if (!this.progress.skinUnlocked(k)) this.settings.skin = k.base; }
     if (this.progress.level < gliderById(this.settings.glider).lvl) this.settings.glider = 0;
     if (this.progress.level < gloveById(this.settings.gloves).lvl) this.settings.gloves = 0;
-    this.thumbs = new Map(); this.thumbQ = [];
+    this.thumbs = new Map(); this.thumbQ = []; this.mmHosts = []; this.mmLocal = false; this.party = "";
     this.ui = new UI(this);
     this.useTouch = this.settings.touchMode === 'on' || (this.settings.touchMode === 'auto' && isTouch());
     if (this.useTouch) { this.input.touch = new TouchControls(document.getElementById('ui'), this.settings); this.input.touch.setVisible(false); this.input.lastDevice = 'touch'; }
@@ -125,7 +125,7 @@ class App {
     if (params.get('room')) { this.ui.show('join'); document.getElementById('in-code').value = params.get('room').toUpperCase().slice(0, 5); }
     window.addEventListener('resize', () => this.onResize());
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' && this.game) { if (this.ui.mapOpen) this.ui.toggleMap(this.game); else if (this.ui.invOpen) this.ui.toggleInv(this.game); }
+      if (e.code === 'Escape' && this.game) { if (this.ui.mapOpen) this.ui.toggleMap(this.game); else if (this.ui.invOpen) this.ui.toggleInv(this.game); else if (this.ui.creOpen) this.ui.toggleCreative(this.game); }
     });
     window.addEventListener('pointerdown', () => { this.audio.init(); this.audio.startMusic(); }, { once: false });
     // Mobile : chaque appui (geste « utilisateur » autorisé par le navigateur) remet le plein écran s'il a été quitté.
@@ -239,6 +239,9 @@ class App {
       }
       case 'lbcfg': document.getElementById('lobby-cfg').classList.toggle('hidden'); break;
       case 'ready': { const me = this.myLobbyEntry(); this.net.send({ t: 'ready', v: !(me && me.ready) }); break; }
+      case 'mmsearch': this.startMatchmaking(); break;
+      case 'mmstop': this.stopMatchmaking(); break;
+      case 'noop': break;
       case 'leave': this.quit(); break;
       case 'resume': this.resume(); break;
       case 'inv': this.paused = false; this.ui.show(null); if (this.game) this.ui.toggleInv(this.game); break;
@@ -262,7 +265,41 @@ class App {
     if (IS_IOS && !isStandalone()) this.ui.showIosFsHelp(true);
   }
   sendCfg(s) { if (this.net) this.net.send({ t: 'cfg', s }); }
-  hello() { this.net.send({ t: 'hello', name: this.settings.name, color: this.settings.color, ...this.lookMsg() }); }
+  hello() { this.net.send({ t: 'hello', name: this.settings.name, color: this.settings.color, party: this.party || '', ...this.lookMsg() }); }
+  // ---------- Matchmaking classé ----------
+  // Emplacements publics par version et taille d'équipe : un salon qui cherche en occupe un,
+  // les autres joueurs qui cherchent les interrogent et rejoignent le premier ouvert.
+  mmCodes(size) { const v = VERSION.replace(/\D/g, ''); return Array.from({ length: 6 }, (_, i) => `MM${v}S${size}N${i}`); }
+  async startMatchmaking() {
+    if (!this.isHost || !this.server || this.mmLocal || this.server.mm) return;
+    const size = this.server.settings.mode, srv = this.server;
+    const refresh = () => { if (this.lobby && !this.game) this.ui.renderLobby(this.lobby, this.isHost); };
+    if (!this.host || LOCAL) { this.net.send({ t: 'mm', on: true, size, wait: 'short' }); return; } // hors ligne : bots forts directement
+    this.mmLocal = true; refresh();
+    const codes = this.mmCodes(size);
+    let res = {};
+    try { res = await probeRooms(codes, size, this.settings); } catch (e) { console.warn('matchmaking', e); }
+    if (this.server !== srv || !this.mmLocal) return; // annulé ou salon quitté
+    const open = codes.find((c) => res[c] === 'open');
+    if (open) {
+      this.mmLocal = false;
+      if (this.lobby.players.length <= 1) { this.joinRoom(open, { party: '', found: true }); return; }
+      this.net.send({ t: 'mmove', code: open }); return; // tout le groupe part
+    }
+    for (const c of codes.filter((x) => res[x] === 'free')) {
+      const h = new PeerHost(srv, c, this.settings);
+      try { await h.start(); this.mmHosts.push(h); break; } catch (e) { try { h.close(); } catch (er) { /* ignore */ } }
+    }
+    if (this.server !== srv || !this.mmLocal) { this.releaseMM(); return; }
+    this.mmLocal = false;
+    this.net.send({ t: 'mm', on: true, size });
+  }
+  stopMatchmaking() { this.mmLocal = false; this.releaseMM(); if (this.net) this.net.send({ t: 'mm', on: false }); if (this.lobby) this.ui.renderLobby(this.lobby, this.isHost); }
+  releaseMM() { for (const h of this.mmHosts) h.release(); }
+  moveTo(code, party) {
+    this.ui.loading('Partie classée trouvée ! Connexion…');
+    setTimeout(() => this.joinRoom(code, { party, found: true }), this.isHost ? 500 : 0);
+  }
   lookMsg() { return { skin: this.settings.skin | 0, glider: this.settings.glider | 0, title: this.progress.titleName(), level: this.progress.level }; }
   // ---------- Vitrine 3D (salon, casier) ----------
   updateShowcase() {
@@ -345,7 +382,7 @@ class App {
   }
   async createRoom() {
     this.cleanup();
-    this.soloQuick = false;
+    this.soloQuick = false; this.party = '';
     this.server = new Server(); this.server.code = makeRoomCode();
     this.ui.loading('Ouverture du salon…');
     try {
@@ -361,12 +398,15 @@ class App {
     this.net = new LoopbackNet(this.server); this.bindNet();
     this.hello();
   }
-  async joinRoom(code) {
+  async joinRoom(code, o = {}) {
     this.cleanup();
-    this.soloQuick = false;
-    this.ui.loading('Connexion au salon ' + code + '…');
+    this.soloQuick = false; this.party = o.party || '';
+    this.ui.loading(o.found ? 'Partie classée trouvée ! Connexion…' : 'Connexion au salon ' + code + '…');
     const c = LOCAL ? new BCClient() : new PeerClient(this.settings);
-    try { await c.connect(code); } catch (e) { this.ui.show('join'); this.ui.setErr('join-err', e.message || 'Connexion impossible.'); return; }
+    try { await c.connect(code); } catch (e) {
+      if (o.found) { this.createRoom().then(() => setTimeout(() => this.ui.notify('Le salon trouvé a disparu : relance la recherche classée.', 'small', 5), 400)); return; }
+      this.ui.show('join'); this.ui.setErr('join-err', e.message || 'Connexion impossible.'); return;
+    }
     this.net = c; this.bindNet();
     this.hello();
   }
@@ -377,6 +417,7 @@ class App {
         if (this.soloQuick) this.net.send({ t: 'go' });
         break;
       case 'reject': this.quit(); this.ui.show('join'); this.ui.setErr('join-err', m.reason); break;
+      case 'move': this.moveTo(m.code, m.party); break;
       case 'lobby':
         this.lobby = m;
         if (!this.game && !this.soloQuick) {
@@ -388,7 +429,7 @@ class App {
       case 'start':
         // le serveur renvoie le départ tant qu'on ne l'a pas confirmé : on ignore les doublons
         if (this.startSeed === m.seed && (this.game || this.pendingMsgs)) { if (this.game) this.net.send({ t: 'loaded', seed: m.seed }); break; }
-        this.startSeed = m.seed; this.startGame(m); break;
+        this.startSeed = m.seed; this.mmLocal = false; this.releaseMM(); this.startGame(m); break;
       case 'tolobby':
         this.endGame(); this.startSeed = null;
         if (this.soloQuick) { this.ui.loading('Nouvelle manche…'); this.net.send({ t: 'go' }); }
@@ -435,6 +476,7 @@ class App {
     this.endGame();
     if (this.net) { this.net.onClose = null; try { this.net.close(); } catch (e) { /* ignore */ } }
     if (this.host) this.host.close();
+    for (const h of this.mmHosts) h.close(); this.mmHosts = []; this.mmLocal = false;
     if (this.server) this.server.destroy();
     this.net = null; this.host = null; this.server = null; this.lobby = null; this.isHost = false; this.startSeed = null; this.pendingMsgs = null;
   }

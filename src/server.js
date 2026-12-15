@@ -11,12 +11,25 @@ const BOT_SCORE = { fists: 0, aiguille: 2, ruche: 5, eventail: 5, refracteur: 6,
 const PREF = { fists: 1.5, aiguille: 18, ruche: 12, eventail: 7, refracteur: 14, strate: 28, lancier: 70, orage: 30 };
 const WEAPON_WEIGHTS = { aiguille: 24, ruche: 20, strate: 18, eventail: 16, lancier: 8, refracteur: 12 };
 const RAR_WEIGHTS = [[60, 27, 10, 3], [22, 40, 27, 11], [0, 0, 25, 75]];
+// Arène : équipement imposé, différent à chaque manche
+const ARENA_KITS = [
+  [['strate', 2], ['eventail', 2]], [['ruche', 2], ['lancier', 2]], [['refracteur', 2], ['eventail', 1]],
+  [['strate', 3], ['aiguille', 2]], [['ruche', 3], ['strate', 1]], [['lancier', 3], ['ruche', 2]],
+];
+function arenaKit(round) {
+  const k = ARENA_KITS[(round - 1) % ARENA_KITS.length];
+  const ammo = { light: 0, heavy: 0, shells: 0, energy: 0 };
+  for (const [key] of k) ammo[WEAPONS[key].ammo] += AMMO[WEAPONS[key].ammo].pack * 4;
+  return { slots: k.map(([key, rarity]) => ({ key, rarity, mag: WEAPONS[key].mag })), ammo, items: { pansement: 3, kit: 0, cellule: 2, batterie: 0, onde: 1, brume: 1 }, armor: 2 };
+}
 
 export class Server {
   constructor() {
     this.clients = new Map(); this.nextCid = 1; this.hostCid = null;
     this.phase = 'lobby';
-    this.settings = { mode: 1, fill: 30, botLevel: 1, speed: 1 };
+    // game : br | ranked | arena | sandbox
+    this.settings = { game: 'br', mode: 1, fill: 30, botLevel: 1, speed: 1, aSize: 1, rounds: 3, sbBots: 1, sbCount: 12, names: 1, creative: 0 };
+    this.mm = null; // classé : recherche de joueurs en cours { size, until }
     this.code = '';
     this.actors = new Map(); this.loot = new Map(); this.crates = new Map(); this.shards = new Map();
     this.smokes = []; this.world = null; this.time = 0;
@@ -47,6 +60,9 @@ export class Server {
   onMessage(cid, m) {
     const c = this.clients.get(cid); if (!c || !m || typeof m !== 'object') return;
     switch (m.t) {
+      case 'probe': // matchmaking : ce salon cherche-t-il des joueurs ?
+        this.send(cid, { t: 'probe', ok: this.phase === 'lobby' && !!this.mm && this.mm.size === (m.size | 0) && [...this.clients.values()].filter((x) => x.joined).length < 20 });
+        break;
       case 'hello': {
         if (this.phase !== 'lobby') { this.send(cid, { t: 'reject', reason: 'Une manche est en cours. Réessaie dans quelques minutes.' }); return; }
         const n = [...this.clients.values()].filter((x) => x.joined).length;
@@ -55,24 +71,45 @@ export class Server {
         c.color = clamp(m.color | 0, 0, PLAYER_COLORS.length - 1);
         this.setLook(c, m);
         c.joined = true; c.ready = false;
+        c.party = typeof m.party === 'string' ? m.party.slice(0, 12) : ''; // amis arrivés ensemble (matchmaking)
         this.cancelCountdown();
         this.send(cid, { t: 'welcome', cid, host: cid === this.hostCid, code: this.code });
         this.sendLobby();
         break;
       }
       case 'cfg':
-        if (cid === this.hostCid && this.phase === 'lobby') {
-          const s = m.s || {};
-          if ([1, 2, 3].includes(s.mode)) this.settings.mode = s.mode;
-          if (Number.isFinite(s.fill)) this.settings.fill = clamp(s.fill | 0, 1, 32);
-          if ([0, 1, 2].includes(s.botLevel)) this.settings.botLevel = s.botLevel;
-          if ([0.7, 1, 1.3].includes(s.speed)) this.settings.speed = s.speed;
+        if (cid === this.hostCid && this.phase === 'lobby' && !this.mm) {
+          const s = m.s || {}, S = this.settings;
+          if (['br', 'ranked', 'arena', 'sandbox'].includes(s.game)) S.game = s.game;
+          if ([1, 2, 3].includes(s.mode)) S.mode = s.mode;
+          if (Number.isFinite(s.fill)) S.fill = clamp(s.fill | 0, 1, 32);
+          if ([0, 1, 2].includes(s.botLevel)) S.botLevel = s.botLevel;
+          if ([0.7, 1, 1.3].includes(s.speed)) S.speed = s.speed;
+          if ([1, 2, 3, 4].includes(s.aSize)) S.aSize = s.aSize;
+          if ([1, 3, 5, 7, 9].includes(s.rounds)) S.rounds = s.rounds;
+          if ([0, 1].includes(s.sbBots)) S.sbBots = s.sbBots;
+          if (Number.isFinite(s.sbCount)) S.sbCount = clamp(s.sbCount | 0, 1, 24);
+          if ([0, 1].includes(s.names)) S.names = s.names;
+          if ([0, 1].includes(s.creative)) S.creative = s.creative;
           this.sendLobby();
         }
         break;
-      case 'go': if (cid === this.hostCid && this.phase === 'lobby') this.startMatch(); break;
+      case 'mm': // l'hôte lance (ou annule) la recherche classée
+        if (cid === this.hostCid && this.phase === 'lobby') {
+          if (m.on) {
+            this.settings.game = 'ranked'; this.settings.mode = [1, 2, 3].includes(m.size) ? m.size : 1;
+            this.mm = { size: this.settings.mode, until: performance.now() + (m.wait === 'short' ? 8000 : 30000) }; this.cancelCountdown();
+            for (const x of this.clients.values()) if (x.joined && !x.party) x.party = 'home';
+          } else this.mm = null;
+          this.sendLobby();
+        }
+        break;
+      case 'mmove': // matchmaking : tout le groupe part rejoindre un salon classé trouvé
+        if (cid === this.hostCid && this.phase === 'lobby' && typeof m.code === 'string') this.broadcast({ t: 'move', code: m.code.slice(0, 16), party: (this.code || 'P') + (Date.now() % 1e5) });
+        break;
+      case 'go': if (cid === this.hostCid && this.phase === 'lobby' && this.settings.game !== 'ranked') this.startMatch(); break;
       case 'ready':
-        if (this.phase === 'lobby' && c.joined) { c.ready = !!m.v; this.checkReady(); this.sendLobby(); }
+        if (this.phase === 'lobby' && c.joined && !this.mm && this.settings.game !== 'ranked') { c.ready = !!m.v; this.checkReady(); this.sendLobby(); }
         break;
       case 'look': // skin / couleur / titre changés dans le salon
         if (this.phase === 'lobby' && c.joined) { if (Number.isFinite(m.color)) c.color = clamp(m.color | 0, 0, PLAYER_COLORS.length - 1); this.setLook(c, m); this.sendLobby(); }
@@ -92,7 +129,8 @@ export class Server {
   sendLobby() {
     const players = [...this.clients.values()].filter((c) => c.joined).map((c) => ({ cid: c.cid, name: c.name, color: c.color, skin: c.skin, glider: c.glider | 0, title: c.title, level: c.level, ready: c.ready, host: c.cid === this.hostCid }));
     const cd = this.countdownAt ? Math.max(0, (this.countdownAt - performance.now()) / 1000) : null;
-    this.broadcast({ t: 'lobby', players, settings: this.settings, code: this.code, cd });
+    const mm = this.mm ? { size: this.mm.size, left: Math.max(0, (this.mm.until - performance.now()) / 1000) } : null;
+    this.broadcast({ t: 'lobby', players, settings: this.settings, code: this.code, cd, mm });
   }
   // Quand tous les joueurs sont prêts : compte à rebours de 3 s puis lancement automatique
   checkReady() {
@@ -103,7 +141,7 @@ export class Server {
   }
   cancelCountdown() { this.countdownAt = 0; }
   toLobby() {
-    this.phase = 'lobby'; this.countdownAt = 0;
+    this.phase = 'lobby'; this.countdownAt = 0; this.mm = null;
     for (const c of this.clients.values()) c.ready = false;
     this.actors.clear(); this.loot.clear(); this.crates.clear(); this.shards.clear();
     this.broadcast({ t: 'tolobby' });
@@ -127,9 +165,14 @@ export class Server {
       jumpT: 0, hurtBy: 0, hurtT: -9, urgent: false, roamT: 0, crouchT: 0 };
   }
   startMatch() {
+    const S = this.settings, G = S.game;
+    this.game = G; this.ranked = G === 'ranked'; this.mm = null;
+    const br = G === 'br' || G === 'ranked';
     this.seed = (Math.random() * 2 ** 31) | 0;
-    this.world = new World(this.seed);
-    this.schedule = makeSchedule(this.world, this.seed, this.settings.speed);
+    this.world = new World(this.seed, { arena: G === 'arena' });
+    this.speed = this.ranked ? 1 : S.speed;
+    // arène et bac à sable : pas d'effondrement ni de Vide
+    this.schedule = br ? makeSchedule(this.world, this.seed, this.speed) : { final: 0, phases: [], voidStart: Infinity };
     this.world.applySchedule(this.schedule);
     this.path = shipPath(this.seed);
     this.rng = new RNG(this.seed ^ 0x1234);
@@ -138,23 +181,101 @@ export class Server {
     const humans = [...this.clients.values()].filter((c) => c.joined);
     const list = []; let id = 1;
     for (const c of humans) { const a = this.newActor(id++, c.name, c.color, false); a.cid = c.cid; a.skin = c.skin; a.glider = c.glider | 0; a.title = c.title; a.level = c.level; c.actor = a.id; list.push(a); }
-    const total = Math.max(this.settings.fill, humans.length);
+    const total = G === 'arena' ? Math.max(2 * S.aSize, humans.length) : G === 'sandbox' ? humans.length + (S.sbBots ? S.sbCount : 0) : G === 'ranked' ? Math.max(30, humans.length) : Math.max(S.fill, humans.length);
     const names = this.rng.shuffle(BOT_NAMES.slice());
     for (let k = humans.length; k < total; k++) { const b = this.newActor(id++, names[k % names.length], this.rng.int(0, PLAYER_COLORS.length - 1), true); b.skin = this.rng.int(0, 999); b.glider = this.rng.int(0, 99); list.push(b); }
-    const ts = this.settings.mode;
-    list.forEach((a, i) => { a.team = Math.floor(i / ts) + 1; });
+    const ts = G === 'sandbox' ? 1 : S.mode;
+    if (G === 'arena') list.forEach((a, i) => { a.team = (i % 2) + 1; });
+    else this.packTeams(list, ts);
     for (const a of list) this.actors.set(a.id, a);
     for (const s of this.world.lootSpots) if (this.rng.chance(s.inside ? 0.85 : 0.6)) this.spawnTable(s.x, s.y, s.z, 0, true);
     for (const cr of this.world.crates) this.crates.set(cr.id, { id: cr.id, x: cr.x, y: cr.y, z: cr.z, sx: cr.sx, sz: cr.sz, tight: cr.tight, hex: cr.hex, opened: false, landAt: 0, q: 1 });
-    this.relicTimes = RELIC_TIMES.map((t) => t * this.settings.speed);
+    this.relicTimes = br ? RELIC_TIMES.map((t) => t * this.speed) : [];
     this.phase = 'match'; this.t0 = performance.now(); this.time = 0; this.snapAcc = 0; this.ended = false; this.countdownAt = 0;
+    this.arena = null;
+    if (G === 'arena') { this.arena = { round: 0, score: [0, 0, 0], need: Math.ceil(S.rounds / 2), max: S.rounds, liveAt: 0, nextAt: 0, endAt: 0 }; this.startRound(); }
     this.actorInfo = list.map((a) => ({ id: a.id, name: a.name, color: a.color, team: a.team, bot: a.bot, skin: a.skin | 0, glider: a.glider | 0, title: a.title || '', level: a.level || 0 }));
     for (const c of humans) { c.ready = false; c.loaded = c.cid === this.hostCid; c.startTries = 0; this.sendStart(c); }
+  }
+  // Équipes : les amis venus ensemble restent groupés, puis les bots complètent les équipes incomplètes
+  packTeams(list, ts) {
+    const groups = new Map(), teams = [];
+    for (const a of list) {
+      if (a.bot) continue;
+      const c = this.clients.get(a.cid), k = (c && c.party) || 'c' + a.cid;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(a);
+    }
+    const place = (chunk) => { const t = teams.find((x) => x.length + chunk.length <= ts); if (t) t.push(...chunk); else teams.push([...chunk]); };
+    for (const g of [...groups.values()].sort((x, y) => y.length - x.length)) for (let i = 0; i < g.length; i += ts) place(g.slice(i, i + ts));
+    for (const b of list.filter((a) => a.bot)) place([b]);
+    teams.forEach((t, i) => { for (const a of t) a.team = i + 1; });
+  }
+  botLvl() { return this.ranked ? 3 : this.settings.botLevel; }
+  // ---------- Arène ----------
+  startRound() {
+    const A = this.arena, W = this.world, t = this.time;
+    A.round++;
+    const side = { 1: W.hexes.find((h) => h.q === -1 && h.r === 0), 2: W.hexes.find((h) => h.q === 1 && h.r === 0) };
+    const k = { 1: 0, 2: 0 }, kit = arenaKit(A.round);
+    for (const a of this.actors.values()) {
+      if (a.left) continue;
+      const h = side[a.team] || W.hexes[0], i = k[a.team]++;
+      const ang = i * 2.39, r = i ? 3 + i * 1.6 : 0;
+      const x = h.cx + Math.cos(ang) * r, z = h.cz + Math.sin(ang) * r, y = W.groundAt(x, z) + 0.2;
+      const yaw = Math.atan2(x, z); // face au centre de l'arène
+      Object.assign(a, { st: 'alive', hp: 100, sh: 100, shMax: 100, x, y, z, yaw, f: 0, echoUsed: true, place: 0, res: 0 });
+      a.spawn = { x, y, z, yaw, mode: 'walk', kit, hp: 100, sh: 100, shMax: 100 };
+      if (a.bot) {
+        a.body = Object.assign(makeBody(x, y, z), { mode: 'walk' }); a.body.yaw = yaw; a.brain = this.newBrain();
+        a.inv = { w: kit.slots.map((w) => ({ ...w })), active: 0, items: { pansement: 2, kit: 0, cellule: 2, batterie: 0 }, armor: 2 };
+      } else if (a.cid && A.round > 1) this.send(a.cid, { t: 'spawn', ...a.spawn });
+    }
+    for (const [id] of this.shards) this.shards.delete(id);
+    A.liveAt = t + 3;
+    if (A.round > 1) this.broadcast({ t: 'round', ...this.roundInfo() });
+  }
+  roundInfo() { const A = this.arena; return { n: A.round, max: A.max, score: [A.score[1], A.score[2]], need: A.need, live: A.liveAt }; }
+  checkRound() {
+    const A = this.arena; if (A.nextAt || A.endAt) return;
+    const alive = { 1: 0, 2: 0 };
+    for (const o of this.actors.values()) if (o.st !== 'dead' && !o.left) alive[o.team] = (alive[o.team] || 0) + 1;
+    if (alive[1] && alive[2]) return;
+    const win = alive[1] ? 1 : alive[2] ? 2 : 0;
+    if (win) A.score[win]++;
+    const over = A.score[1] >= A.need || A.score[2] >= A.need || A.round >= A.max;
+    this.broadcast({ t: 'round', ...this.roundInfo(), win, done: true, over });
+    if (over) A.endAt = this.time + 3; else A.nextAt = this.time + 4.5;
+  }
+  finishArena() {
+    const A = this.arena;
+    this.phase = 'ended';
+    const win = A.score[1] > A.score[2] ? 1 : A.score[2] > A.score[1] ? 2 : 0;
+    for (const o of this.actors.values()) o.place = !win || o.team === win ? 1 : 2;
+    const stats = [...this.actors.values()].map((o) => ({ id: o.id, name: o.name, team: o.team, kills: o.kills, dmg: Math.round(o.dmg), place: o.place, bot: o.bot }))
+      .sort((a, b) => a.place - b.place || b.kills - a.kills);
+    this.broadcast({ t: 'end', win, stats, time: Math.round(this.time), arena: [A.score[1], A.score[2]] });
+  }
+  // ---------- Bac à sable : réapparition en chute libre au-dessus d'un secteur ----------
+  respawn(a) {
+    const W = this.world, h = this.rng.pick(W.hexes.filter((x) => x.state === 'stable'));
+    const x = h.cx + this.rng.range(-30, 30), z = h.cz + this.rng.range(-30, 30), y = Math.max(W.groundAt(x, z), 0) + 70;
+    Object.assign(a, { st: 'alive', hp: 100, sh: 0, shMax: 0, x, y, z, f: F.fall, respawnAt: 0, echoUsed: true });
+    const kit = { slots: [{ key: 'aiguille', rarity: 1, mag: 14 }, null], ammo: { light: 60, heavy: 0, shells: 0, energy: 0 }, items: { pansement: 1, kit: 0, cellule: 0, batterie: 0, onde: 0, brume: 0 }, armor: -1 };
+    if (a.bot) {
+      a.body = Object.assign(makeBody(x, y, z), { mode: 'fall' }); a.brain = this.newBrain();
+      a.brain.goal = { x: x + this.rng.range(-20, 20), z: z + this.rng.range(-20, 20) };
+      a.inv = { w: [{ key: 'aiguille', rarity: 1, mag: 14 }, null], active: 0, items: { pansement: 1, kit: 0, cellule: 0, batterie: 0 }, armor: -1 };
+    } else if (a.cid) this.send(a.cid, { t: 'spawn', x, y, z, yaw: this.rng.range(0, 6.28), mode: 'fall', kit, hp: 100, sh: 0, shMax: 0 });
+    this.broadcast({ t: 'respawn', id: a.id });
   }
   // Message de départ (renvoyé tant que le joueur n'a pas confirmé être entré en partie)
   sendStart(c) {
     c.startSent = performance.now(); c.startTries++;
-    this.send(c.cid, { t: 'start', seed: this.seed, speed: this.settings.speed, mode: this.settings.mode, me: c.actor, actors: this.actorInfo, loot: [...this.loot.values()], time: this.time || 0 });
+    const S = this.settings, a = this.actors.get(c.actor);
+    this.send(c.cid, { t: 'start', seed: this.seed, speed: this.speed, mode: this.game === 'sandbox' ? 1 : this.game === 'arena' ? S.aSize : S.mode, me: c.actor, actors: this.actorInfo, loot: [...this.loot.values()], time: this.time || 0,
+      game: this.game, ranked: this.ranked, opts: { names: this.game === 'sandbox' ? S.names : 0, creative: this.game === 'sandbox' ? S.creative : 0 },
+      spawn: this.arena && a ? a.spawn : null, round: this.arena ? this.roundInfo() : null });
   }
 
   // ---------- Butin ----------
@@ -290,6 +411,17 @@ export class Server {
         this.broadcast({ t: 'pulse', a: a.id, ids, x: a.x, y: a.y, z: a.z });
         break;
       }
+      case 'cspawn': { // mode créatif : faire apparaître n'importe quel objet à ses pieds
+        if (this.game !== 'sandbox' || !this.settings.creative || a.st !== 'alive') return;
+        const rar = clamp(m.rar | 0, 0, 3), items = [];
+        if (m.k === 'w' && WEAPONS[m.key] && m.key !== 'fists') { items.push({ k: 'w', key: m.key, rar }); items.push({ k: 'a', key: WEAPONS[m.key].ammo, n: AMMO[WEAPONS[m.key].ammo].pack * 3 }); }
+        else if (m.k === 'a' && AMMO[m.key]) items.push({ k: 'a', key: m.key, n: AMMO[m.key].pack * 3 });
+        else if (m.k === 'i' && ITEMS[m.key]) items.push({ k: 'i', key: m.key, rar: 1, n: ITEMS[m.key].max });
+        else if (m.k === 'r') items.push({ k: 'r', key: 'plaque', rar });
+        else if (m.k === 'v' && this.spawnVehicle) { this.spawnVehicle(m.key, a.x + Math.sin(a.yaw) * -4, a.z + Math.cos(a.yaw) * -4, a.yaw); return; }
+        if (items.length) this.spawnAround(items, a.x - Math.sin(a.yaw) * 1.6, a.y, a.z - Math.cos(a.yaw) * 1.6, true);
+        break;
+      }
       case 'ping':
         for (const o of this.actors.values()) if (o.team === a.team && o.cid) this.send(o.cid, { t: 'ping', a: a.id, x: m.x, y: m.y, z: m.z, k: String(m.k || 'go').slice(0, 10) });
         break;
@@ -299,6 +431,7 @@ export class Server {
   // ---------- Dégâts / éliminations ----------
   damage(v, amt, att, w, head) {
     if (this.phase !== 'match' || v.st === 'dead') return;
+    if (this.arena && this.time < this.arena.liveAt) return;
     if (att && att !== v && att.team === v.team) return;
     if (v.st === 'echo') {
       v.echoHp -= amt;
@@ -325,13 +458,13 @@ export class Server {
     if (v.st !== 'alive') return;
     v.hp = 0; v.sh = 0;
     const t = this.time;
-    const canEcho = !noEcho && !v.echoUsed && w !== 'void' && w !== 'leave' && w !== 'storm' && t < this.schedule.phases[3].warn && this.phase === 'match';
+    const canEcho = !noEcho && (this.game === 'br' || this.game === 'ranked') && !v.echoUsed && w !== 'void' && w !== 'leave' && w !== 'storm' && t < this.schedule.phases[3].warn && this.phase === 'match';
     if (v.bot) this.dropBotInv(v);
     if (canEcho) {
       v.st = 'echo'; v.echoUsed = true; v.echoHp = ECHO.hp; v.echoUntil = t + ECHO.time; v.shards = 0;
       if (v.bot) { v.body.mode = 'echo'; v.body.vy = 2; v.inv.w = [null, null]; v.inv.armor = -1; v.shMax = 0; }
       this.spawnShards(v);
-    } else { v.st = 'dead'; this.onDead(v); }
+    } else { v.st = 'dead'; this.onDead(v); if (this.game === 'sandbox') v.respawnAt = t + 4; }
     if (att && att !== v) { att.kills++; att.res = Math.min(100, att.res + RESONANCE.perKill); }
     this.broadcast({ t: 'kill', k: att && att !== v ? att.id : 0, v: v.id, w, h: !!head, e: canEcho });
     this.checkWin();
@@ -347,6 +480,8 @@ export class Server {
   }
   checkWin() {
     if (this.phase !== 'match') return;
+    if (this.game === 'sandbox') return;
+    if (this.game === 'arena') { this.checkRound(); return; }
     const teams = new Set(); for (const o of this.actors.values()) if (o.st !== 'dead') teams.add(o.team);
     if (teams.size <= 1) {
       this.phase = 'ended';
@@ -406,6 +541,11 @@ export class Server {
     const dt = Math.min(0.1, (now - this._last) / 1000); this._last = now;
     if (this.phase === 'lobby') {
       if (this.countdownAt && now >= this.countdownAt) { this.countdownAt = 0; this.startMatch(); }
+      if (this.mm) {
+        const humans = [...this.clients.values()].filter((c) => c.joined).length;
+        if (now >= this.mm.until || humans >= 20) this.startMatch();
+        else if (now - (this.mmSent || 0) > 1000) { this.mmSent = now; this.sendLobby(); }
+      }
       return;
     }
     if (this.phase !== 'match' && this.phase !== 'ended') return;
@@ -417,6 +557,12 @@ export class Server {
     if (this.phase === 'match') {
       // Reliquaires
       if (this.relicN < this.relicTimes.length && t >= this.relicTimes[this.relicN]) { this.spawnRelic(); this.relicN++; }
+      if (this.arena) {
+        const A = this.arena;
+        if (A.nextAt && t >= A.nextAt) { A.nextAt = 0; this.startRound(); }
+        if (A.endAt && t >= A.endAt) { A.endAt = 0; this.finishArena(); }
+      }
+      if (this.game === 'sandbox') for (const a of this.actors.values()) if (a.st === 'dead' && a.respawnAt && t >= a.respawnAt && !a.left) this.respawn(a);
       for (const a of this.actors.values()) if (a.bot) this.updateBot(a, dt, t);
       const storm = t > this.schedule.voidStart;
       if (storm) this.stormAcc += dt;
@@ -522,7 +668,7 @@ export class Server {
       faceYaw = Math.atan2(-(tgt.x - s.x), -(tgt.z - s.z));
       facePitch = Math.atan2(tgt.y + 1.1 - (s.y + 1.6), Math.hypot(tgt.x - s.x, tgt.z - s.z));
     } else if (dl > 0.01) faceYaw = Math.atan2(-dx, -dz);
-    const turn = [4, 6, 9][this.settings.botLevel] * dt;
+    const turn = [4, 6, 9, 11][this.botLvl()] * dt;
     s.yaw += clamp(angDiff(s.yaw, faceYaw), -turn, turn);
     s.pitch += clamp(facePitch - s.pitch, -turn, turn);
     const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
@@ -626,10 +772,10 @@ export class Server {
       b.goalSafe = true; b.urgent = true; b.lootId = null;
     } else b.goalSafe = false;
     // cibles
-    const lvl = this.settings.botLevel;
+    const lvl = this.botLvl();
     const wk = inv.w[0] || inv.w[1] ? (this.botWeapon(a) || inv.w[0] || inv.w[1]).key : 'fists';
     const armed = wk !== 'fists';
-    const range = armed ? Math.min([55, 80, 100][lvl], WEAPONS[wk].range * 1.15 + 10) : (b.hurtBy && t - b.hurtT < 2 ? 12 : 7);
+    const range = armed ? Math.min([55, 80, 100, 115][lvl], WEAPONS[wk].range * 1.15 + 10) : (b.hurtBy && t - b.hurtT < 2 ? 12 : 7);
     const cands = [];
     for (const o of this.actors.values()) {
       if (o === a || o.team === a.team || o.st === 'dead' || (o.f & F.ship)) continue;
@@ -642,7 +788,7 @@ export class Server {
     if (b.hurtBy && t - b.hurtT < 1.5) { const h = cands.find((c) => c.o.id === b.hurtBy); if (h && this.losTo(a, h.o)) seen = h.o; }
     if (!seen) for (let i = 0; i < Math.min(2, cands.length); i++) if (this.losTo(a, cands[i].o)) { seen = cands[i].o; break; }
     if (seen) {
-      if (b.target !== seen.id || !b.engage) b.reactT = t + [0.9, 0.55, 0.3][lvl] + Math.random() * 0.3;
+      if (b.target !== seen.id || !b.engage) b.reactT = t + [0.9, 0.55, 0.3, 0.22][lvl] + Math.random() * 0.25;
       b.target = seen.id; b.engage = true; b.lastSeen = t; b.lastSeenPos = { x: seen.x, z: seen.z };
     } else if (b.target && t - b.lastSeen < 4 && b.lastSeenPos && !b.urgent) {
       b.engage = false; b.goal = b.lastSeenPos;
@@ -661,6 +807,15 @@ export class Server {
     if (!b.engage && b.healT <= 0) {
       if (a.hp < 65 && (inv.items.kit > 0 || inv.items.pansement > 0)) { b.healT = inv.items.kit > 0 && a.hp < 50 ? 5.5 : 2.2; b.healKind = 'hp'; }
       else if (a.sh < a.shMax * 0.6 && (inv.items.batterie > 0 || inv.items.cellule > 0)) { b.healT = inv.items.batterie > 0 && a.sh < a.shMax * 0.4 ? 4.5 : 2.2; b.healKind = 'sh'; }
+    }
+    // arène : on part à la chasse
+    if (this.game === 'arena') {
+      if (!b.engage) {
+        let e = null, ed = 1e9;
+        for (const o of this.actors.values()) if (o.team !== a.team && o.st === 'alive') { const d = Math.hypot(o.x - s.x, o.z - s.z); if (d < ed) { ed = d; e = o; } }
+        if (e) b.goal = { x: e.x + this.rng.range(-6, 6), z: e.z + this.rng.range(-6, 6) };
+      }
+      return;
     }
     // butin
     if (!b.engage && !b.urgent) {
@@ -720,8 +875,8 @@ export class Server {
     b.fireCd = 60 / W.rpm * (W.auto ? 1 : 1.3 + Math.random() * 0.7);
     if (W.auto && Math.random() < 0.06) b.fireCd += 0.4 + Math.random() * 0.4;
     if (wp) wp.mag--;
-    const lvl = this.settings.botLevel;
-    let acc = [0.11, 0.19, 0.3][lvl];
+    const lvl = this.botLvl();
+    let acc = [0.11, 0.19, 0.3, 0.36][lvl];
     acc *= clamp(1.25 - d / (W.range * 1.05), 0.12, 1.15);
     if ((tgt.f & F.slide) || (tgt.f & F.glide)) acc *= 0.6;
     if (tgt.f & F.crouch) acc *= 0.9;

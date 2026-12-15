@@ -90,7 +90,7 @@ export class PeerHost {
         if (!opened) { clearTimeout(to); reject(e); }
         else if (this.onError) this.onError(e);
       });
-      peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* ignore */ } });
+      peer.on('disconnected', () => { if (!this.released) try { peer.reconnect(); } catch (e) { /* ignore */ } });
       peer.on('connection', (conn) => {
         let cid = null;
         const rx = new Reassembler();
@@ -107,6 +107,42 @@ export class PeerHost {
     });
   }
   close() { for (const c of this.conns) try { c.close(); } catch (e) { /* ignore */ } try { this.peer && this.peer.destroy(); } catch (e) { /* ignore */ } }
+  // libère l'identifiant public (plus personne ne peut entrer) en gardant les joueurs déjà connectés
+  release() { this.released = true; try { this.peer && !this.peer.disconnected && this.peer.disconnect(); } catch (e) { /* ignore */ } }
+}
+
+// Matchmaking : interroge en parallèle des emplacements publics (« MM<taille><n> »).
+// Pour chacun : 'free' (personne), 'open' (un salon classé y cherche des joueurs) ou 'busy'.
+export async function probeRooms(codes, size, settings, timeout = 7000) {
+  await loadIce();
+  return new Promise((resolve) => {
+    const res = {}, conns = [];
+    let peer = null, finished = false;
+    const finish = () => {
+      if (finished) return; finished = true; clearTimeout(to);
+      for (const c of conns) try { c.close(); } catch (e) { /* ignore */ }
+      try { peer && peer.destroy(); } catch (e) { /* ignore */ }
+      for (const c of codes) if (!res[c]) res[c] = 'busy';
+      resolve(res);
+    };
+    const set = (c, v) => { if (!res[c]) res[c] = v; if (codes.every((x) => res[x])) finish(); };
+    const to = setTimeout(finish, timeout);
+    try { peer = new Peer(undefined, peerOpts(settings)); } catch (e) { finish(); return; }
+    peer.on('error', (e) => {
+      if (e && e.type === 'peer-unavailable') { const c = codes.find((x) => String(e.message || '').includes(NET_PREFIX + x)); if (c) set(c, 'free'); }
+      else if (!peer.open) finish();
+    });
+    peer.on('open', () => {
+      for (const code of codes) {
+        const conn = peer.connect(NET_PREFIX + code, { reliable: true, serialization: 'json' });
+        conns.push(conn);
+        const rx = new Reassembler();
+        conn.on('open', () => conn.send({ t: 'probe', size }));
+        conn.on('data', (d) => { const m = rx.push(d); if (m && m.t === 'probe') set(code, m.ok ? 'open' : 'busy'); });
+        conn.on('error', () => set(code, 'busy'));
+      }
+    });
+  });
 }
 
 export class PeerClient {

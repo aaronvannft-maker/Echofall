@@ -8,7 +8,7 @@ export const DEFAULT_BINDS = {
   fire: 'Mouse0', ads: 'Mouse2', reload: 'KeyR', interact: 'KeyE', grapple: 'KeyF', pulse: 'KeyQ',
   slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', swap: 'KeyX',
   heal1: 'Digit4', heal2: 'Digit5', shield1: 'Digit6', shield2: 'Digit7', grenade: 'KeyG', smoke: 'KeyT',
-  ping: 'Mouse1', map: 'KeyM', inventory: 'Tab', pause: 'KeyP',
+  ping: 'Mouse1', map: 'KeyM', inventory: 'Tab', pause: 'KeyP', creative: 'KeyB',
   echoUp: 'Space', echoDown: 'KeyC',
 };
 export const BIND_LABELS = {
@@ -16,7 +16,7 @@ export const BIND_LABELS = {
   fire: 'Tirer', ads: 'Viser', reload: 'Recharger', interact: 'Interagir / Ramasser', grapple: "Ancre (grappin)", pulse: 'Pulsation de Résonance',
   slot1: 'Arme 1', slot2: 'Arme 2', slot3: 'Poings', swap: "Changer d'arme",
   heal1: 'Pansement', heal2: 'Kit de soin', shield1: 'Cellule de bouclier', shield2: 'Batterie de bouclier', grenade: 'Grenade à onde', smoke: 'Grenade brume',
-  ping: 'Marquer (ping)', map: 'Carte', inventory: 'Inventaire', pause: 'Pause / Menu (+ Échap)',
+  ping: 'Marquer (ping)', map: 'Carte', inventory: 'Inventaire', pause: 'Pause / Menu (+ Échap)', creative: 'Menu créatif (bac à sable)',
   echoUp: 'Monter', echoDown: 'Descendre',
   healBest: 'Meilleur soin dispo', shieldBest: 'Meilleur bouclier dispo',
 };
@@ -24,7 +24,7 @@ export const BIND_LABELS = {
 export const DEFAULT_PAD = {
   jump: 0, crouch: 1, reload: 2, interact: 2, swap: 3, grapple: 4, grenade: 5, ads: 6, fire: 7, map: 8, pause: 9,
   sprint: 10, pulse: 11, healBest: 12, shieldBest: 13, ping: 14, inventory: 15, echoUp: 0, echoDown: 1,
-  smoke: -1, slot1: -1, slot2: -1, slot3: -1, heal1: -1, heal2: -1, shield1: -1, shield2: -1,
+  smoke: -1, creative: -1, slot1: -1, slot2: -1, slot3: -1, heal1: -1, heal2: -1, shield1: -1, shield2: -1,
 };
 export const PAD_GROUPS = [
   ['Déplacements (stick gauche pour marcher)', ['jump', 'crouch', 'sprint']],
@@ -32,7 +32,7 @@ export const PAD_GROUPS = [
   ['Actions', ['interact', 'grapple', 'pulse', 'ping']],
   ['Soins & bouclier', ['healBest', 'shieldBest', 'heal1', 'heal2', 'shield1', 'shield2']],
   ['Mode Écho (fantôme)', ['echoUp', 'echoDown']],
-  ['Interface', ['map', 'inventory', 'pause']],
+  ['Interface', ['map', 'inventory', 'pause', 'creative']],
 ];
 // Sur manette, Ramasser et Recharger partagent X par défaut (ramasser si un objet est visé)
 export function padClash(a, b) {
@@ -46,11 +46,11 @@ export const BIND_GROUPS = [
   ['Actions', ['interact', 'grapple', 'pulse', 'ping']],
   ['Soins & bouclier', ['heal1', 'heal2', 'shield1', 'shield2']],
   ['Mode Écho (fantôme)', ['echoUp', 'echoDown']],
-  ['Interface', ['map', 'inventory', 'pause']],
+  ['Interface', ['map', 'inventory', 'pause', 'creative']],
 ];
 // Deux actions ne peuvent pas partager une touche si elles servent au même moment.
 // Les touches du mode Écho peuvent reprendre celles du saut / accroupi (on ne fait jamais les deux à la fois).
-const ECHO_ACTS = ['echoUp', 'echoDown'], UI_ACTS = ['map', 'inventory', 'pause'];
+const ECHO_ACTS = ['echoUp', 'echoDown'], UI_ACTS = ['map', 'inventory', 'pause', 'creative'];
 export function bindsClash(a, b) {
   if (a === b) return false;
   const ea = ECHO_ACTS.includes(a), eb = ECHO_ACTS.includes(b);

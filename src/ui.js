@@ -6,9 +6,12 @@ import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER
 import { hexCorners } from './world.js';
 import { shipPos } from './world.js';
 import { esc, fmtTime, clamp } from './util.js';
+import { TIERS, tierOf, tierProgress, rankLabel } from './ranked.js';
 import { BIND_LABELS, DEFAULT_BINDS, DEFAULT_PAD, PAD_GROUPS, padClash, DEFAULTS, BIND_GROUPS, bindsClash, PALETTES, isTouch, IS_MOBILE } from './settings.js';
 
 const $ = (s, r = document) => r.querySelector(s);
+// emblèmes des rangs classés : non classé, bronze, argent, diamant, ECHOMASTER
+const RANK_ICO = ['◇', '⛉', '⛊', '◆', '✦'];
 
 const SCHEMA = [
   { tab: 'Contrôles', items: [
@@ -167,14 +170,36 @@ export class UI {
       <div class="lb-top">
         <div class="lb-code"><small>CODE DU SALON</small><b id="lobby-code">-----</b><button class="btn small" data-act="copy">Inviter</button></div>
         <div class="lb-info"><b id="lobby-count"></b><span id="lobby-sub"></span></div>
-        <button class="btn small" data-act="lbcfg" id="btn-cfg">⚙ Manche</button>
+        <button class="btn small" data-act="lbcfg" id="btn-cfg">⚙ Mode</button>
       </div>
       <div id="lobby-cfg" class="panel lb-cfg hidden">
-        <h4>Réglages de la manche <small id="cfg-ro">(choisis par l'hôte)</small></h4>
-        <label>Mode</label><div class="seg" data-cfg="mode"><button data-v="1">Solo</button><button data-v="2">Duo</button><button data-v="3">Trio</button></div>
-        <label>Participants (bots en complément) : <b id="fill-v"></b></label><input type="range" min="1" max="32" step="1" data-cfg="fill">
-        <label>Niveau des bots</label><div class="seg" data-cfg="botLevel"><button data-v="0">Recrue</button><button data-v="1">Vétéran</button><button data-v="2">Élite</button></div>
-        <label>Rythme de La Chute</label><div class="seg" data-cfg="speed"><button data-v="0.7">Rapide</button><button data-v="1">Normal</button><button data-v="1.3">Long</button></div>
+        <h4>Mode de jeu <small id="cfg-ro">(choisi par l'hôte)</small></h4>
+        <div class="seg seg-game" data-cfgs="game"><button data-v="br">Battle royale</button><button data-v="ranked">Classé</button><button data-v="arena">Arène</button><button data-v="sandbox">Bac à sable</button></div>
+        <div class="cfg-sec" data-sec="br">
+          <label>Équipes</label><div class="seg" data-cfg="mode"><button data-v="1">Solo</button><button data-v="2">Duo</button><button data-v="3">Trio</button></div>
+          <label>Participants (bots en complément) : <b data-of="fill"></b></label><input type="range" min="1" max="32" step="1" data-cfg="fill">
+          <label>Niveau des bots</label><div class="seg" data-cfg="botLevel"><button data-v="0">Recrue</button><button data-v="1">Vétéran</button><button data-v="2">Élite</button></div>
+          <label>Rythme de La Chute</label><div class="seg" data-cfg="speed"><button data-v="0.7">Rapide</button><button data-v="1">Normal</button><button data-v="1.3">Long</button></div>
+        </div>
+        <div class="cfg-sec" data-sec="ranked">
+          <div class="rk-card" id="rk-card"></div>
+          <label>Taille des équipes</label><div class="seg" data-cfg="mode"><button data-v="1">Solo</button><button data-v="2">Duo</button><button data-v="3">Trio</button></div>
+          <p class="muted small">On cherche d'autres joueurs en classé pendant 30 s, puis des bots redoutables complètent la partie (30 participants). Aucune autre option : les mêmes règles pour tout le monde.</p>
+        </div>
+        <div class="cfg-sec" data-sec="arena">
+          <label>Format</label><div class="seg" data-cfg="aSize"><button data-v="1">1v1</button><button data-v="2">2v2</button><button data-v="3">3v3</button><button data-v="4">4v4</button></div>
+          <label>Nombre de manches</label><div class="seg" data-cfg="rounds"><button data-v="1">1</button><button data-v="3">3</button><button data-v="5">5</button><button data-v="7">7</button><button data-v="9">9</button></div>
+          <label>Niveau des bots (complètent les équipes)</label><div class="seg" data-cfg="botLevel"><button data-v="0">Recrue</button><button data-v="1">Vétéran</button><button data-v="2">Élite</button></div>
+          <p class="muted small">Deux équipes s'affrontent dans un grand massif montagneux. Même équipement pour tous à chaque manche ; il est meilleur au fil des manches.</p>
+        </div>
+        <div class="cfg-sec" data-sec="sandbox">
+          <label>Bots</label><div class="seg" data-cfg="sbBots"><button data-v="0">Sans bots</button><button data-v="1">Avec bots</button></div>
+          <label class="sb-bots">Nombre de bots : <b data-of="sbCount"></b></label><input class="sb-bots" type="range" min="1" max="24" step="1" data-cfg="sbCount">
+          <label class="sb-bots">Niveau des bots</label><div class="seg sb-bots" data-cfg="botLevel"><button data-v="0">Recrue</button><button data-v="1">Vétéran</button><button data-v="2">Élite</button></div>
+          <label>Noms au-dessus des joueurs et des bots</label><div class="seg" data-cfg="names"><button data-v="0">Cachés</button><button data-v="1">Affichés</button></div>
+          <label>Mode créatif (armes et véhicules à volonté)</label><div class="seg" data-cfg="creative"><button data-v="0">Non</button><button data-v="1">Oui</button></div>
+          <p class="muted small">On réapparaît 4 s après chaque élimination. Pas de Chute, pas de fin : on s'entraîne ou on s'amuse.</p>
+        </div>
       </div>
       <div class="lb-bottom">
         <div class="lb-left"><button class="btn danger" data-act="leave">Quitter</button><button class="btn hl" data-act="locker">Casier</button><button class="btn blue" data-act="profile">Défis</button></div>
@@ -240,13 +265,16 @@ export class UI {
     $('#in-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.app.menuAction('dojoin'); });
     $('#in-code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
     // lobby cfg
-    m.querySelectorAll('.seg').forEach((seg) => seg.addEventListener('click', (e) => {
-      const btn = e.target.closest('button'); if (!btn) return; this.click();
-      this.app.sendCfg({ [seg.dataset.cfg]: +btn.dataset.v });
+    m.querySelectorAll('#lobby-cfg .seg').forEach((seg) => seg.addEventListener('click', (e) => {
+      const btn = e.target.closest('button'); if (!btn || !this.app.isHost) return; this.click();
+      if (seg.dataset.cfgs) this.app.sendCfg({ [seg.dataset.cfgs]: btn.dataset.v });
+      else this.app.sendCfg({ [seg.dataset.cfg]: +btn.dataset.v });
     }));
-    const fill = m.querySelector('[data-cfg=fill]');
-    fill.addEventListener('input', () => { $('#fill-v').textContent = fill.value; });
-    fill.addEventListener('change', () => this.app.sendCfg({ fill: +fill.value }));
+    m.querySelectorAll('#lobby-cfg input[type=range]').forEach((r) => {
+      const k = r.dataset.cfg, out = () => m.querySelector(`#lobby-cfg [data-of=${k}]`);
+      r.addEventListener('input', () => { out().textContent = r.value; });
+      r.addEventListener('change', () => this.app.sendCfg({ [k]: +r.value }));
+    });
     this.buildArsenal();
   }
   renderSwatches() {
@@ -341,7 +369,13 @@ export class UI {
       <ul class="aw-lines">${r.lines.map(([l, x]) => `<li><span>${esc(l)}</span><b>+${x}</b></li>`).join('')}</ul>
       ${r.newSkins.length ? `<p class="aw-new">Nouveau${r.newSkins.length > 1 ? 'x' : ''} skin${r.newSkins.length > 1 ? 's' : ''} : ${r.newSkins.map((k) => `<b style="color:${RARITIES[k.rar].color}">${esc(k.name)}</b>`).join(', ')} — à équiper dans le Casier</p>` : ''}
       ${r.newTitles.length ? `<p class="aw-new">Nouveau titre : ${r.newTitles.map((t) => `<b>${esc(t.name)}</b>`).join(', ')}</p>` : ''}
-      ${r.masteryUp.length ? `<p class="aw-new">Maîtrise : ${r.masteryUp.map(([k, t]) => `${WEAPONS[k] ? WEAPONS[k].name : k} <b style="color:${t[2]}">${t[1]}</b>`).join(', ')}</p>` : ''}</div>`;
+      ${r.masteryUp.length ? `<p class="aw-new">Maîtrise : ${r.masteryUp.map(([k, t]) => `${WEAPONS[k] ? WEAPONS[k].name : k} <b style="color:${t[2]}">${t[1]}</b>`).join(', ')}</p>` : ''}${this.rankedHtml(r.ranked)}</div>`;
+  }
+  rankedHtml(k) {
+    if (!k) return '';
+    const P = this.app.progress.p.ranked, T = TIERS[k.after.tier];
+    const msg = k.promoted ? `<p class="aw-new rk-promo">PROMOTION : <b style="color:${T.color}">${esc(T.name)}</b> !${SKINS.some((x) => x.rank === T.id) ? ' Nouveau skin exclusif débloqué dans le Casier.' : ''}</p>` : k.demoted ? `<p class="aw-new">Rétrogradé en ${esc(T.name)}.</p>` : '';
+    return `<div class="aw-ranked"><span class="rk-delta ${k.delta >= 0 ? 'up' : 'down'}">${k.delta >= 0 ? '+' : ''}${k.delta} PC</span>${this.rankCard(P, true)}</div>${msg}`;
   }
   showAwardBanner(r) {
     if (!r) return;
@@ -366,20 +400,45 @@ export class UI {
     el.classList.add('on'); draw(); this.cdTimer = setInterval(draw, 200);
   }
   renderLobby(d, isHost) {
+    const s = d.settings, G = s.game || 'br', app = this.app;
     $('#lobby-code').textContent = d.code || '—';
     $('#lobby-count').textContent = `${d.players.length} joueur${d.players.length > 1 ? 's' : ''}`;
-    const me = d.players.find((p) => p.cid === this.app.myCid), nr = d.players.filter((p) => p.ready).length;
-    const rb = $('#btn-ready'); rb.textContent = me && me.ready ? 'ANNULER' : 'PRÊT'; rb.classList.toggle('primary', !(me && me.ready)); rb.classList.toggle('isready', !!(me && me.ready));
+    const me = d.players.find((p) => p.cid === app.myCid), nr = d.players.filter((p) => p.ready).length;
+    const rb = $('#btn-ready'), sb = $('#btn-start');
+    const ranked = G === 'ranked', searching = !!d.mm || !!app.mmLocal;
     this.lobbyCd(d.cd);
-    $('#lobby-sub').textContent = d.cd != null ? 'Tout le monde est prêt !' : `${nr}/${d.players.length} prêt${nr > 1 ? 's' : ''} · la manche démarre quand tout le monde est prêt`;
+    if (ranked) {
+      rb.classList.remove('isready');
+      if (searching) { rb.textContent = isHost ? 'ANNULER' : 'RECHERCHE…'; rb.dataset.act = isHost ? 'mmstop' : 'noop'; rb.classList.toggle('primary', false); rb.classList.toggle('isready', true); }
+      else { rb.textContent = isHost ? 'RECHERCHER' : 'L’HÔTE LANCE'; rb.dataset.act = isHost ? 'mmsearch' : 'noop'; rb.classList.toggle('primary', isHost); }
+      sb.style.display = 'none';
+      const sub = d.mm ? `Recherche de joueurs classés… ${d.players.length} trouvé${d.players.length > 1 ? 's' : ''} · départ dans ${Math.ceil(d.mm.left)} s (bots forts en complément)`
+        : app.mmLocal ? 'Recherche de salons classés…' : `Classé ${['', 'solo', 'duo', 'trio'][s.mode]} · ${isHost ? 'appuie sur RECHERCHER' : "l'hôte lance la recherche"}`;
+      $('#lobby-sub').textContent = sub;
+    } else {
+      rb.dataset.act = 'ready';
+      rb.textContent = me && me.ready ? 'ANNULER' : 'PRÊT'; rb.classList.toggle('primary', !(me && me.ready)); rb.classList.toggle('isready', !!(me && me.ready));
+      $('#lobby-sub').textContent = d.cd != null ? 'Tout le monde est prêt !' : `${nr}/${d.players.length} prêt${nr > 1 ? 's' : ''} · la manche démarre quand tout le monde est prêt`;
+      sb.style.display = isHost && d.cd == null ? '' : 'none';
+    }
     $('#cfg-ro').style.display = isHost ? 'none' : '';
-    const s = d.settings;
-    this.menus.querySelectorAll('.seg').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.v === s[seg.dataset.cfg])));
-    const fill = this.menus.querySelector('[data-cfg=fill]');
-    fill.value = s.fill; $('#fill-v').textContent = Math.max(s.fill, d.players.length);
-    $('#lobby-cfg').classList.toggle('ro', !isHost);
-    $('#btn-start').style.display = isHost && d.cd == null ? '' : 'none';
+    $('#btn-cfg').textContent = '⚙ ' + ({ br: 'Battle royale', ranked: 'Classé', arena: `Arène ${s.aSize}v${s.aSize}`, sandbox: 'Bac à sable' })[G];
+    const cfg = $('#lobby-cfg');
+    cfg.querySelectorAll('.seg').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', seg.dataset.cfgs ? b.dataset.v === s[seg.dataset.cfgs] : +b.dataset.v === s[seg.dataset.cfg])));
+    cfg.querySelectorAll('.cfg-sec').forEach((x) => x.classList.toggle('on', x.dataset.sec === G));
+    cfg.querySelectorAll('.sb-bots').forEach((x) => x.classList.toggle('hidden', !s.sbBots));
+    cfg.querySelectorAll('input[type=range]').forEach((r) => { if (document.activeElement !== r) r.value = s[r.dataset.cfg]; });
+    cfg.querySelector('[data-of=fill]').textContent = Math.max(s.fill, d.players.length);
+    cfg.querySelector('[data-of=sbCount]').textContent = s.sbCount;
+    cfg.classList.toggle('ro', !isHost || searching);
+    if (ranked) $('#rk-card').innerHTML = this.rankCard(app.progress.p.ranked);
     this.menus.querySelector('[data-act=copy]').style.display = d.code ? '' : 'none';
+  }
+  // carte de rang classé (salon, profil, fin de partie)
+  rankCard(r, small) {
+    const t = tierOf(r), pr = tierProgress(r);
+    return `<div class="rk ${small ? 'sm' : ''}" style="--tc:${t.color};--tg:${t.glow}"><div class="rk-ico">${RANK_ICO[t.id]}</div><div class="rk-txt"><small>Ton rang</small><b>${esc(rankLabel(r))}</b>
+      <div class="rk-bar"><i style="width:${Math.round(pr.k * 100)}%"></i></div><small>${t.id === 0 ? `encore ${pr.left} partie${pr.left > 1 ? 's' : ''} de placement` : t.id === 4 ? 'Rang maximum' : `${r.rp} PC · ${pr.left} PC avant ${TIERS[t.id + 1].name}`}</small></div></div>`;
   }
   renderSettings() {
     const tabs = $('#set-tabs'), body = $('#set-body');
@@ -507,7 +566,7 @@ export class UI {
     <div class="br"><div class="weps"></div><div class="ammo"></div></div>
     <div class="dirs"></div><div class="svz"></div><div class="marks"></div><div class="nums"></div>
     <div class="flash"></div><div class="scope"><div></div></div><div class="echo-ov"><div class="echo-box"><b>ÉCHO</b><span class="et"></span><span class="es"></span></div></div>
-    <div class="spect"></div>
+    <div class="spect"></div><div class="banner"></div><button class="cre-btn" title="Mode créatif">✦ Créatif</button>
     <div class="fps"></div>`;
     this.root.appendChild(h);
     this.hud = h;
@@ -526,6 +585,8 @@ export class UI {
       g.placeWaypoint((mx - this.bmT.ox) / this.bmT.s, (my - this.bmT.oy) / this.bmT.s);
     });
     const inv = document.createElement('div'); inv.id = 'inventory'; this.root.appendChild(inv); this.inv = inv;
+    const cre = document.createElement('div'); cre.id = 'creative'; this.root.appendChild(cre); this.cre = cre;
+    h.querySelector('.cre-btn').addEventListener('click', () => this.toggleCreative(this.app.game));
     const ov = document.createElement('div'); ov.id = 'overlay'; this.root.appendChild(ov); this.ov = ov;
     h.querySelector('.items').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-use]'); if (b && this.app.game) { e.preventDefault(); this.app.game.startUse(b.dataset.use); } });
     h.querySelector('.weps').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-w]'); if (b && this.app.game) { e.preventDefault(); this.app.game.switchTo(+b.dataset.w); } });
@@ -539,15 +600,50 @@ export class UI {
     this.bm = big.querySelector('canvas').getContext('2d');
     this.markEls = new Map();
   }
-  showHUD(v) { this.hud.classList.toggle('on', v); if (!v) { this.big.classList.remove('on'); this.inv.classList.remove('on'); this.mapOpen = this.invOpen = false; this.syncModal(); } }
-  modalOpen() { return this.mapOpen || this.invOpen || this.app.paused; }
+  showHUD(v) { this.hud.classList.toggle('on', v); if (!v) { this.big.classList.remove('on'); this.inv.classList.remove('on'); this.cre.classList.remove('on'); this.mapOpen = this.invOpen = this.creOpen = false; this.syncModal(); } }
+  modalOpen() { return this.mapOpen || this.invOpen || this.creOpen || this.app.paused; }
+  // Grande bannière centrale (début / fin de manche)
+  banner(title, sub, cls = '') {
+    const el = this.hud.querySelector('.banner');
+    el.className = 'banner ' + cls; el.innerHTML = `<b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}`;
+    void el.offsetWidth; el.classList.add('on');
+    clearTimeout(this._bannerT); this._bannerT = setTimeout(() => el.classList.remove('on'), 2600);
+  }
+  // ---------- Mode créatif (bac à sable) ----------
+  toggleCreative(g) {
+    if (!g || !g.opts.creative) return;
+    this.creOpen = !this.creOpen; this.cre.classList.toggle('on', this.creOpen); this.syncModal();
+    if (this.creOpen) { this.renderCreative(g); if (this.app.input.locked) { this.app.input.unlockSoft = true; this.app.input.unlock(); } }
+    else if (!this.app.paused) this.app.relock();
+  }
+  renderCreative(g) {
+    const rar = this.creRar ?? 3;
+    const VEH = [['car', 'Voiture', '🚙'], ['boat', 'Bateau', '🚤'], ['heli', 'Hélicoptère', '🚁']];
+    this.cre.innerHTML = `<button class="x-close" data-close aria-label="Fermer">✕</button><div class="panel wide cre-panel"><h2>Mode créatif</h2>
+      <p class="muted">Touche un objet pour le faire apparaître devant toi.</p>
+      <div class="seg cre-rar">${RARITY.map((r, i) => `<button class="${i === rar ? 'on' : ''}" data-rar="${i}" style="--rc:${r.color}">${r.name}</button>`).join('')}</div>
+      <h4>Armes</h4><div class="cre-grid">${WEAPON_KEYS.map((k) => `<button class="cre-it" data-k="w" data-key="${k}" style="--rc:${RARITY[rar].color}"><b>${WEAPONS[k].name}</b><small>${WEAPONS[k].cls}</small></button>`).join('')}</div>
+      <h4>Véhicules</h4><div class="cre-grid">${VEH.map(([k, n, ic]) => `<button class="cre-it" data-k="v" data-key="${k}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div>
+      <h4>Munitions, soins et armure</h4><div class="cre-grid">${Object.keys(AMMO).map((k) => `<button class="cre-it" data-k="a" data-key="${k}"><span style="color:${AMMO[k].color}">■</span><b>${AMMO[k].short}</b></button>`).join('')}
+        ${ITEM_KEYS.map((k) => `<button class="cre-it" data-k="i" data-key="${k}"><span style="color:${ITEMS[k].color}">${ITEMS[k].icon}</span><b>${ITEMS[k].name}</b></button>`).join('')}
+        <button class="cre-it" data-k="r" data-key="plaque" style="--rc:${RARITY[rar].color}"><span style="color:${RARITY[rar].color}">⬢</span><b>Plaque ${RARITY[rar].name}</b></button></div>
+      <div class="row"><button class="btn primary" data-close>Fermer</button></div></div>`;
+    this.cre.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { if (this.creOpen) this.toggleCreative(g); }));
+    this.cre.querySelectorAll('[data-rar]').forEach((b) => b.addEventListener('click', () => { this.creRar = +b.dataset.rar; this.click(); this.renderCreative(g); }));
+    this.cre.querySelectorAll('.cre-it').forEach((b) => b.addEventListener('click', () => {
+      g.net.send({ t: 'cspawn', k: b.dataset.k, key: b.dataset.key, rar: this.creRar ?? 3 });
+      this.click(); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+    }));
+  }
   startMatch(g) {
     this.showHUD(true); this.ov.className = ''; this.ov.innerHTML = '';
-    this.hud.querySelector('.feed').innerHTML = ''; this.hud.querySelector('.selffeed').innerHTML = '';
+    this.hud.querySelector('.feed').innerHTML = ''; this.hud.querySelector('.selffeed').innerHTML = ''; this.hud.querySelector('.team').innerHTML = '';
     this.cache = {};
     this.hud.querySelector('.k-pulse').textContent = this.app.input.keyLabel(this.settings.binds.pulse);
     this.hud.querySelector('.k-grapple').textContent = this.app.input.keyLabel(this.settings.binds.grapple);
     this.hud.classList.toggle('teams', g.teamMode > 1);
+    this.hud.classList.toggle('creative', !!g.opts.creative);
+    this.hud.classList.toggle('nonbr', !g.isBR);
     this.refreshInv(g);
     for (const el of this.markEls.values()) el.remove(); this.markEls.clear();
     this.setSpectate(null);
@@ -606,7 +702,7 @@ export class UI {
   setInfo(alive, kills, ti, teamMode) {
     this.set('alive', alive, (v) => { this.hud.querySelector('.alive b').textContent = v; });
     this.set('kills', kills, (v) => { this.hud.querySelector('.kills b').textContent = v; });
-    const txt = ti.state === 'void' ? '∞' : fmtTime(ti.time);
+    const txt = ti.text != null ? ti.text : ti.state === 'void' ? '∞' : fmtTime(ti.time);
     this.set('timer', ti.label + txt + ti.state, () => {
       const el = this.hud.querySelector('.timer'); el.querySelector('small').textContent = ti.label; el.querySelector('b').textContent = txt; el.className = 'timer ' + ti.state;
     });
@@ -779,7 +875,7 @@ export class UI {
     this.set('sched', rows, (v) => { this.big.querySelector('.sched').innerHTML = `<ol>${v}</ol>`; });
   }
   syncModal() {
-    const m = !!(this.mapOpen || this.invOpen || (this.app.game && this.current));
+    const m = !!(this.mapOpen || this.invOpen || this.creOpen || (this.app.game && this.current));
     document.body.classList.toggle('modal', m);
     if (m && this.app.input.touch) this.app.input.touch.reset();
   }
@@ -832,12 +928,15 @@ export class UI {
   }
   showEnd(g, m, award) {
     const me = m.stats.find((s) => s.id === g.me) || { place: '?', kills: 0, dmg: 0 };
-    const win = me.place === 1;
+    const ar = m.arena, mine = ar ? ar[g.myTeam - 1] : 0, theirs = ar ? ar[2 - g.myTeam] : 0;
+    const win = ar ? mine > theirs : me.place === 1;
     this.ov.className = 'end on' + (win ? ' win' : '');
-    const rows = m.stats.slice(0, 12).map((s) => `<tr class="${s.id === g.me ? 'me' : ''} ${g.actors.get(s.id) && g.actors.get(s.id).team === g.myTeam ? 'mate' : ''}"><td>#${s.place}</td><td>${esc(s.name)}${s.bot ? ' <small>bot</small>' : ''}</td><td>${s.kills}</td><td>${s.dmg}</td></tr>`).join('');
-    this.ov.innerHTML = `<div class="panel wide"><h2 class="${win ? 'gold' : ''}">${win ? 'DERNIER ÉCHO !' : 'Manche terminée'}</h2>
-      <p>${win ? 'Ton équipe est la dernière debout au-dessus du Vide.' : `Classement final : <b>#${me.place}</b>`}</p>
-      <div class="stats3"><div><b>#${me.place}</b><small>Place</small></div><div><b>${me.kills}</b><small>Éliminations</small></div><div><b>${me.dmg}</b><small>Dégâts</small></div><div><b>${fmtTime(m.time)}</b><small>Durée</small></div></div>
+    const rows = m.stats.slice(0, 12).map((s) => `<tr class="${s.id === g.me ? 'me' : ''} ${g.actors.get(s.id) && g.actors.get(s.id).team === g.myTeam ? 'mate' : ''}"><td>${ar ? (s.team === g.myTeam ? 'Alliés' : 'Adverses') : '#' + s.place}</td><td>${esc(s.name)}${s.bot ? ' <small>bot</small>' : ''}</td><td>${s.kills}</td><td>${s.dmg}</td></tr>`).join('');
+    const head = ar ? `<h2 class="${win ? 'gold' : ''}">${win ? 'VICTOIRE !' : mine === theirs ? 'ÉGALITÉ' : 'DÉFAITE'}</h2><div class="arena-score">${mine} – ${theirs}</div><p>Arène ${g.teamMode}v${g.teamMode} · manches gagnées</p>`
+      : `<h2 class="${win ? 'gold' : ''}">${win ? 'DERNIER ÉCHO !' : 'Manche terminée'}</h2>${g.ranked ? '<p class="muted">Partie classée</p>' : ''}`;
+    this.ov.innerHTML = `<div class="panel wide">${head}
+      ${ar ? '' : `<p>${win ? 'Ton équipe est la dernière debout au-dessus du Vide.' : `Classement final : <b>#${me.place}</b>`}</p>`}
+      <div class="stats3"><div><b>${ar ? `${mine}–${theirs}` : '#' + me.place}</b><small>${ar ? 'Manches' : 'Place'}</small></div><div><b>${me.kills}</b><small>Éliminations</small></div><div><b>${me.dmg}</b><small>Dégâts</small></div><div><b>${fmtTime(m.time)}</b><small>Durée</small></div></div>
       ${this.awardHtml(award)}
       <table class="tbl"><tr><th>Place</th><th>Voyageur</th><th>Élim.</th><th>Dégâts</th></tr>${rows}</table>
       <div class="row">${this.app.isHost ? '<button class="btn primary" data-o="lobby">Nouvelle manche</button>' : '<p class="muted">En attente de l’hôte pour la prochaine manche…</p>'}<button class="btn danger" data-o="quit">Quitter</button></div></div>`;

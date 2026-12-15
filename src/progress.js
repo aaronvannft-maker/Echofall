@@ -108,9 +108,11 @@ export class Progress {
     const lines = [];
     const add = (label, xp) => { if (xp > 0) lines.push([label, Math.round(xp)]); };
     const n = Math.max(2, m.total || 20), place = m.place || n;
+    const br = !m.mode || m.mode === 'br' || m.mode === 'ranked';
     add('Participation', 60);
     add(`Survie (${Math.floor(m.seconds / 60)} min ${String(Math.floor(m.seconds % 60)).padStart(2, '0')})`, Math.min(120, m.seconds / 4));
-    if (place === 1) add('Victoire !', 300);
+    if (!br) { if (m.mode === 'arena' && place === 1) add('Victoire en arène', 160); }
+    else if (place === 1) add('Victoire !', 300);
     else if (place <= 3) add(`Top 3 (#${place})`, 140);
     else if (place <= 5) add(`Top 5 (#${place})`, 90);
     else if (place <= 10) add(`Top 10 (#${place})`, 45);
@@ -122,16 +124,16 @@ export class Progress {
     const today = dayKey();
     if (p.lastDay !== today) { add('Première manche du jour', 150); p.lastDay = today; }
     // stats de carrière
-    s.matches++; if (place === 1) s.wins++; if (place <= 3) s.top3++; if (place <= 10) s.top10++;
+    s.matches++; if (br) { if (place === 1) s.wins++; if (place <= 3) s.top3++; if (place <= 10) s.top10++; }
     s.kills += m.kills; s.dmg += Math.round(m.dmg); s.head += m.head; s.grapple += m.grapple; s.pulse += m.pulse; s.relics += m.relics; s.echo += m.echo; s.seconds += Math.round(m.seconds);
-    s.bestKills = Math.max(s.bestKills, m.kills); s.bestPlace = s.bestPlace ? Math.min(s.bestPlace, place) : place;
+    s.bestKills = Math.max(s.bestKills, m.kills); if (br) s.bestPlace = s.bestPlace ? Math.min(s.bestPlace, place) : place;
     const masteryUp = [];
     for (const [k, v] of Object.entries(m.wk || {})) {
       const t0 = masteryOf(p.wk[k] || 0); p.wk[k] = (p.wk[k] || 0) + v; const t1 = masteryOf(p.wk[k]);
       if (t1 && t1 !== t0) masteryUp.push([k, t1]);
     }
     // défis
-    const inc = { kills: m.kills, dmg: Math.round(m.dmg), top10: place <= 10 ? 1 : 0, top3: place <= 3 ? 1 : 0, relics: m.relics, grapple: m.grapple, pulse: m.pulse, echo: m.echo, minutes: m.seconds / 60, head: m.head, matches: 1, wins: place === 1 ? 1 : 0 };
+    const inc = { kills: m.kills, dmg: Math.round(m.dmg), top10: br && place <= 10 ? 1 : 0, top3: br && place <= 3 ? 1 : 0, relics: m.relics, grapple: m.grapple, pulse: m.pulse, echo: m.echo, minutes: m.seconds / 60, head: m.head, matches: 1, wins: br && place === 1 ? 1 : 0 };
     const done = [];
     for (const c of this.challenges()) {
       const ref = (c.weekly ? p.ch.weekly : p.ch.daily).find((x) => x.id === c.id);

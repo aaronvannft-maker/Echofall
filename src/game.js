@@ -24,8 +24,12 @@ export class Game {
   constructor(app, start, sharedWorld) {
     this.app = app; this.net = app.net; this.settings = app.settings; this.audio = app.audio; this.input = app.input; this.ui = app.ui;
     this.seed = start.seed; this.speed = start.speed; this.me = start.me; this.teamMode = start.mode;
-    this.world = sharedWorld || new World(start.seed);
-    this.schedule = makeSchedule(this.world, start.seed, start.speed);
+    // mode de jeu : br | ranked | arena | sandbox
+    this.mode = start.game || 'br'; this.ranked = !!start.ranked; this.opts = start.opts || {};
+    this.isBR = this.mode === 'br' || this.mode === 'ranked';
+    this.round = start.round || null;
+    this.world = sharedWorld || new World(start.seed, { arena: this.mode === 'arena' });
+    this.schedule = this.isBR ? makeSchedule(this.world, start.seed, start.speed) : { final: 0, phases: [], voidStart: Infinity };
     if (!sharedWorld) this.world.applySchedule(this.schedule);
     this.path = shipPath(start.seed);
     this.timeOffset = (start.time || 0) - performance.now() / 1000; this.synced = false;
@@ -112,6 +116,41 @@ export class Game {
     this.audio.onSpatial = (pos, kind) => this.onSoundViz(pos, kind);
     this.ui.startMatch(this);
     this.resize();
+    if (this.mode === 'arena') this.ship.visible = false;
+    if (start.spawn) this.applySpawn(start.spawn, true);
+    if (this.round) setTimeout(() => this.onRound(this.round), 400);
+  }
+  // Réapparition / début de manche : position imposée par le serveur, équipement éventuel
+  applySpawn(m, first) {
+    const b = this.body;
+    b.x = m.x; b.y = m.y; b.z = m.z; b.vx = b.vy = b.vz = 0; b.mode = m.mode || 'walk'; b.onGround = false;
+    if (Number.isFinite(m.yaw)) this.yaw = m.yaw;
+    this.pitch = m.mode === 'fall' ? -0.6 : 0;
+    this.dead = false; this.voidSent = false; this.deathT = null; this.use = null; this.spectate = 0;
+    if (this.meA) { this.meA.st = 'alive'; this.meA.hp = m.hp ?? 100; this.meA.sh = m.sh ?? 0; this.meA.shMax = m.shMax ?? 0; }
+    if (m.kit) {
+      const k = m.kit;
+      this.inv = { slots: k.slots.map((w) => (w ? { ...w } : null)), active: k.slots[0] ? 0 : 2, ammo: { ...k.ammo }, items: { pansement: 0, kit: 0, cellule: 0, batterie: 0, onde: 0, brume: 0, ...k.items }, armor: k.armor };
+      this.net.send({ t: 'armor', r: k.armor });
+      this.ws.reload = 0; this.ws.swap = 0.3;
+    }
+    this.ui.hideOverlay(); this.ui.refreshInv(this);
+    if (!first && !this.app.paused) this.app.relock();
+    if (!first) { this.audio.play('echo'); this.fx.ring(b.x, b.y + 0.3, b.z, '#9ff6ff', 4, 0.8); }
+  }
+  onRound(m) {
+    this.round = m;
+    const sc = `${m.score[0]} – ${m.score[1]}`;
+    const myS = m.score[this.myTeam - 1], othS = m.score[2 - this.myTeam];
+    if (m.done) {
+      const won = m.win === this.myTeam;
+      this.ui.banner(m.win ? (won ? 'MANCHE GAGNÉE' : 'MANCHE PERDUE') : 'ÉGALITÉ', `${myS} – ${othS}${m.over ? ' · fin du match' : ' · manche suivante…'}`, won ? 'win' : 'lose');
+      this.audio.play(won ? 'win' : 'warn');
+    } else {
+      this.ui.banner(`MANCHE ${m.n}`, `Premier à ${m.need} · ${myS} – ${othS}`, 'round');
+      this.audio.play('warn');
+    }
+    void sc;
   }
 
   time() { return performance.now() / 1000 + this.timeOffset; }
@@ -138,6 +177,9 @@ export class Game {
       case 'pulse': this.onPulse(m); break;
       case 'ping': this.onPing(m); break;
       case 'end': this.onEnd(m); break;
+      case 'spawn': this.applySpawn(m); break;
+      case 'round': this.onRound(m); break;
+      case 'respawn': { const a = this.actors.get(m.id); if (a) { a.st = 'alive'; a.deadAt = 0; a.buf.length = 0; } break; }
     }
   }
   onSnap(m) {
@@ -464,7 +506,9 @@ export class Game {
     } else if (st === 'dead') {
       this.dead = true; this.body.mode = 'walk';
       this.use = null; this.ws.reload = 0;
-      if (!this.ended) this.ui.showDeath(this);
+      if (this.mode === 'sandbox') this.ui.notify('ÉLIMINÉ · réapparition dans 4 s', 'warn', 3.5);
+      else if (this.mode === 'arena') this.ui.notify('ÉLIMINÉ · tu reviens à la prochaine manche', 'warn', 3.5);
+      else if (!this.ended) this.ui.showDeath(this);
     } else if (st === 'alive' && prev === 'echo') {
       // filet de sécurité : si le message 'revive' a été perdu, on ressuscite quand même localement
       if (this.body.mode === 'echo') this.reviveLocal();
@@ -583,7 +627,7 @@ export class Game {
     const teams = new Set([...this.actors.values()].map((a) => a.team));
     const place = meS ? meS.place : (this.deathPlace || teams.size);
     const seconds = this.deathT != null ? this.deathT : (end ? end.time : this.time());
-    this.awarded = this.app.progress.award({ ...this.ms, dmg: meS ? meS.dmg : this.ms.dmg, kills: meS ? meS.kills : this.ms.kills, place, total: teams.size, seconds: Math.max(0, seconds) });
+    this.awarded = this.app.progress.award({ ...this.ms, dmg: meS ? meS.dmg : this.ms.dmg, kills: meS ? meS.kills : this.ms.kills, place, total: teams.size, seconds: Math.max(0, seconds), ranked: this.ranked && !!end, mode: this.mode });
     return this.awarded;
   }
   dirAngle(x, z) { const dx = x - this.body.x, dz = z - this.body.z; return Math.atan2(dx, -dz) + this.yaw; }
@@ -607,9 +651,10 @@ export class Game {
     this.world.updateHexes(t);
     const me = this.meA, b = this.body;
     const uiBlock = this.ui.modalOpen();
-    if (I.hit('map') && !this.ui.invOpen) this.ui.toggleMap(this);
-    if (I.hit('inventory') && !this.ui.mapOpen) this.ui.toggleInv(this);
-    if (I.hit('pause')) { if (this.ui.mapOpen) this.ui.toggleMap(this); else if (this.ui.invOpen) this.ui.toggleInv(this); else this.app.pause(true); }
+    if (I.hit('map') && !this.ui.invOpen && !this.ui.creOpen) this.ui.toggleMap(this);
+    if (I.hit('inventory') && !this.ui.mapOpen && !this.ui.creOpen) this.ui.toggleInv(this);
+    if (I.hit('creative') && this.opts.creative && !this.ui.mapOpen && !this.ui.invOpen) this.ui.toggleCreative(this);
+    if (I.hit('pause')) { if (this.ui.mapOpen) this.ui.toggleMap(this); else if (this.ui.invOpen) this.ui.toggleInv(this); else if (this.ui.creOpen) this.ui.toggleCreative(this); else this.app.pause(true); }
 
     // --- regard ---
     const W = WEAPONS[this.activeKey()];
@@ -1060,10 +1105,15 @@ export class Game {
     });
     if (t >= sc.voidStart && !this.phaseIdx.voidT) { this.phaseIdx.voidT = true; ui.notify('LE VIDE S’ÉVEILLE · dégâts continus', 'warn', 4); this.audio.play('warn'); }
     if (myHex && myHex.i !== this.lastHex && this.body.mode !== 'ship') { this.lastHex = myHex.i; ui.toast(myHex.name, myHex.state === 'warn'); }
-    if (this.tips && t > 1 && t < 3 && !this.tipShip) { this.tipShip = true; ui.tip(`Bienvenue à bord de l'Arche ! Vise un secteur et saute avec ${this.keyName('jump') || 'le bouton Saut'}.`, 8); }
+    if (this.tips && this.isBR && t > 1 && t < 3 && !this.tipShip) { this.tipShip = true; ui.tip(`Bienvenue à bord de l'Arche ! Vise un secteur et saute avec ${this.keyName('jump') || 'le bouton Saut'}.`, 8); }
   }
 
   timerInfo(t) {
+    if (this.mode === 'arena') {
+      const r = this.round; if (!r) return { label: 'Arène', time: 0, state: 'text', text: '—' };
+      return { label: `Manche ${r.n}/${r.max}`, time: 0, state: t < r.live ? 'warn' : 'text', text: `${r.score[this.myTeam - 1]} – ${r.score[2 - this.myTeam]}` };
+    }
+    if (this.mode === 'sandbox') return { label: this.opts.creative ? 'Bac à sable · créatif' : 'Bac à sable', time: 0, state: 'text', text: '∞' };
     const sc = this.schedule;
     for (const p of sc.phases) {
       if (t < p.warn) return { label: 'Prochaine Chute', time: p.warn - t, state: 'calm' };
@@ -1132,6 +1182,9 @@ export class Game {
       if (a.team === this.myTeam) {
         const p = proj(a.pos.x, a.pos.y + 2.3, a.pos.z);
         if (p) marks.push({ key: 'tm' + a.id, ...p, cls: 'mate', html: `<b>${esc(a.name)}</b><i style="width:${a.hp}%"></i>${a.st === 'echo' ? '<em>ÉCHO</em>' : ''}`, color: PLAYER_COLORS[a.color] });
+      } else if (this.opts.names && Math.hypot(a.pos.x - b.x, a.pos.z - b.z) < 90) {
+        const p = proj(a.pos.x, a.pos.y + 2.35, a.pos.z);
+        if (p) marks.push({ key: 'nm' + a.id, ...p, cls: 'nametag', html: `<b>${esc(a.name)}</b>${a.bot ? '<small>bot</small>' : ''}`, color: this.revealed.has(a.id) ? this.pal.enemy : '#ffffff' });
       } else if (this.revealed.has(a.id)) {
         const p = proj(a.pos.x, a.pos.y + 1.2, a.pos.z);
         if (p) marks.push({ key: 'rv' + a.id, ...p, cls: 'reveal', html: '◆', color: this.pal.enemy });
