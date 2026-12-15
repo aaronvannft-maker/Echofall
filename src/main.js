@@ -19,12 +19,12 @@ import { World } from './world.js';
 import { createSky, createClouds, buildWorldMeshes, createDistantIslands, SUN_DIR, FOG_COLOR, makeShip } from './render.js';
 import { buildWater } from './nature.js';
 import { Post } from './post.js';
-import { loadAssets } from './assets.js';
+import { loadAssets, makeGunModel } from './assets.js';
 import { Progress } from './progress.js';
 import { Showcase } from './showcase.js';
 import { skinById } from './skins.js';
 import { makeAvatar } from './render.js';
-import { PLAYER_COLORS, VERSION } from './config.js';
+import { PLAYER_COLORS, VERSION, WEAPON_KEYS } from './config.js';
 import { applyFavicon } from './favicon.js';
 
 // Empêche tout zoom de page sur mobile (iOS ignore user-scalable=no) : pincement, double-tap, gestes Safari.
@@ -366,6 +366,78 @@ class App {
     ctx.putImageData(img, 0, 0);
     return R.cv.toDataURL('image/png');
   }
+  // icône d'arme pour le HUD : le vrai modèle vu de profil, rendu une seule fois (URL blob courte)
+  gunIcon(key) {
+    this.gunIcons = this.gunIcons || new Map();
+    if (this.gunIcons.has(key)) return this.gunIcons.get(key);
+    let url = '';
+    try { url = this.renderGunIcon(key); } catch (e) { console.warn(e); }
+    this.gunIcons.set(key, url);
+    return url;
+  }
+  renderGunIcon(key) {
+    const g = makeGunModel(key, 0, '#ffffff'); if (!g) return '';
+    for (const c of g.children.slice(1)) g.remove(c); // sans le liseré de rareté
+    const W = 192, H = 96, K = 2;
+    if (!this.gunRig) {
+      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight('#ffffff', '#7a6a9a', 2.3));
+      const d = new THREE.DirectionalLight('#ffffff', 1.7); d.position.set(3, 5, 1.5); sc.add(d);
+      const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 30);
+      const rt = new THREE.WebGLRenderTarget(W * K, H * K); rt.texture.colorSpace = THREE.SRGBColorSpace;
+      const big = document.createElement('canvas'); big.width = W * K; big.height = H * K;
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      this.gunRig = { sc, cam, rt, buf: new Uint8Array(W * H * K * K * 4), big, cv };
+    }
+    const R = this.gunRig, r = this.renderer, cam = R.cam;
+    R.sc.add(g); g.updateMatrixWorld(true);
+    // cadrage : vue de profil (canon vers la droite), un peu plongeante
+    const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3());
+    cam.position.copy(c).addScaledVector(new THREE.Vector3(1, 0.3, 0.08).normalize(), 6); cam.lookAt(c); cam.updateMatrixWorld();
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const v = new THREE.Vector3();
+    for (let i = 0; i < 8; i++) {
+      v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(cam.matrixWorldInverse);
+      x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+    }
+    let hw = (x1 - x0) / 2 * 1.06, hh = (y1 - y0) / 2 * 1.06;
+    if (hw / hh < W / H) hw = hh * W / H; else hh = hw * H / W;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    cam.left = cx - hw; cam.right = cx + hw; cam.top = cy + hh; cam.bottom = cy - hh; cam.updateProjectionMatrix();
+    const prev = r.getRenderTarget(), cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha();
+    r.setRenderTarget(R.rt); r.setClearColor(0x000000, 0); r.clear(); r.render(R.sc, cam);
+    r.readRenderTargetPixels(R.rt, 0, 0, W * K, H * K, R.buf);
+    r.setRenderTarget(prev); r.setClearColor(cc, ca);
+    R.sc.remove(g);
+    const bctx = R.big.getContext('2d'), img = bctx.createImageData(W * K, H * K), row = W * K * 4;
+    for (let y = 0; y < H * K; y++) img.data.set(R.buf.subarray((H * K - 1 - y) * row, (H * K - y) * row), y * row);
+    bctx.putImageData(img, 0, 0);
+    const ctx = R.cv.getContext('2d'); ctx.clearRect(0, 0, W, H); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(R.big, 0, 0, W, H);
+    const bin = atob(R.cv.toDataURL('image/png').split(',')[1]), arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return URL.createObjectURL(new Blob([arr], { type: 'image/png' }));
+  }
+  // icône des poings : les gants équipés
+  fistIcon() {
+    this.gunIcons = this.gunIcons || new Map();
+    const id = 'h' + (this.settings.gloves | 0);
+    if (this.gunIcons.has(id)) return this.gunIcons.get(id);
+    let url = '';
+    try {
+      this.renderThumb(id);
+      // la vignette du casier a de grandes marges : on la recadre au plus près des gants
+      const src = this.thumbRig.cv, S = src.width, d = src.getContext('2d').getImageData(0, 0, S, S).data;
+      let x0 = S, y0 = S, x1 = -1, y1 = -1;
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (d[(y * S + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 >= x0) {
+        const w = x1 - x0 + 3, h = y1 - y0 + 3, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        cv.getContext('2d').drawImage(src, x0 - 1, y0 - 1, w, h, 0, 0, w, h);
+        const bin = atob(cv.toDataURL('image/png').split(',')[1]), arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        url = URL.createObjectURL(new Blob([arr], { type: 'image/png' }));
+      }
+    } catch (e) { console.warn(e); }
+    this.gunIcons.set(id, url);
+    return url;
+  }
   clearGearThumbs() { for (const k of [...this.thumbs.keys()]) if (typeof k === 'string') this.thumbs.delete(k); }
   sendLook() { if (this.net && this.lobby && !this.game) this.net.send({ t: 'look', color: this.settings.color, ...this.lookMsg() }); }
   myLobbyEntry() { return this.lobby && this.lobby.players.find((p) => p.cid === this.myCid); }
@@ -456,6 +528,7 @@ class App {
         this.game = new Game(this, m, this.isHost && this.server ? this.server.world : null);
       } catch (e) { console.error(e); alert('Erreur au lancement : ' + e.message); this.quit(); return; }
       this.net.send({ t: 'loaded', seed: m.seed });
+      for (const k of WEAPON_KEYS) this.gunIcon(k); this.fistIcon(); // icônes du HUD prêtes avant le premier ramassage
       const pend = this.pendingMsgs || []; this.pendingMsgs = null;
       for (const pm of pend) { try { this.game.onMsg(pm); } catch (e) { console.error(e); } }
       this.ui.show(null);

@@ -657,3 +657,14 @@ body.rm.blackout #hud::before { animation: none; }
 #hud .race small { display: block; font-weight: 700; font-size: 11px; letter-spacing: .1em; color: var(--gold); }
 @media (max-width: 760px) { #hud .build-hint span { display: none; } }
 #hud.creative .race { top: calc(112px + env(safe-area-inset-top, 0px)); }
+
+/* Icônes d'armes (vrai modèle vu de profil) dans la barre d'armes et l'inventaire */
+.wep .wico { display: block; height: 34px; width: 100%; max-width: 100px; margin: -2px auto 1px; object-fit: contain; pointer-events: none; user-select: none;
+  filter: drop-shadow(0 2px 0 rgba(12, 6, 36, .55)); transition: transform .15s var(--pop); }
+.wep.on .wico { transform: scale(1.08) rotate(-4deg); }
+.wep:not(.on) .wico { filter: grayscale(.25) brightness(.92) drop-shadow(0 2px 0 rgba(12, 6, 36, .55)); }
+.wep.fists .wico { height: 30px; max-width: 50px; }
+body:not(.touch) .wep .wico { height: 30px; }
+body.touch .wep .wico { height: 24px; max-width: 70px; margin-bottom: 0; }
+body.touch .wep.fists .wico { height: 22px; max-width: 34px; }
+.iw .wico { height: 56px; width: auto; max-width: 160px; object-fit: contain; align-self: flex-start; filter: drop-shadow(0 3px 0 rgba(12, 6, 36, .5)); }

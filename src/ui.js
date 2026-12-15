@@ -802,10 +802,11 @@ export class UI {
     this.set('weps', sig, () => {
       const lab = (a) => g.input.lastDevice === 'touch' ? '' : `<kbd>${g.input.keyLabel(this.settings.binds[a])}</kbd>`;
       const slot = (s, i) => {
-        if (i === 2) return `<div class="wep fists ${inv.active === 2 ? 'on' : ''}" data-w="2">${lab('slot3')}<b>Poings</b></div>`;
+        const ico = (u) => (u ? `<img class="wico" src="${u}" alt="" draggable="false">` : '');
+        if (i === 2) return `<div class="wep fists ${inv.active === 2 ? 'on' : ''}" data-w="2">${lab('slot3')}${ico(this.app.fistIcon && this.app.fistIcon())}<b>Poings</b></div>`;
         if (!s) return `<div class="wep empty" data-w="${i}">${lab('slot' + (i + 1))}<b>—</b><small>Vide</small></div>`;
         const W = WEAPONS[s.key];
-        return `<div class="wep ${inv.active === i ? 'on' : ''}" data-w="${i}" style="--rc:${RARITY[s.rarity].color}">${lab('slot' + (i + 1))}<b>${W.name}</b><small>${RARITY[s.rarity].key} · ${W.cls}</small><em>${s.mag}<span>/${inv.ammo[W.ammo]}</span></em></div>`;
+        return `<div class="wep ${inv.active === i ? 'on' : ''}" data-w="${i}" style="--rc:${RARITY[s.rarity].color}">${lab('slot' + (i + 1))}${ico(this.app.gunIcon && this.app.gunIcon(s.key))}<b>${W.name}</b><small>${RARITY[s.rarity].key} · ${W.cls}</small><em>${s.mag}<span>/${inv.ammo[W.ammo]}</span></em></div>`;
       };
       this.hud.querySelector('.weps').innerHTML = slot(inv.slots[0], 0) + slot(inv.slots[1], 1) + slot(null, 2);
       const its = ['pansement', 'kit', 'cellule', 'batterie', 'onde', 'brume'];
@@ -1070,7 +1071,8 @@ export class UI {
     const wcard = (s, i) => {
       if (!s) return `<div class="iw empty">Emplacement ${i + 1} vide</div>`;
       const W = WEAPONS[s.key];
-      return `<div class="iw" style="--rc:${RARITY[s.rarity].color}"><b>${W.name}</b><small>${W.cls} · <span style="color:${RARITY[s.rarity].color}">${RARITY[s.rarity].name}</span></small><p>${W.desc}</p><small>Dégâts ${Math.round(W.dmg * RARITY[s.rarity].mult)}${W.pellets ? '×' + W.pellets : ''} · ${W.rpm} cps/min · chargeur ${s.mag}/${W.mag}</small><button class="btn small" data-drop="w${i}">Lâcher</button></div>`;
+      const ic = this.app.gunIcon && this.app.gunIcon(s.key);
+      return `<div class="iw" style="--rc:${RARITY[s.rarity].color}">${ic ? `<img class="wico" src="${ic}" alt="" draggable="false">` : ''}<b>${W.name}</b><small>${W.cls} · <span style="color:${RARITY[s.rarity].color}">${RARITY[s.rarity].name}</span></small><p>${W.desc}</p><small>Dégâts ${Math.round(W.dmg * RARITY[s.rarity].mult)}${W.pellets ? '×' + W.pellets : ''} · ${W.rpm} cps/min · chargeur ${s.mag}/${W.mag}</small><button class="btn small" data-drop="w${i}">Lâcher</button></div>`;
     };
     this.inv.innerHTML = `<button class="x-close" data-close aria-label="Fermer l'inventaire">✕</button><div class="panel wide"><h2>Inventaire</h2>
       <div class="inv-grid"><div><h4>Armes</h4>${wcard(inv.slots[0], 0)}${wcard(inv.slots[1], 1)}
