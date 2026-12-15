@@ -1,5 +1,5 @@
 // ECHOFALL — configuration centrale du jeu
-export const VERSION = '1.7';
+export const VERSION = '1.8';
 // Date de build lisible (heure de Paris), ex. « 14/12 20:41 »
 export const BUILD = (() => {
   try {
