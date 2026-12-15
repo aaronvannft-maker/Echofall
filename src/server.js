@@ -16,7 +16,7 @@ export class Server {
   constructor() {
     this.clients = new Map(); this.nextCid = 1; this.hostCid = null;
     this.phase = 'lobby';
-    this.settings = { mode: 1, fill: 20, botLevel: 1, speed: 1 };
+    this.settings = { mode: 1, fill: 30, botLevel: 1, speed: 1 };
     this.code = '';
     this.actors = new Map(); this.loot = new Map(); this.crates = new Map(); this.shards = new Map();
     this.smokes = []; this.world = null; this.time = 0;
@@ -431,6 +431,8 @@ export class Server {
         }
         if (a.st === 'alive') a.res = Math.min(100, a.res + RESONANCE.passive * dt);
         if (storm && stormTick && a.st === 'alive') this.damage(a, 2 + Math.floor((t - this.schedule.voidStart) / 8) * 2, null, 'storm');
+        // lave du volcan : brûle vite
+        if (a.st === 'alive' && this.world.ponds.length && this.world.lavaAt(a.x, a.z, a.y)) { a.lavaAcc = (a.lavaAcc || 0) + dt; if (a.lavaAcc >= 0.25) { a.lavaAcc = 0; this.damage(a, 6, null, 'lava'); } }
       }
       this.smokes = this.smokes.filter((s) => s.until > t);
     }

@@ -111,11 +111,13 @@ function pushTri(pos, col, a, b, c, color) {
 
 export function buildWorldMeshes(world, quality) {
   const root = new THREE.Group();
-  const n = quality === 'low' ? 14 : quality === 'med' ? 18 : quality === 'ultra' ? 26 : 22;
+  const n0 = quality === 'low' ? 14 : quality === 'med' ? 18 : quality === 'ultra' ? 26 : 22;
   const rockCol = new THREE.Color();
   const wet = new THREE.Color('#4a9a92'), sand = new THREE.Color('#e9d6a8');
+  const snowC = new THREE.Color('#f2f4ff'), asphalt = new THREE.Color('#6f6a84'), walk = new THREE.Color('#bdb6cc'), parkC = new THREE.Color('#5fbf86'), lavaRim = new THREE.Color('#ff6a2a'), stripe = new THREE.Color('#f4f0ff');
   for (const h of world.hexes) {
     const B = BIOMES[h.biome];
+    const n = h.biome === 'ville' ? Math.round(n0 * 1.7) : n0;
     const grp = new THREE.Group();
     const pos = [], col = [];
     const corners = hexCorners(h.cx, h.cz);
@@ -140,11 +142,28 @@ export function buildWorldMeshes(world, quality) {
             let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const nl = Math.hypot(nx, ny, nz) || 1; ny = Math.abs(ny / nl);
             if (ny < 0.82) _c.lerp(rockCol, Math.min(1, (0.82 - ny) * 4));
             _c.multiplyScalar(0.9 + 0.12 * Math.sin(cx * 12.9898 + cz * 78.233) + Math.max(-0.15, Math.min(0.1, (cy - 4) * 0.012)));
+            if (h.biome === 'montagne' && cy > h.snowY - 1.5) _c.lerp(snowC, Math.min(1, (cy - h.snowY + 1.5) / 2.5) * (ny > 0.55 ? 1 : 0.55));
+            if (h.biome === 'ville' && hexNorm(cx - h.cx, cz - h.cz) < 0.84) {
+              // rues, trottoirs autour des immeubles, parcs
+              let k = 0;
+              for (const st of world.sites[h.i]) { const dx = Math.abs(cx - st.x) - st.w / 2, dz = Math.abs(cz - st.z) - st.d / 2; if (dx < 2.6 && dz < 2.6) { k = 1; break; } }
+              let pk = false; for (const q of h.parks || []) if (Math.hypot(cx - q.x, cz - q.z) < 9.5) pk = true;
+              if (pk) _c.copy(parkC);
+              else if (k) _c.copy(walk);
+              else {
+                _c.copy(asphalt);
+                const md = (u, P) => { const r = ((u % P) + P) % P; return Math.min(r, P - r); };
+                const rx = md(cx - h.cx - 14, 28), rz = md(cz - h.cz - 12.5, 25);
+                if ((rx < 0.9 && ((cz * 0.5) & 1)) || (rz < 0.9 && ((cx * 0.5) & 1))) _c.lerp(stripe, 0.55);
+              }
+              _c.multiplyScalar(0.95 + 0.06 * Math.sin(cx * 12.9898 + cz * 78.233));
+            }
             if (hexNorm(cx - h.cx, cz - h.cz) > 0.965) _c.lerp(edge, 0.5);
             for (const pd of world.ponds) {
-              if (pd.hex !== h.i) continue;
+              if (pd.hex !== h.i && !pd.big) continue;
               const dd = Math.hypot(cx - pd.x, cz - pd.z) / pd.r;
               if (dd > 1.5) continue;
+              if (pd.kind === 2) { if (dd < 1.5) _c.lerp(lavaRim, 0.6 * (1 - Math.max(0, dd - 0.9) / 0.6)); continue; }
               if (cy < pd.y - 0.05) _c.lerp(wet, Math.min(1, (pd.y - cy) * 0.8 + 0.3));
               else if (dd < 1.25) _c.lerp(sand, 0.35 * (1 - Math.max(0, dd - 0.9) / 0.35));
             }
@@ -219,7 +238,11 @@ export function buildWorldMeshes(world, quality) {
         }
       } else if (p.t === 'prop') {
         const geo = hasModel(p.m) && staticGeo(p.m);
-        if (geo) solid.push(placed(geo, p.x, p.y, p.z, p.ry, p.s));
+        if (geo) solid.push(placed(geo, p.x, p.y, p.z, p.ry, p.s, p.s, p.s, p.n));
+      } else if (p.t === 'lamp') {
+        const pole = new THREE.CylinderGeometry(0.08, 0.12, 4.4, 6); pole.translate(p.x, p.y + 2.2, p.z); solid.push(colorize(pole, '#4a4560', false));
+        const arm = new THREE.BoxGeometry(0.9, 0.12, 0.16); arm.translate(p.x + 0.4, p.y + 4.35, p.z); solid.push(colorize(arm, '#4a4560', false));
+        const head = new THREE.BoxGeometry(0.5, 0.14, 0.32); head.translate(p.x + 0.8, p.y + 4.24, p.z); glow.push(colorize(head, '#fff2c0', true));
       } else if (p.t === 'palm') {
         const geo = hasModel('tree_palm') && staticGeo('tree_palm');
         if (geo) solid.push(placed(geo, p.x, p.y - 0.1, p.z, p.ry, TREE_H.tree_palm * p.s / (geo.boundingBox.max.y || 1.36)));
@@ -239,6 +262,16 @@ export function buildWorldMeshes(world, quality) {
     }
     for (const p of world.parts[h.i].glow) {
       if (p.t === 'fire') { grp.add(makeFire(p.x, p.y, p.z)); continue; }
+      if (p.t === 'helipad') {
+        const ring = new THREE.RingGeometry(2.6, 3.0, 32); ring.rotateX(-Math.PI / 2); ring.translate(p.x, p.y + 0.01, p.z); glow.push(colorize(ring, '#ffe08a', true));
+        for (const b of [[-0.9, 0, 0.32, 2.6], [0.9, 0, 0.32, 2.6], [0, 0, 1.5, 0.32]]) { const g = new THREE.PlaneGeometry(b[2], b[3]); g.rotateX(-Math.PI / 2); g.translate(p.x + b[0], p.y + 0.012, p.z + b[1]); glow.push(colorize(g, '#f4f0ff', true)); }
+        continue;
+      }
+      if (p.t === 'fountain') {
+        const jet = new THREE.CylinderGeometry(0.15, 0.45, 2.6, 8, 1, true); jet.translate(p.x, p.y + 1.3, p.z); glow.push(colorize(jet, '#9ff6ff', true));
+        const pool = new THREE.CircleGeometry(2.1, 24); pool.rotateX(-Math.PI / 2); pool.translate(p.x, p.y + 0.02, p.z); glow.push(colorize(pool, '#6ad8f0', true));
+        continue;
+      }
       if (p.t === 'orb') {
         const g = new THREE.IcosahedronGeometry(0.42, 1); g.translate(p.x, p.y, p.z); glow.push(colorize(g, p.c, true));
         const r2 = new THREE.TorusGeometry(0.75, 0.06, 6, 28); r2.rotateX(Math.PI / 2); r2.translate(p.x, p.y, p.z); glow.push(colorize(r2, p.c, true));
@@ -348,12 +381,18 @@ function makeFire(x, y, z) {
 const TREE_MODELS = {
   verdance: ['tree_pine', 'tree_oak', 'tree_fat'], cristaux: ['tree_pine_tall', 'tree_dark', 'tree_pine'],
   ruines: ['tree_autumn', 'tree_fat', 'tree_oak'], cite: ['tree_pine', 'tree_oak', 'tree_fat'], braise: ['tree_dark', 'tree_autumn', 'tree_pine_tall'],
+  montagne: ['tree_pine', 'tree_pine_tall', 'tree_pine'], jungle: ['tree_fat', 'tree_oak', 'tree_dark'], lagon: ['tree_oak', 'tree_fat', 'tree_oak'],
+  ville: ['tree_oak', 'tree_fat', 'tree_oak'], volcan: ['tree_dark', 'tree_pine_tall', 'tree_dark'],
 };
 const TREE_H = { tree_pine: 5.4, tree_pine_tall: 6.2, tree_oak: 4.6, tree_fat: 4.4, tree_dark: 5, tree_autumn: 5, tree_palm: 5 };
 const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pv = new THREE.Vector3(), _ps = new THREE.Vector3(), _pe = new THREE.Euler();
-function placed(geo, x, y, z, ry, sx, sy = sx, sz = sx) {
+const _up = new THREE.Vector3(0, 1, 0), _pn = new THREE.Vector3(), _pq2 = new THREE.Quaternion();
+// n (optionnel) : normale du terrain, l'objet s'incline pour épouser la pente
+function placed(geo, x, y, z, ry, sx, sy = sx, sz = sx, n) {
   const g = geo.clone();
-  _pm.compose(_pv.set(x, y, z), _pq.setFromEuler(_pe.set(0, ry, 0)), _ps.set(sx, sy, sz));
+  _pq.setFromEuler(_pe.set(0, ry, 0));
+  if (n && n.y < 0.999) { _pq2.setFromUnitVectors(_up, _pn.set(n.x, n.y, n.z).normalize()); _pq.premultiply(_pq2); }
+  _pm.compose(_pv.set(x, y, z), _pq, _ps.set(sx, sy, sz));
   g.applyMatrix4(_pm);
   return g;
 }
@@ -389,27 +428,36 @@ function crystalGeo(color) {
 }
 const FLOWER_COLS = ['#ff7ae0', '#ffd27a', '#9ff6ff', '#ff8a8a', '#c9a4ff'];
 const DECOR = {
-  verdance: { bush: 22, flower: 12, mushroom: 6, pebble: 4, stump: 3 },
-  cristaux: { bush: 8, flower: 4, pebble: 10, shard: 10 },
-  ruines: { bush: 10, flower: 3, pebble: 12, stump: 4 },
-  cite: { bush: 12, flower: 8, pebble: 3 },
-  braise: { bush: 5, pebble: 16, stump: 2, shard: 5 },
+  verdance: { bush: 48, flower: 20, mushroom: 8, pebble: 6, stump: 4 },
+  cristaux: { bush: 18, flower: 6, pebble: 12, shard: 12 },
+  ruines: { bush: 22, flower: 5, pebble: 14, stump: 5 },
+  cite: { bush: 24, flower: 12, pebble: 4 },
+  braise: { bush: 12, pebble: 18, stump: 3, shard: 6 },
+  montagne: { bush: 22, flower: 6, pebble: 16, stump: 5 },
+  jungle: { bush: 80, flower: 16, mushroom: 16, stump: 6 },
+  lagon: { bush: 16, flower: 6, pebble: 8 },
+  ville: { bush: 14, flower: 10 },
+  volcan: { pebble: 26, stump: 4, shard: 10 },
 };
 function addDecor(world, h, B, solid, glow, quality) {
   if (!hasModel('bush')) return;
   const rng = new RNG((world.seed * 7 + h.i * 104729 + 3) >>> 0);
   const occ = (world.hexOcc && world.hexOcc[h.i]) || [];
   const mine = [];
+  const parks = h.biome === 'ville' ? (h.parks || []) : null;
   const spot = (r) => {
     for (let t = 0; t < 14; t++) {
-      const x = h.cx + rng.range(-HEX_R, HEX_R), z = h.cz + rng.range(-HEX_R, HEX_R);
+      let x = h.cx + rng.range(-HEX_R, HEX_R), z = h.cz + rng.range(-HEX_R, HEX_R);
+      if (parks) { if (!parks.length) return null; const q = parks[rng.int(0, parks.length - 1)]; x = q.x + rng.range(-8, 8); z = q.z + rng.range(-8, 8); }
       if (hexNorm(x - h.cx, z - h.cz) > 0.9) continue;
+      if (h.biome === 'montagne' && world.terrainH(x, z) > h.snowY) continue;
+      if (world.waterDepth(x, z, world.terrainH(x, z) + 0.05) > 0) continue;
       let ok = true;
       for (const o of occ) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r + 0.4) ** 2) { ok = false; break; }
       if (ok) for (const o of mine) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2) { ok = false; break; }
       if (!ok) continue;
       mine.push({ x, z, r });
-      return { x, z, y: world.terrainH(x, z) };
+      return { x, z, y: world.lowH(x, z, r * 0.8), n: world.normalAt(x, z) };
     }
     return null;
   };
@@ -420,7 +468,8 @@ function addDecor(world, h, B, solid, glow, quality) {
     const p = spot(0.6); if (!p) continue;
     const big = rng.chance(0.4), leaf = leafOf();
     const geo = staticGeo(big ? 'bush_large' : 'bush', (m, c) => c.set(leaf).multiplyScalar(0.85), leaf);
-    if (geo) solid.push(placed(geo, p.x, p.y - 0.05, p.z, rng.range(0, 6.28), rng.range(1.9, 2.8)));
+    const sc = h.biome === 'jungle' ? rng.range(2.4, 3.6) : rng.range(1.9, 2.8);
+    if (geo) solid.push(placed(geo, p.x, p.y - 0.05, p.z, rng.range(0, 6.28), sc, sc, sc, p.n));
   }
   for (let k = 0; k < Math.round((D.flower || 0) * q); k++) {
     const p = spot(0.3); if (!p) continue;

@@ -821,7 +821,7 @@ export class UI {
   showDeath(g) {
     const place = (g.alive || 0) + 1;
     const how = this.deathHow;
-    const why = how === 'void' ? 'Tu es tombé dans le Vide' : how === 'storm' ? 'Le Vide t’a dévoré' : how === 'disperse' ? 'Ton Écho a été dispersé' + (this.deathBy ? ` par <b>${esc(this.deathBy)}</b>` : '') : how === 'fade' ? 'Ton Écho s’est dissipé' : this.deathBy ? `Éliminé par <b>${esc(this.deathBy)}</b>` : 'Éliminé';
+    const why = how === 'void' ? 'Tu es tombé dans le Vide' : how === 'lava' ? 'Brûlé par la lave' : how === 'storm' ? 'Le Vide t’a dévoré' : how === 'disperse' ? 'Ton Écho a été dispersé' + (this.deathBy ? ` par <b>${esc(this.deathBy)}</b>` : '') : how === 'fade' ? 'Ton Écho s’est dissipé' : this.deathBy ? `Éliminé par <b>${esc(this.deathBy)}</b>` : 'Éliminé';
     this.ov.className = 'death on';
     this.ov.innerHTML = `<div class="panel narrow"><h2>ÉLIMINÉ</h2><p>${why}</p><div class="bigplace">#${place}</div><p class="muted">${g.kills} élimination${g.kills > 1 ? 's' : ''}</p>
       <button class="btn primary" data-o="spect">Regarder la fin (spectateur)</button>

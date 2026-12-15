@@ -338,7 +338,7 @@ class App {
   startSolo() {
     this.cleanup();
     this.soloQuick = true;
-    this.server = new Server(); this.server.settings.fill = 20;
+    this.server = new Server(); this.server.settings.fill = 30;
     this.net = new LoopbackNet(this.server); this.bindNet();
     this.ui.loading("Préparation de l'Arche…");
     this.hello();

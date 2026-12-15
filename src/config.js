@@ -11,7 +11,7 @@ export const BUILD = (() => {
 export const NET_PREFIX = 'echofall-v1-';
 
 export const HEX_R = 60;          // rayon d'un secteur (hexagone) en mètres
-export const GRID_RADIUS = 2;     // 19 secteurs
+export const GRID_RADIUS = 3;     // 37 secteurs
 
 export const SHIP = { y: 190, speed: 30 };
 
@@ -88,6 +88,16 @@ export const BIOMES = {
     leaf: ['#7be0b0', '#5fc9a0'], trunk: '#6b4a5e', crystal: ['#7af0ff'] },
   braise: { name: 'Plaines de Braise', ground: ['#e88a6a', '#d9775c', '#f09b7a'], rock: '#9c5f62', trees: [1, 3], rocks: [8, 13], crystals: [2, 5], buildings: [1, 3], ruin: 0.6,
     leaf: ['#ffcf6a', '#ff9f5a'], trunk: '#6b4048', crystal: ['#ffb35a', '#ff6a6a'] },
+  montagne: { name: 'Hautes Cimes', ground: ['#7fb08e', '#6fa080', '#93c09e'], rock: '#8a8aa6', trees: [12, 18], rocks: [6, 10], crystals: [0, 1], buildings: [0, 1], ruin: 0.3, snow: '#f4f6ff',
+    leaf: ['#2f8f78', '#3fa58a', '#257a6a'], trunk: '#5b4252', crystal: ['#bfe8ff'] },
+  jungle: { name: 'Jungle Émeraude', ground: ['#3f9a62', '#358a56', '#4fae70'], rock: '#6f8a7a', trees: [34, 46], rocks: [3, 6], crystals: [0, 1], buildings: [0, 2], ruin: 0.9, style: 'temple',
+    leaf: ['#1f9a5a', '#2fb86a', '#14804e', '#5fd06a'], trunk: '#5e4632', crystal: ['#8affb0'] },
+  lagon: { name: 'Lagon Turquoise', ground: ['#eadba8', '#e0cf98', '#f2e6bc'], rock: '#b8a48e', trees: [6, 10], rocks: [2, 4], crystals: [0, 0], buildings: [1, 2], ruin: 0.1, style: 'cabin',
+    leaf: ['#3fc48a', '#6ad89a'], trunk: '#8a6a4e', crystal: ['#7af0ff'] },
+  ville: { name: 'Ville Basse', ground: ['#9a94ae', '#8f89a4', '#a59fb8'], rock: '#7a7490', trees: [0, 0], rocks: [0, 0], crystals: [0, 0], buildings: [0, 0], ruin: 0, style: 'hlm',
+    leaf: ['#4fb88a', '#6ac89a', '#3fa07a'], trunk: '#6b4a5e', crystal: ['#7af0ff'] },
+  volcan: { name: 'Volcan Ardent', ground: ['#5a4650', '#4e3c46', '#68525c'], rock: '#3a3038', trees: [2, 4], rocks: [12, 18], crystals: [2, 4], buildings: [0, 1], ruin: 1, lava: true,
+    leaf: ['#5a4a4a', '#6a5050'], trunk: '#3a2a2a', crystal: ['#ff7a3a', '#ffb35a'] },
 };
 
 export const HEX_NAMES = [
@@ -95,6 +105,9 @@ export const HEX_NAMES = [
   'Plaine Cendrée', 'Les Orgues', 'Bastion Ivoire', "Jardins d'Écume", "Récif d'Ambre",
   'Halle des Échos', 'Le Sanctuaire', 'Pointe Céleste', 'Les Terrasses', 'Mont Vesper',
   'Cratère Doux', 'Hameau Brisé', 'Port-Nuée', "L'Observatoire", 'Clairière Nova', 'Les Arches',
+  'Pic Aurore', 'Les Lianes', 'Anse Cobalt', 'Quartier des Tours', 'Gueule de Feu', 'Col du Givre',
+  'Temple Vert', 'Baie des Lucioles', 'Les Barres', 'Coulée Rouge', 'Crête Pâle', 'Marais Doré',
+  'Atoll Perdu', 'Rue des Néons', 'Forge Noire', 'Vallon Secret', 'Grand Ensemble', 'Les Cascades',
 ];
 
 export const BOT_NAMES = ['Vesper', 'Nox', 'Kaïro', 'Lumen', 'Orion_7', 'Sable', 'Zéphyr', 'Mirage', 'Astra', 'Brume',
@@ -111,14 +124,17 @@ export const ST_NAMES = ['alive', 'echo', 'dead'];
 
 // Calendrier de « La Chute » (secondes, multiplié par la vitesse de partie)
 export const COLLAPSE_PLAN = [
-  { n: 6, warn: 75, fall: 105 },
-  { n: 6, warn: 140, fall: 170 },
-  { n: 3, warn: 205, fall: 230 },
-  { n: 2, warn: 260, fall: 280 },
-  { n: 1, warn: 305, fall: 325 },
+  { n: 12, warn: 90, fall: 120 },
+  { n: 10, warn: 165, fall: 195 },
+  { n: 7, warn: 235, fall: 260 },
+  { n: 4, warn: 290, fall: 312 },
+  { n: 2, warn: 335, fall: 355 },
+  { n: 1, warn: 375, fall: 395 },
 ];
-export const VOID_START = 345;
-export const RELIC_TIMES = [150, 255];
+export const VOID_START = 415;
+export const RELIC_TIMES = [170, 290];
+// Arènes (1v1 … 4v4) : petite carte sans effondrement
+export const ARENA_PLAN = [];
 
 export function falloff(w, d) {
   const half = w.range * 0.5;

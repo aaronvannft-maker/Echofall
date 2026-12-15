@@ -11,6 +11,11 @@ const GRASS = {
   ruines: { base: '#a07a3e', tip: '#f2d690', h: 0.48, d: 0.8 },
   cite: { base: '#58a67c', tip: '#c8f0b0', h: 0.3, d: 0.7 },
   braise: { base: '#9a4a36', tip: '#ffc27a', h: 0.38, d: 0.55 },
+  montagne: { base: '#3f8a62', tip: '#b0e88e', h: 0.42, d: 0.95 },
+  jungle: { base: '#1f7a46', tip: '#8ee67a', h: 0.66, d: 1 },
+  lagon: { base: '#9a9a52', tip: '#ece4a4', h: 0.36, d: 0.3 },
+  ville: { base: '#4f9e70', tip: '#c2f0a8', h: 0.32, d: 1 },
+  volcan: { base: '#4a3a3a', tip: '#a07a5a', h: 0.22, d: 0.04 },
 };
 
 const _c = new THREE.Color(), _c2 = new THREE.Color();
@@ -53,6 +58,9 @@ export function buildGroundData(world) {
         else reed = Math.max(reed, sm(shore + 0.32, shore + 0.08, dd) * 0.8);
       }
       for (const f of fires) if ((x - f.x) ** 2 + (z - f.z) ** 2 < 2.2) dens = 0;
+      // neige des sommets, rues de la ville (herbe seulement dans les parcs)
+      if (h.biome === 'montagne') dens *= 1 - sm(h.snowY - 2.5, h.snowY + 0.5, H[j * W + i]);
+      if (h.biome === 'ville') { let pk = 0; for (const q of h.parks || []) pk = Math.max(pk, sm(10, 8, Math.hypot(x - q.x, z - q.z))); dens *= pk; }
       // prairies plus ou moins fournies
       const n = world.noise.n2(x * 0.045 + 7.3, z * 0.045 - 3.1);
       dens *= 0.35 + 0.65 * sm(-0.55, 0.25, n);
@@ -238,7 +246,7 @@ const WATER_FRAG = /* glsl */`
 #include <common>
 #include <fog_pars_fragment>
 uniform float time; uniform vec3 sunDir; uniform vec4 pond; uniform float bank; uniform float wy; uniform float kind;
-uniform vec3 cShallow; uniform vec3 cDeep;
+uniform vec3 cShallow; uniform vec3 cDeep; uniform vec3 isl[3];
 varying vec3 vW;
 float hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -262,10 +270,15 @@ void main() {
   float fres = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
   vec3 R = reflect(-V, N);
   vec3 refl = skyCol(vec3(R.x, abs(R.y), R.z));
-  float spec = (pow(max(dot(R, sunDir), 0.0), 180.0) * 4.0 * (1.0 - far) + pow(max(dot(R, sunDir), 0.0), 18.0) * 0.25);
+  float spec = (pow(max(dot(R, sunDir), 0.0), 220.0) * 1.6 * (1.0 - far) + pow(max(dot(R, sunDir), 0.0), 24.0) * 0.1);
   // profondeur analytique de la cuvette
   float dd = length(p - pond.xy) / pond.z;
   float bottom = bank - pond.w * max(0.0, 1.0 - dd * dd);
+  for (int k = 0; k < 3; k++) {
+    if (isl[k].z <= 0.0) continue;
+    float ti = 1.0 - min(1.0, length(p - isl[k].xy) / isl[k].z);
+    bottom += (bank + 0.9 - bottom) * min(1.0, ti * ti * (3.0 - 2.0 * ti) * 1.6);
+  }
   float depth = max(0.0, wy - bottom);
   vec3 deep = sRGBTransferEOTF(vec4(cDeep, 1.0)).rgb, shal = sRGBTransferEOTF(vec4(cShallow, 1.0)).rgb;
   vec3 body = mix(shal, deep, smoothstep(0.0, 2.4, depth) * 0.8);
@@ -286,13 +299,43 @@ void main() {
   #include <fog_fragment>
 }`;
 
+// Lave : coulée lumineuse opaque (cratère du volcan)
+const LAVA_FRAG = /* glsl */`
+#include <common>
+#include <fog_pars_fragment>
+uniform float time; uniform vec4 pond;
+varying vec3 vW;
+float hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+  vec2 p = vW.xz;
+  float n = vn(p * 0.55 + vec2(time * 0.12, time * 0.07)) * 0.6 + vn(p * 1.7 - vec2(time * 0.2, -time * 0.15)) * 0.4;
+  float crust = smoothstep(0.42, 0.62, n);
+  float dd = length(p - pond.xy) / pond.z;
+  vec3 hot = vec3(1.0, 0.62, 0.12), mid = vec3(1.0, 0.24, 0.04), cr = vec3(0.16, 0.06, 0.06);
+  vec3 c = mix(mix(hot, mid, smoothstep(0.2, 0.55, n)), cr, crust * 0.85);
+  c *= 1.15 + 0.25 * sin(time * 2.0 + n * 9.0);
+  c = mix(c, cr, smoothstep(0.85, 1.0, dd) * 0.6);
+  gl_FragColor = linearToOutputTexel(vec4(c, 1.0));
+  #include <fog_fragment>
+}`;
+
 // Matériau d'eau d'un bassin (coordonnées monde) : p = { x, z, r, depth, L, y, kind }
 export function makeWaterMaterial(p) {
+  if (p.kind === 2) {
+    return new THREE.ShaderMaterial({
+      fog: true,
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 }, pond: { value: new THREE.Vector4(p.x, p.z, p.r, p.depth) } }]),
+      vertexShader: WATER_VERT, fragmentShader: LAVA_FRAG,
+    });
+  }
+  const isl = [0, 1, 2].map((k) => { const it = p.islets && p.islets[k]; return it ? new THREE.Vector3(it.x, it.z, it.r) : new THREE.Vector3(0, 0, 0); });
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       time: { value: 0 }, sunDir: { value: SUN_DIR.clone() }, pond: { value: new THREE.Vector4(p.x, p.z, p.r, p.depth) },
-      bank: { value: p.L - 0.15 }, wy: { value: p.y }, kind: { value: p.kind },
+      bank: { value: p.L - 0.15 }, wy: { value: p.y }, kind: { value: p.kind }, isl: { value: isl },
       cShallow: { value: new THREE.Color(p.kind ? '#9ff6ff' : '#6af0dc') }, cDeep: { value: new THREE.Color(p.kind ? '#6a50d0' : '#3aa2c8') },
     }]),
     vertexShader: WATER_VERT, fragmentShader: WATER_FRAG,
@@ -304,8 +347,8 @@ export function buildWater(world) {
   for (const p of world.ponds) {
     const h = world.hexes[p.hex];
     const mat = makeWaterMaterial(p);
-    const g = new THREE.CircleGeometry(p.r * 1.02, 56); g.rotateX(-Math.PI / 2); g.translate(p.x, p.y, p.z);
-    const m = new THREE.Mesh(g, mat); m.renderOrder = 2;
+    const g = new THREE.CircleGeometry(p.r * 1.02, p.big ? 96 : 56); g.rotateX(-Math.PI / 2); g.translate(p.x, p.y, p.z);
+    const m = new THREE.Mesh(g, mat); m.renderOrder = p.kind === 2 ? 0 : 2;
     out.push({ mesh: m, mat, hex: h });
   }
   return out;

@@ -18,7 +18,7 @@ import { Effects } from './effects.js';
 import { PALETTES } from './settings.js';
 
 const v3 = new THREE.Vector3();
-const KILL_TXT = { void: 'est tombé dans le Vide', storm: 'a été dévoré par le Vide', leave: 'a quitté la partie', fade: "— son Écho s'est dissipé", disperse: 'a dispersé l’Écho de' };
+const KILL_TXT = { lava: 'a fondu dans la lave', void: 'est tombé dans le Vide', storm: 'a été dévoré par le Vide', leave: 'a quitté la partie', fade: "— son Écho s'est dissipé", disperse: 'a dispersé l’Écho de' };
 
 export class Game {
   constructor(app, start, sharedWorld) {
@@ -193,6 +193,8 @@ export class Game {
   addCrate(c, relic, landAt) {
     const mesh = makeCrateMesh(relic);
     mesh.position.set(c.x, c.y, c.z); mesh.rotation.y = c.ry || 0; this.scene.add(mesh);
+    // capsule posée dehors : elle épouse la pente
+    if (c.n && c.n.y < 0.999) { const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(c.n.x, c.n.y, c.n.z)); mesh.quaternion.premultiply(q); }
     let beam = null;
     if (relic) { beam = makeBeam('#ffc24a'); beam.scale.set(4, 40, 4); mesh.add(beam); }
     this.crates.set(c.id, { d: c, mesh, opened: false, relic, landAt: landAt || 0, beam });
@@ -548,6 +550,7 @@ export class Game {
   }
   onDamaged(m) {
     if (m.w === 'storm') { this.ui.flash('rgba(140,60,255,0.25)'); return; }
+    if (m.w === 'lava') { this.ui.flash('rgba(255,110,30,0.3)'); return; }
     this.audio.play(m.sb ? 'shieldbreak' : 'hurt');
     this.input.rumble(0.7, 0.4, 180);
     if (m.a) this.ui.damageDir(this.dirAngle(m.x, m.z), 'hit');
