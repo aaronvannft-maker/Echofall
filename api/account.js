@@ -1,7 +1,7 @@
 // Fonction Vercel : comptes joueurs (pseudo + mot de passe) et sauvegarde de la progression.
-// À activer une fois dans Vercel → Storage → Create Database → « Upstash for Redis » (gratuit),
-// puis « Connect » sur ce projet : Vercel ajoute KV_REST_API_URL et KV_REST_API_TOKEN, il reste à redéployer.
-// (Un compte Upstash direct marche aussi : UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN.)
+// À activer une fois dans Vercel → Storage → Create Database → « Upstash for Redis » ou « Redis » (offres gratuites),
+// puis « Connect » sur ce projet : Vercel ajoute KV_REST_API_URL + KV_REST_API_TOKEN (Upstash) ou REDIS_URL (Redis),
+// il reste à redéployer. (Un compte Upstash direct marche aussi : UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN.)
 // Sans cette base, la fonction répond 503 et le jeu continue avec la sauvegarde locale.
 import { handleAccount, storeFromEnv } from '../lib/accounts.js';
 
