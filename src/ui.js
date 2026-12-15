@@ -8,12 +8,14 @@ import { fmtMs } from './build.js';
 import { shipPos } from './world.js';
 import { esc, fmtTime, clamp } from './util.js';
 import { EMOTES, EMOTE_KEYS } from './assets.js';
-import { TIERS, tierOf, tierProgress, rankLabel, seasonNow } from './ranked.js';
+import { TIERS, tierOf, tierProgress, rankLabel, seasonNow, ELO_GAIN, eloFee } from './ranked.js';
 import { BIND_LABELS, DEFAULT_BINDS, DEFAULT_PAD, PAD_GROUPS, padClash, DEFAULTS, BIND_GROUPS, bindsClash, PALETTES, isTouch, IS_MOBILE } from './settings.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 // emblèmes des rangs classés : non classé, bronze, argent, diamant, ECHOMASTER
 const RANK_ICO = ['◇', '⛉', '⛊', '◆', '✦'];
+// « il y a 3 min » pour l'heure de la dernière sauvegarde en ligne
+const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? "à l'instant" : s < 3600 ? `il y a ${Math.floor(s / 60)} min` : s < 86400 ? `il y a ${Math.floor(s / 3600)} h` : 'le ' + new Date(t).toLocaleDateString('fr-FR'); };
 
 const SCHEMA = [
   { tab: 'Contrôles', items: [
@@ -157,6 +159,7 @@ export class UI {
             <button class="btn" data-act="settings">Paramètres</button>
             <button class="btn" data-act="howto">Comment jouer</button>
             <button class="btn" data-act="arsenal">Arsenal</button>
+            <button class="btn acc-btn" data-act="account" id="btn-acc">☁ Compte</button>
           </div>
         </div>
       </div>
@@ -191,7 +194,7 @@ export class UI {
         <div class="cfg-sec" data-sec="ranked">
           <div class="rk-card" id="rk-card"></div>
           <label>Taille des équipes</label><div class="seg" data-cfg="mode"><button data-v="1">Solo</button><button data-v="2">Duo</button><button data-v="3">Trio</button></div>
-          <p class="muted small">On cherche pendant 30 s d'autres joueurs classés, en priorité ceux de cote ELO proche, puis des bots réglés sur la cote du salon complètent la partie (30 participants). Carte tirée au hasard, mêmes règles pour tout le monde.</p>
+          <p class="muted small">On cherche pendant 30 s d'autres joueurs classés, en priorité ceux de cote ELO proche, puis des bots réglés sur la cote du salon complètent la partie (30 participants). Carte et anomalie tirées au hasard. L'ELO se gagne en restant en vie, en éliminant et en finissant Top 20, 15, 10 ou 1.</p>
         </div>
         <div class="cfg-sec" data-sec="arena">
           <label>Format</label><div class="seg" data-cfg="aSize"><button data-v="1">1v1</button><button data-v="2">2v2</button><button data-v="3">3v3</button><button data-v="4">4v4</button></div>
@@ -231,6 +234,7 @@ export class UI {
         <div class="row"><button class="btn" data-act="back">Retour</button><button class="btn primary" data-act="equip" id="lk-equip">Équiper</button></div>
       </div>
     </section>
+    <section id="scr-account" class="screen"><div class="panel narrow acc" id="acc-body"></div></section>
     <section id="scr-profile" class="screen"><div class="panel wide scroll" id="profile-body"></div></section>
     <section id="scr-settings" class="screen"><div class="panel wide"><h2>Paramètres</h2><div class="tabs" id="set-tabs"></div><div class="set-body" id="set-body"></div>
       <div class="row"><button class="btn" data-act="resetset" id="btn-resetset">Réinitialiser l'onglet</button><button class="btn primary" data-act="back">Terminé</button></div></div></section>
@@ -296,7 +300,8 @@ export class UI {
     if (name === 'settings') this.renderSettings();
     if (name === 'locker') { this.lkTab = 'skin'; this.lkSel = this.settings.skin | 0; this.renderLocker(); }
     if (name === 'profile') this.renderProfile();
-    if (name === 'main') this.renderLevelCard();
+    if (name === 'main') { this.renderLevelCard(); this.accStatus(); }
+    if (name === 'account') { this.renderAccount(); this.app.account.check(); }
     if (this.app.updateShowcase) this.app.updateShowcase();
     if (name === 'howto') this.renderControlsHelp();
     this.syncModal();
@@ -319,6 +324,86 @@ export class UI {
     const P = this.app.progress, i = P.info(), ch = P.challenges(), done = ch.filter((c) => c.done).length;
     const el = $('#lvl-card'); if (!el) return;
     el.innerHTML = `<span class="lv">${i.level}</span><span class="lt"><b>${esc(P.titleName())}</b><i class="xpbar"><i style="width:${(i.into / i.need) * 100}%"></i></i><small>${i.into} / ${i.need} XP · Défis ${done}/${ch.length}</small></span>`;
+  }
+  // Profil remplacé (connexion / déconnexion d'un compte, copie venue d'un autre appareil)
+  profileChanged() {
+    const n = $('#in-name'); if (n && document.activeElement !== n) n.value = this.settings.name;
+    this.renderSwatches(); this.renderLevelCard();
+    if (this.current === 'profile') this.renderProfile();
+    if (this.current === 'account') this.renderAccount();
+  }
+  // ===== Compte en ligne =====
+  accountChanged() {
+    const A = this.app.account;
+    if (this.current === 'account' && (this.accShown !== (A.logged ? 'in' : A.off ? 'off' : 'out'))) this.renderAccount();
+    else this.accStatus();
+  }
+  accStatus() {
+    const A = this.app.account; if (!A) return;
+    const b = $('#btn-acc');
+    if (b) {
+      b.textContent = A.logged ? '☁ ' + A.name : A.state === 'expired' ? '☁ Reconnexion' : '☁ Compte';
+      b.classList.toggle('green', A.logged); b.classList.toggle('pink', !A.logged && A.state === 'expired');
+    }
+    const st = $('#acc-st'); if (!st) return;
+    let t = A.msg, cls = 'muted';
+    if (A.logged) {
+      if (A.state === 'saving' || A.state === 'sync') { t = '⟳ Synchronisation…'; cls = 'muted'; }
+      else if (A.state === 'error' || A.state === 'off') { t = '⚠ ' + (A.msg || 'Sauvegarde en ligne impossible pour le moment.') + ' Ta progression reste sur cet appareil.'; cls = 'bad'; }
+      else { t = '✓ ' + (A.msg || (A.savedAt ? 'Sauvegardé en ligne ' + ago(A.savedAt) + '.' : 'Synchronisé.')); cls = 'ok'; }
+    } else if (t) { cls = A.state === 'expired' || A.off ? 'bad' : 'ok'; t = (cls === 'ok' ? '✓ ' : '⚠ ') + t; }
+    st.textContent = t || ''; st.className = 'acc-st ' + cls;
+  }
+  renderAccount() {
+    const A = this.app.account, el = $('#acc-body'); if (!el || !A) return;
+    this.accShown = A.logged ? 'in' : A.off ? 'off' : 'out';
+    if (A.logged) {
+      const P = this.app.progress, i = P.info();
+      el.innerHTML = `<h2>Mon compte</h2>
+        <div class="acc-card"><span class="acc-av">☁</span><span class="acc-id"><b>${esc(A.name)}</b><small>Niveau ${i.level} · ${esc(P.titleName())} · ${P.p.ranked.elo} ELO</small></span></div>
+        <p class="acc-st" id="acc-st"></p>
+        <p class="muted acc-note">Niveau, défis, statistiques, rang classé et apparence sont sauvegardés en ligne automatiquement. Connecte-toi avec ce pseudo sur un autre appareil pour tout retrouver.</p>
+        <div class="row"><button class="btn" data-act="back">Retour</button><button class="btn blue" data-act="accsave">Sauvegarder</button><button class="btn danger" id="btn-logout" data-act="acclogout">Se déconnecter</button></div>`;
+      this.accStatus(); return;
+    }
+    if (A.off) {
+      el.innerHTML = `<h2>Compte</h2><p class="acc-st bad" id="acc-st"></p><div class="row"><button class="btn primary" data-act="back">Retour</button></div>`;
+      this.accStatus(); return;
+    }
+    const reg = this.accTab === 'register', last = this.accName || '';
+    el.innerHTML = `<h2>Compte</h2>
+      <div class="tabs acc-tabs"><button type="button" data-acct="login" class="${reg ? '' : 'on'}">Connexion</button><button type="button" data-acct="register" class="${reg ? 'on' : ''}">Créer un compte</button></div>
+      <p class="muted acc-note">${reg ? 'Choisis un pseudo et un mot de passe : ta progression actuelle part en ligne et tu la retrouves sur tous tes appareils.' : 'Connecte-toi pour retrouver ta progression (niveau, défis, rang classé…) sur cet appareil.'}</p>
+      <form id="acc-form" autocomplete="on" novalidate>
+        <div class="acc-fields${reg ? ' reg' : ''}">
+          <div class="f"><label for="acc-name">Pseudo</label><input id="acc-name" name="username" autocomplete="username" maxlength="16" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="3 à 16 caractères" value="${esc(last)}"></div>
+          <div class="f"><label for="acc-pass">Mot de passe</label><input id="acc-pass" name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" maxlength="100" placeholder="${reg ? '6 caractères minimum' : ''}"></div>
+          ${reg ? '<div class="f"><label for="acc-pass2">Confirmation</label><input id="acc-pass2" name="password2" type="password" autocomplete="new-password" maxlength="100" placeholder="Le même mot de passe"></div>' : ''}
+        </div>
+        <div class="err" id="acc-err"></div>
+        <div class="row"><button type="button" class="btn" data-act="back">Retour</button><button type="submit" class="btn primary" id="acc-go">${reg ? 'Créer mon compte' : 'Se connecter'}</button></div>
+      </form>
+      <p class="acc-st" id="acc-st"></p>`;
+    el.querySelectorAll('[data-acct]').forEach((b) => b.addEventListener('click', () => {
+      if ((this.accTab || 'login') === b.dataset.acct) return;
+      this.accName = $('#acc-name').value; this.accTab = b.dataset.acct; A.msg = ''; this.click(); this.renderAccount();
+    }));
+    const form = $('#acc-form'), err = (t) => { $('#acc-err').textContent = t; };
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = $('#acc-name').value.trim(), pass = $('#acc-pass').value, p2 = reg ? $('#acc-pass2').value : pass, go = $('#acc-go');
+      if (!/^[A-Za-z0-9_-]{3,16}$/.test(name)) return err('Pseudo : 3 à 16 caractères (lettres, chiffres, _ ou -).');
+      if (pass.length < 6) return err('Mot de passe : 6 caractères minimum.');
+      if (reg && p2 !== pass) return err('Les deux mots de passe ne sont pas identiques.');
+      if (go.disabled) return;
+      err(''); go.disabled = true; go.textContent = reg ? 'Création…' : 'Connexion…'; this.click();
+      this.accName = name;
+      const msg = await (reg ? A.register(name, pass) : A.login(name, pass));
+      if (!form.isConnected) return;
+      if (msg) { go.disabled = false; go.textContent = reg ? 'Créer mon compte' : 'Se connecter'; err(msg); if (A.off) this.renderAccount(); }
+      else { this.accName = ''; this.app.audio.play('ui'); this.renderAccount(); }
+    });
+    this.accStatus();
   }
   // ===== Casier : skins, planeurs, gants =====
   lkEquipped(tab = this.lkTab) { const s = this.settings; return tab === 'glider' ? s.glider | 0 : tab === 'gloves' ? s.gloves | 0 : s.skin | 0; }
@@ -394,7 +479,8 @@ export class UI {
     if (!k) return '';
     const P = this.app.progress.p.ranked, T = TIERS[k.after.tier];
     const msg = k.promoted ? `<p class="aw-new rk-promo">PROMOTION : <b style="color:${T.color}">${esc(T.name)}</b> !${SKINS.some((x) => x.rank === T.id) ? ' Nouveau skin exclusif débloqué dans le Casier.' : ''}</p>` : k.demoted ? `<p class="aw-new">Rétrogradé en ${esc(T.name)}.</p>` : '';
-    const why = k.avg ? `<p class="rk-why">Cote moyenne des adversaires : <b>${k.avg}</b> · résultat attendu ${Math.round(k.expected * 100)} %, obtenu ${Math.round(k.score * 100)} %</p>` : '';
+    const why = k.lines ? `<ul class="rk-lines">${k.lines.map(([l, v]) => `<li><span>${esc(l)}</span><b class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : ''}${v}</b></li>`).join('')}</ul>`
+      : k.avg ? `<p class="rk-why">Cote moyenne des adversaires : <b>${k.avg}</b></p>` : '';
     return `<div class="aw-ranked"><span class="rk-delta ${k.delta >= 0 ? 'up' : 'down'}">${k.delta >= 0 ? '+' : ''}${k.delta} ELO</span>${this.rankCard(P, true)}</div>${why}${msg}`;
   }
   // Petit bandeau d'XP après une partie : compact, disparaît tout seul (ou au toucher)
@@ -476,10 +562,20 @@ export class UI {
       const lines = TIERS.filter((x) => x.elo > lo && x.elo < hi).map((x) => { const y = (H - (x.elo - lo) / (hi - lo) * H).toFixed(1); return `<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="${x.color}" stroke-dasharray="4 4" opacity=".7"/><text x="4" y="${y - 3}" fill="${x.color}" font-size="9">${x.name}</text>`; }).join('');
       svg = `<svg class="elo-graph" viewBox="-4 -4 ${W + 8} ${H + 8}" preserveAspectRatio="none">${lines}<polyline points="${pts}" fill="none" stroke="#7af0ff" stroke-width="2.5" stroke-linejoin="round"/>${vals.map((v, i) => `<circle cx="${(i / (vals.length - 1) * W).toFixed(1)}" cy="${(H - (v - lo) / (hi - lo) * H).toFixed(1)}" r="2.6" fill="#fff"/>`).join('')}</svg>`;
     }
-    const rows = (r.history || []).filter((h) => h.elo != null).slice(0, 5).map((h) => `<div class="elo-row"><b>#${h.place}<small>/${h.total}</small></b><span>${h.kills} élim.</span><span class="muted">adv. ~${h.avg || '?'}</span><em class="${h.d >= 0 ? 'up' : 'down'}">${h.d >= 0 ? '+' : ''}${h.d}</em></div>`).join('');
+    const rows = (r.history || []).filter((h) => h.elo != null).slice(0, 5).map((h) => `<div class="elo-row"><b>#${h.place}<small>/${h.total}</small></b><span>${h.kills} élim.${h.sec != null ? ` · ${fmtTime(h.sec)}` : ''}</span><span class="muted">${h.top ? esc(h.top) : `adv. ~${h.avg || '?'}`}</span><em class="${h.d >= 0 ? 'up' : 'down'}">${h.d >= 0 ? '+' : ''}${h.d}</em></div>`).join('');
     return `<h4>Classé <small class="muted">cote ELO · record ${r.peak || r.elo} · ${r.wins || 0} victoire${(r.wins || 0) > 1 ? 's' : ''}</small></h4>${this.rankCard(r)}
       ${svg || '<p class="muted small">Joue des parties classées pour voir ta courbe ELO ici.</p>'}${rows ? `<div class="elo-hist">${rows}</div>` : ''}
-      <p class="muted small">La cote ELO compare ton classement final à celui attendu face à la cote de tes adversaires : battre plus fort que soi rapporte beaucoup, finir loin derrière des joueurs moins bien classés coûte cher.</p>`;
+      ${this.eloRules()}`;
+  }
+  // barème des gains ELO (profil et salon classé)
+  eloRules() {
+    const G = ELO_GAIN;
+    return `<div class="elo-rules"><b>Comment gagner de l'ELO</b><ul>
+      <li><span>⏱️ Rester en vie</span><em>+1 toutes les ${G.survive} s (max +${G.surviveMax})</em></li>
+      <li><span>✖ Éliminations</span><em>+${G.kill} chacune (${G.killMax} max)</em></li>
+      ${G.top.slice().reverse().map(([, v, l]) => `<li><span>${l === 'Top 1' ? '👑' : '🏅'} ${l}</span><em>+${v}</em></li>`).join('')}
+      <li class="fee"><span>🎟️ Mise d'entrée</span><em>−${eloFee(1000, 1000)} à 1000 ELO, plus chère en montant · moins chère face à plus fort que toi</em></li></ul>
+      <small class="muted">En équipe, la place compte en joueurs (4e équipe en trio = Top 10). Quitter en cours de partie compte comme une élimination.</small></div>`;
   }
   // carte de rang classé (salon, profil, fin de partie)
   rankCard(r, small) {

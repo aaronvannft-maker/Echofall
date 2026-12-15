@@ -1,7 +1,7 @@
 // Classé : cote ELO, rangs et gains après une partie classée.
 // Stocké dans le navigateur (profil local) : aucun serveur central, c'est un classement « de confiance ».
-// La cote suit le principe ELO : on compare son classement final à celui attendu face à la cote
-// des adversaires. Battre plus fort que soi rapporte beaucoup, perdre contre plus faible coûte cher.
+// Chaque partie coûte une mise (selon sa cote et celle du salon) et rapporte des points de survie,
+// d'éliminations et de placement (Top 20 / 15 / 10 / 1).
 export const PLACEMENT = 3; // parties de placement avant d'obtenir un rang
 export const ELO0 = 1000;   // cote de départ
 
@@ -77,26 +77,50 @@ export function tierProgress(r) {
 
 // probabilité de finir devant un adversaire de cote `o` quand on a la cote `me`
 export const expectVs = (me, o) => 1 / (1 + Math.pow(10, (o - me) / 400));
-// Variation de cote : K × (score réel − score attendu) + un petit bonus d'éliminations.
-// score réel : part des équipes adverses finies derrière soi ; attendu : moyenne des duels face au champ.
-export function eloDelta(r, place, total, kills, field) {
-  const me = r.elo, opp = field && field.length ? field : [me];
+// Gains de cote après une partie classée :
+//  - une mise d'entrée, plus chère quand on monte en rang, moins chère si le salon est plus fort que soi ;
+//  - des points de survie (par tranche de 30 s en vie), d'éliminations et de placement (Top 20 / 15 / 10 / 1).
+// En équipe, la place compte en joueurs : finir 4e équipe en trio = Top 10.
+export const ELO_GAIN = {
+  survive: 30, surviveMax: 16,   // +1 par tranche de 30 s en vie, 16 au plus (8 min)
+  kill: 6, killMax: 10,          // +6 par élimination, 10 comptées au plus
+  top: [[1, 45, 'Top 1'], [10, 22, 'Top 10'], [15, 13, 'Top 15'], [20, 6, 'Top 20']],
+  minWin: 15,                    // une victoire rapporte toujours au moins ça
+};
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+export function eloFee(me, avg) { return Math.round(clampN(18 + (me - ELO0) / 30, 8, 50) - clampN((avg - me) / 25, -10, 10)); }
+// m : { place, total (équipes), teamSize, kills, seconds, field (cotes des adversaires) }
+export function eloDelta(r, m) {
+  const me = r.elo, opp = m.field && m.field.length ? m.field : [me];
+  const avg = Math.round(opp.reduce((a, b) => a + b, 0) / opp.length);
+  const ts = Math.max(1, m.teamSize | 0 || 1), pp = (Math.max(1, m.place) - 1) * ts + 1; // place en nombre de joueurs
+  const G = ELO_GAIN, lines = [];
+  const sv = Math.min(G.surviveMax, Math.floor(Math.max(0, m.seconds || 0) / G.survive));
+  const min = Math.floor((m.seconds || 0) / 60), sec = String(Math.floor((m.seconds || 0) % 60)).padStart(2, '0');
+  if (sv) lines.push([`Survie ${min} min ${sec}`, sv]);
+  const k = Math.min(m.kills | 0, G.killMax);
+  if (k) lines.push([`Éliminations ×${m.kills | 0}`, k * G.kill]);
+  const top = G.top.find(([n]) => pp <= n);
+  if (top) lines.push([`${top[2]} (#${m.place}${ts > 1 ? ' équipe' : ''})`, top[1]]);
+  let gain = lines.reduce((a, l) => a + l[1], 0);
+  if (r.played < PLACEMENT && gain > 0) { const b = Math.round(gain * 0.5); lines.push(['Bonus de placement', b]); gain += b; }
+  const fee = eloFee(me, avg);
+  lines.push([`Mise d'entrée (${me} ELO${Math.abs(avg - me) >= 25 ? `, salon ~${avg}` : ''})`, -fee]);
+  let d = gain - fee;
+  if (m.place === 1 && d < G.minWin) { lines.push(['Victoire garantie', G.minWin - d]); d = G.minWin; }
+  // repères « ELO classique » gardés pour l'historique
   let E = 0; for (const o of opp) E += expectVs(me, o); E /= opp.length;
-  const S = total > 1 ? (total - place) / (total - 1) : 1;
-  const K = r.played < PLACEMENT ? 80 : r.played < PLACEMENT + 10 ? 48 : 32;
-  let d = K * (S - E) + Math.min(kills, 6) * 2;
-  if (place === 1) d = Math.max(d, 8); // une victoire rapporte toujours
-  return { d: Math.round(d), E, S, K };
+  const S = m.total > 1 ? (m.total - m.place) / (m.total - 1) : 1;
+  return { d: Math.round(d), lines, fee, avg, E, S, top: top ? top[2] : '' };
 }
-export function applyRanked(r, place, total, kills, field) {
+export function applyRanked(r, m) {
   const before = { elo: r.elo, tier: tierOf(r).id, label: rankLabel(r) };
-  const { d, E, S } = eloDelta(r, place, total, kills, field);
-  const avg = field && field.length ? Math.round(field.reduce((a, b) => a + b, 0) / field.length) : r.elo;
+  const { d, E, S, lines, avg, top } = eloDelta(r, m);
   r.elo = Math.max(100, r.elo + d); r.played++;
   r.peak = Math.max(r.peak || 0, r.elo);
-  if (place === 1) r.wins++;
+  if (m.place === 1) r.wins++;
   const tier = tierOf(r).id;
   r.best = Math.max(r.best || 0, tier);
-  r.history = [{ d, place, total, kills, t: Date.now(), elo: r.elo, avg }, ...(r.history || [])].slice(0, 20);
-  return { delta: d, before, avg, expected: E, score: S, after: { elo: r.elo, tier, label: rankLabel(r) }, promoted: tier > before.tier, demoted: tier < before.tier };
+  r.history = [{ d, place: m.place, total: m.total, kills: m.kills | 0, sec: Math.round(m.seconds || 0), top, t: Date.now(), elo: r.elo, avg }, ...(r.history || [])].slice(0, 20);
+  return { delta: d, lines, before, avg, expected: E, score: S, after: { elo: r.elo, tier, label: rankLabel(r) }, promoted: tier > before.tier, demoted: tier < before.tier };
 }

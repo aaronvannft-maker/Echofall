@@ -22,6 +22,7 @@ import { buildWater } from './nature.js';
 import { Post } from './post.js';
 import { loadAssets, makeGunModel } from './assets.js';
 import { Progress } from './progress.js';
+import { Account } from './account.js';
 import { Showcase } from './showcase.js';
 import { skinById } from './skins.js';
 import { makeAvatar } from './render.js';
@@ -113,6 +114,7 @@ class App {
     if (this.progress.level < gloveById(this.settings.gloves).lvl) this.settings.gloves = 0;
     this.thumbs = new Map(); this.thumbQ = []; this.mmHosts = []; this.mmLocal = false; this.party = "";
     this.ui = new UI(this);
+    this.account = new Account(this); // compte en ligne (facultatif) : sauvegarde la progression sur le serveur
     this.useTouch = this.settings.touchMode === 'on' || (this.settings.touchMode === 'auto' && isTouch());
     if (this.useTouch) { this.input.touch = new TouchControls(document.getElementById('ui'), this.settings); this.input.touch.setVisible(false); this.input.lastDevice = 'touch'; }
     this.input.onUnlock = () => this.onUnlock();
@@ -150,7 +152,7 @@ class App {
     if (this.game && this.game.post) this.game.post.resize();
     if (this.menuPost) this.menuPost.resize();
   }
-  saveSettings() { saveSettings(this.settings); }
+  saveSettings() { saveSettings(this.settings); if (this.account) this.account.schedule(); }
   settingAction(act) {
     const T = this.input.touch;
     if (act === 'touchedit' && T) {
@@ -235,7 +237,13 @@ class App {
       case 'start': this.net.send({ t: 'go' }); break;
       case 'cancelJoin': this.cancelJoin(); break;
       case 'goonline': this.goOnline(); break;
-      case 'locker': case 'profile': this.stack.push(this.ui.current); this.ui.show(act); break;
+      case 'locker': case 'profile': case 'account': this.stack.push(this.ui.current); this.ui.show(act); break;
+      case 'accsave': this.account.lastJ = ''; this.account.flush(); break;
+      case 'acclogout': { // double appui pour confirmer
+        const b = document.getElementById('btn-logout');
+        if (b && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Sûr ? Appuie encore'; clearTimeout(this.loT); this.loT = setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Se déconnecter'; } }, 3000); break; }
+        clearTimeout(this.loT); this.account.logout(); break;
+      }
       case 'equip': {
         const tab = this.ui.lkTab || 'skin', id = this.ui.lkSel | 0;
         if (tab === 'skin') { const k = skinById(id); if (!this.progress.skinUnlocked(k)) break; this.settings.skin = k.id; }
@@ -445,6 +453,15 @@ class App {
     return url;
   }
   clearGearThumbs() { for (const k of [...this.thumbs.keys()]) if (typeof k === 'string') this.thumbs.delete(k); }
+  // Profil remplacé (compte en ligne) : revalide l'apparence et rafraîchit les menus
+  profileChanged() {
+    const s = this.settings, P = this.progress;
+    { const k = skinById(s.skin); if (!P.skinUnlocked(k)) s.skin = k.base; }
+    if (P.level < gliderById(s.glider).lvl) s.glider = 0;
+    if (P.level < gloveById(s.gloves).lvl) s.gloves = 0;
+    if (!(s.color >= 0 && s.color < PLAYER_COLORS.length)) s.color = 0;
+    this.saveSettings(); this.ui.profileChanged(); this.sendLook(); this.updateShowcase();
+  }
   sendLook() { if (this.net && this.lobby && !this.game) this.net.send({ t: 'look', color: this.settings.color, ...this.lookMsg() }); }
   myLobbyEntry() { return this.lobby && this.lobby.players.find((p) => p.cid === this.myCid); }
   bindNet() {
@@ -638,6 +655,10 @@ class App {
     requestAnimationFrame((t) => this.loop(t));
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
     this.input.poll(); // manette : une lecture par image
+    // commandes tactiles : visibles seulement en partie, hors pause et hors écran de menu
+    // (déduit à chaque image : aucun chemin de menu ne peut plus les laisser cachées)
+    const T = this.input.touch;
+    if (T && !T.editing) { const want = !!this.game && !this.paused && !this.ui.current, vis = T.el.style.display !== 'none'; if (want !== vis) T.setVisible(want); }
     this.pausedBefore = this.paused;
     if (this.game) {
       if (this.menuPost) { this.menuPost.dispose(); this.menuPost = null; }

@@ -1131,11 +1131,12 @@ export class Game {
     if (!end && (this.body.mode === 'ship' || this.time() < 20)) return null; // rien fait : pas d'XP
     const meS = end && end.stats.find((x) => x.id === this.me);
     const teams = new Set([...this.actors.values()].map((a) => a.team));
-    const place = meS ? meS.place : (this.deathPlace || teams.size);
+    // quitter en cours de partie compte comme une élimination à cet instant (place parmi les équipes encore en lice)
+    const place = meS ? meS.place : (this.deathPlace || this.teamsAlive || teams.size);
     const seconds = this.deathT != null ? this.deathT : (end ? end.time : this.time());
     // cotes ELO des adversaires (équipes adverses) pour le calcul de la nouvelle cote
     const field = [...this.actors.values()].filter((a) => a.id !== this.me && a.team !== this.myTeam && a.elo).map((a) => a.elo);
-    this.awarded = this.app.progress.award({ ...this.ms, dmg: meS ? meS.dmg : this.ms.dmg, kills: meS ? meS.kills : this.ms.kills, place, total: teams.size, seconds: Math.max(0, seconds), ranked: this.ranked && !!end, mode: this.mode, field });
+    this.awarded = this.app.progress.award({ ...this.ms, dmg: meS ? meS.dmg : this.ms.dmg, kills: meS ? meS.kills : this.ms.kills, place, total: teams.size, seconds: Math.max(0, seconds), ranked: this.ranked, mode: this.mode, field, teamSize: this.teamMode || 1 });
     if (this.ranked && this.awarded && this.awarded.ranked && this.net) this.net.send({ t: 'look', ...this.app.lookMsg() }); // l'hôte connaît la nouvelle cote
     return this.awarded;
   }

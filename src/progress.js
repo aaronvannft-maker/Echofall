@@ -64,7 +64,13 @@ const blank = () => ({
 
 export class Progress {
   constructor() {
-    try { this.p = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { this.p = blank(); }
+    let raw = {};
+    try { raw = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { /* profil illisible : on repart de zéro */ }
+    this.load(raw);
+  }
+  // Charge un profil (local ou venu du compte en ligne) en le complétant et en le migrant si besoin
+  load(raw) {
+    this.p = Object.assign(blank(), raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {});
     this.p.stats = Object.assign(blank().stats, this.p.stats);
     const oldR = this.p.ranked || {};
     this.p.ranked = Object.assign(blankRanked(), oldR);
@@ -74,7 +80,13 @@ export class Progress {
     this.save();
     this.refreshChallenges();
   }
-  save() { try { localStorage.setItem(KEY, JSON.stringify(this.p)); } catch (e) { /* ignore */ } }
+  save() {
+    try { localStorage.setItem(KEY, JSON.stringify(this.p)); } catch (e) { /* ignore */ }
+    if (this.onSave) this.onSave(); // compte en ligne : sauvegarde différée
+  }
+  // copie du profil local d'invité, mise de côté quand on se connecte à un compte
+  static stash(p) { try { localStorage.setItem(KEY + '.guest', JSON.stringify(p)); } catch (e) { /* ignore */ } }
+  static unstash() { try { const j = localStorage.getItem(KEY + '.guest'); localStorage.removeItem(KEY + '.guest'); return j ? JSON.parse(j) : null; } catch (e) { return null; } }
   get level() { return levelInfo(this.p.xp).level; }
   info() { return levelInfo(this.p.xp); }
   achieved(a) {
@@ -150,7 +162,7 @@ export class Progress {
     }
     // classé : points de classement
     let ranked = null;
-    if (m.ranked) { rollSeason(p.ranked); ranked = applyRanked(p.ranked, place, n, m.kills, m.field); add('Partie classée', 40); }
+    if (m.ranked) { rollSeason(p.ranked); ranked = applyRanked(p.ranked, { place, total: n, teamSize: m.teamSize || 1, kills: m.kills, seconds: m.seconds, field: m.field }); add('Partie classée', 40); }
     const gained = lines.reduce((a, l) => a + l[1], 0);
     p.xp += gained;
     const after = levelInfo(p.xp);
