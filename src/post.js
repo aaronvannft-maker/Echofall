@@ -5,6 +5,19 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+
+// Garde-fou : un pixel NaN/infini (rare, selon le GPU) serait étalé par le bloom en gros carrés noirs.
+const Sanitize = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+    void main(){
+      vec4 c = texture2D(tDiffuse, vUv);
+      if (any(isnan(c)) || any(isinf(c)) || c.r < 0.0 || c.g < 0.0 || c.b < 0.0) c = vec4(0.0, 0.0, 0.0, 1.0);
+      gl_FragColor = vec4(min(c.rgb, vec3(24.0)), c.a);
+    }`,
+};
 
 export class Post {
   // overlay : scène dessinée par-dessus (vue à la 1re personne), sans être floutée par le bloom
@@ -16,6 +29,7 @@ export class Post {
     this.comp = new EffectComposer(renderer, rt);
     this.mainPass = new RenderPass(scene, camera);
     this.comp.addPass(this.mainPass);
+    this.comp.addPass(new ShaderPass(Sanitize));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), strength, radius, threshold);
     this.comp.addPass(this.bloom);
     if (overlay) {

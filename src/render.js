@@ -304,7 +304,7 @@ export function buildWorldMeshes(world, quality) {
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
       uniforms: { time: { value: 0 } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader: `varying vec2 vUv; uniform float time; void main(){ float s = fract(vUv.y*6. - time*1.2 + vUv.x*2.); float a = smoothstep(0.0,0.5,s)*smoothstep(1.0,0.5,s); a *= (1.-vUv.y) * 0.5; gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(0.55,0.95,1.0,1.0)).rgb, a)); }`,
+      fragmentShader: `varying vec2 vUv; uniform float time; void main(){ float s = fract(vUv.y*6. - time*1.2 + vUv.x*2.); float a = smoothstep(0.0,0.5,s)*(1.0-smoothstep(0.5,1.0,s)); a *= (1.-vUv.y) * 0.5; gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(0.55,0.95,1.0,1.0)).rgb, a)); }`,
     });
     const m = new THREE.Mesh(g, mat); m.position.set(u.x, y + u.h / 2, u.z);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(u.r, 0.15, 6, 24), new THREE.MeshBasicMaterial({ color: '#8ff4ff' }));
@@ -327,7 +327,7 @@ export const FIRE_MAT = new THREE.ShaderMaterial({
     void main(){
       vec2 p = vUv; float n = vn(vec2(p.x*4.0 + vS, p.y*3.0 - time*3.2)) * 0.6 + vn(vec2(p.x*9.0 - vS, p.y*7.0 - time*5.0)) * 0.4;
       float w = (1.0 - p.y) * 0.5 + 0.05; float d = abs(p.x - 0.5 + (n - 0.5) * 0.25 * p.y);
-      float a = smoothstep(w, w * 0.35, d) * smoothstep(1.0, 0.25, p.y + n * 0.35) * smoothstep(0.0, 0.08, p.y);
+      float a = (1.0 - smoothstep(w * 0.35, w, d)) * (1.0 - smoothstep(0.25, 1.0, p.y + n * 0.35)) * smoothstep(0.0, 0.08, p.y);
       vec3 c = mix(vec3(1.0, 0.35, 0.08), vec3(1.0, 0.86, 0.45), smoothstep(0.2, 0.9, a));
       gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(c, 1.0)).rgb * a * 0.85, a));
     }`,

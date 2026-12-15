@@ -121,9 +121,11 @@ const GRASS_VERT_MAIN = /* glsl */`
   float alive = step(0.0, GA.g) * step(aBlade.z, GA.b);
   hid = clamp(hid, 0, NHEX - 1);
   float r1 = fract(aBlade.z * 13.71 + aBlade.w * 3.17), r2 = fract(aBlade.w * 7.93 + aBlade.z * 1.61);
-  float fade = smoothstep(gR, gR * 0.62, dist);
+  float fade = (1.0 - smoothstep(gR * 0.62, gR, dist));
   float hgt = GC.a * 1.5 * (0.6 + 0.8 * aBlade.w) * alive * fade;
   float y0 = gHeight(wp) + gHexOff[hid] - 0.04;
+  // vu de haut (planeur), l'herbe s'efface : sinon elle fourmille en points
+  hgt *= 1.0 - smoothstep(7.0, 15.0, gCenter.y - y0);
   float ang = r1 * 6.2832;
   vec2 dirB = vec2(cos(ang), sin(ang));
   vec2 side = vec2(-dirB.y, dirB.x);
@@ -134,7 +136,7 @@ const GRASS_VERT_MAIN = /* glsl */`
   vec2 lean = dirB * (0.12 + 0.28 * r2) + normalize(vec2(0.8, 0.6)) * wind * 0.7;
   // le joueur couche l'herbe autour de lui
   vec2 pd = wp - gPlayer.xz; float pl = length(pd);
-  float push = smoothstep(1.5, 0.25, pl) * step(abs(gPlayer.y - y0), 1.6);
+  float push = (1.0 - smoothstep(0.25, 1.5, pl)) * step(abs(gPlayer.y - y0), 1.6);
   lean += (pd / max(pl, 0.001)) * push * 1.3;
   float bt = t * t;
   float wdt = gWidth * (0.75 + 0.5 * r2) * (1.0 + dist / gR * 1.4) * step(0.003, hgt); // brin éteint = dégénéré
@@ -266,13 +268,13 @@ void main() {
   float bottom = bank - pond.w * max(0.0, 1.0 - dd * dd);
   float depth = max(0.0, wy - bottom);
   vec3 deep = sRGBTransferEOTF(vec4(cDeep, 1.0)).rgb, shal = sRGBTransferEOTF(vec4(cShallow, 1.0)).rgb;
-  vec3 body = mix(shal, deep, smoothstep(0.0, 1.6, depth));
+  vec3 body = mix(shal, deep, smoothstep(0.0, 2.4, depth) * 0.8);
   // reflets de lumière sur le fond (caustiques)
   float ca = vn(p * 3.0 + time * 0.6) * vn(p * 2.3 - time * 0.45);
   body += shal * smoothstep(0.25, 0.6, ca) * (1.0 - smoothstep(0.3, 1.8, depth)) * 0.6 * (1.0 - far);
   vec3 col = mix(body, sRGBTransferEOTF(vec4(refl, 1.0)).rgb, fres * 0.7) + vec3(1.0, 0.82, 0.62) * spec;
   // écume au bord
-  float foam = smoothstep(0.34, 0.02, depth + (vn(p * 5.0 + time) - 0.5) * 0.12);
+  float foam = (1.0 - smoothstep(0.02, 0.34, depth + (vn(p * 5.0 + time) - 0.5) * 0.12));
   foam *= 0.55 + 0.45 * sin(time * 2.2 - dd * 40.0);
   col = mix(col, vec3(1.0), clamp(foam, 0.0, 1.0) * 0.75);
   // bassin de cristal : lueur interne
@@ -291,7 +293,7 @@ export function makeWaterMaterial(p) {
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       time: { value: 0 }, sunDir: { value: SUN_DIR.clone() }, pond: { value: new THREE.Vector4(p.x, p.z, p.r, p.depth) },
       bank: { value: p.L - 0.15 }, wy: { value: p.y }, kind: { value: p.kind },
-      cShallow: { value: new THREE.Color(p.kind ? '#9ff6ff' : '#6af0dc') }, cDeep: { value: new THREE.Color(p.kind ? '#5a3fc0' : '#2a86b0') },
+      cShallow: { value: new THREE.Color(p.kind ? '#9ff6ff' : '#6af0dc') }, cDeep: { value: new THREE.Color(p.kind ? '#6a50d0' : '#3aa2c8') },
     }]),
     vertexShader: WATER_VERT, fragmentShader: WATER_FRAG,
   });
@@ -370,7 +372,7 @@ export const FALL_MAT = new THREE.ShaderMaterial({
     void main(){
       vec2 p = vUv;
       float s = vn(vec2(p.x * 14.0, p.y * 3.0 + time * 2.6)) * 0.6 + vn(vec2(p.x * 30.0, p.y * 7.0 + time * 4.2)) * 0.4;
-      float edge = smoothstep(0.0, 0.18, p.x) * smoothstep(1.0, 0.82, p.x);
+      float edge = smoothstep(0.0, 0.18, p.x) * (1.0 - smoothstep(0.82, 1.0, p.x));
       float a = edge * (0.45 + 0.55 * s) * smoothstep(0.0, 0.35, p.y);
       vec3 c = mix(vec3(0.45, 0.85, 1.0), vec3(1.0), smoothstep(0.55, 0.9, s));
       c = mix(c, vec3(1.0), smoothstep(0.85, 1.0, p.y) * 0.8);
@@ -408,7 +410,7 @@ export function makeFireflies(n = 70, box = [16, 6, 12]) {
         gl_PointSize = (4.0 + 5.0 * vA) * pr * 10.0 / max(1.0, -mv.z) + 1.5;
       }`,
     fragmentShader: `varying float vA; varying vec3 vC;
-      void main(){ float r = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, r);
+      void main(){ float r = length(gl_PointCoord - 0.5); float a = (1.0 - smoothstep(0.0, 0.5, r));
         gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(vC, 1.0)).rgb * a * vA * 1.5, a * vA)); }`,
   });
   const pts = new THREE.Points(g, mat); pts.frustumCulled = false;
@@ -424,7 +426,7 @@ export function makeLightShafts(n = 5, spread = 24, len = 60) {
     uniforms: { time: { value: 0 } },
     vertexShader: `varying vec2 vUv; varying float vK; attribute float aK; void main(){ vUv = uv; vK = aK; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec2 vUv; varying float vK; uniform float time;
-      void main(){ float a = smoothstep(0.0, 0.5, vUv.x) * smoothstep(1.0, 0.5, vUv.x) * smoothstep(0.0, 0.6, vUv.y) * (0.55 + 0.45 * sin(time * 0.35 + vK * 6.0));
+      void main(){ float a = smoothstep(0.0, 0.5, vUv.x) * (1.0 - smoothstep(0.5, 1.0, vUv.x)) * smoothstep(0.0, 0.6, vUv.y) * (0.55 + 0.45 * sin(time * 0.35 + vK * 6.0));
         gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(1.0, 0.82, 0.62, 1.0)).rgb * a * 0.16, a * 0.16)); }`,
   });
   for (let i = 0; i < n; i++) {
@@ -457,10 +459,10 @@ export class Motes {
       defines: { NHEX: world.hexes.length },
       uniforms: {
         gA: { value: data.tA }, gOrigin: { value: new THREE.Vector2(world.bounds.minX, world.bounds.minZ) }, gSize: { value: new THREE.Vector2(data.W, data.D) },
-        gCenter: { value: new THREE.Vector3() }, gR: { value: R }, gTime: { value: 0 }, gHexOff: { value: world.hexes.map(() => 0) }, pr: { value: 1 },
+        gCenter: { value: new THREE.Vector3() }, gR: { value: R }, gTime: { value: 0 }, gHexOff: { value: world.hexes.map(() => 0) }, pr: { value: 1 }, gK: { value: 1 },
       },
       vertexShader: /* glsl */`
-        uniform sampler2D gA; uniform vec2 gOrigin; uniform vec2 gSize; uniform vec3 gCenter; uniform float gR; uniform float gTime; uniform float pr;
+        uniform sampler2D gA; uniform vec2 gOrigin; uniform vec2 gSize; uniform vec3 gCenter; uniform float gR; uniform float gTime; uniform float pr; uniform float gK;
         uniform float gHexOff[NHEX];
         attribute vec4 aM; varying float vA; varying vec3 vC;
         void main() {
@@ -475,7 +477,7 @@ export class Motes {
           vec4 mv = viewMatrix * vec4(wp.x, y, wp.y, 1.0);
           gl_Position = projectionMatrix * mv;
           float tw = 0.5 + 0.5 * sin(gTime * (1.5 + aM.z * 2.0) + aM.w * 40.0);
-          vA = tw * smoothstep(gR, gR * 0.5, length(rel)) * step(0.0, A.g) * step(0.08, A.b + 0.08);
+          vA = gK * tw * (1.0 - smoothstep(gR * 0.5, gR, length(rel))) * step(0.0, A.g) * step(0.08, A.b + 0.08);
           vC = mix(vec3(1.0, 0.85, 0.45), vec3(0.55, 1.0, 0.95), step(0.6, aM.z));
           gl_PointSize = (2.0 + 3.0 * tw) * pr * 18.0 / max(1.0, -mv.z) + 1.0;
         }`,
@@ -483,8 +485,8 @@ export class Motes {
         varying float vA; varying vec3 vC;
         void main() {
           vec2 d = gl_PointCoord - 0.5; float r = length(d);
-          float a = smoothstep(0.5, 0.0, r);
-          gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(vC, 1.0)).rgb * a * vA * 1.6, a * vA));
+          float a = (1.0 - smoothstep(0.0, 0.5, r));
+          gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(vC, 1.0)).rgb * a * vA * 1.1, a * vA));
         }`,
     });
     this.points = new THREE.Points(g, this.mat);
@@ -493,6 +495,10 @@ export class Motes {
   update(t, cam, pixelRatio) {
     const u = this.mat.uniforms;
     u.gTime.value = t; u.gCenter.value.copy(cam); u.pr.value = pixelRatio || 1;
+    // lucioles seulement près du sol (vu du planeur, elles ressemblaient à des reflets parasites)
+    const g = this.world.groundAt(cam.x, cam.z), alt = g > -1e9 ? cam.y - g : 99;
+    u.gK.value = Math.max(0, Math.min(1, (7 - alt) / 4));
+    this.points.visible = u.gK.value > 0;
     const a = u.gHexOff.value, hx = this.world.hexes;
     for (let i = 0; i < hx.length; i++) a[i] = hx[i].state === 'gone' ? -9999 : hx[i].offsetY;
   }
