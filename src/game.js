@@ -1385,11 +1385,11 @@ export class Game {
       av.glider.visible = !!glide;
       const crouch = a.f & (F.crouch | F.slide);
       // animation : on économise les personnages lointains (mise à jour 1 image sur 3)
-      const far = this.camera.position.distanceToSquared(a.pos) > 110 * 110;
+      const d2 = this.camera.position.distanceToSquared(a.pos), far = d2 > 110 * 110;
       a.animAcc = (a.animAcc || 0) + adt;
       if (!far || (this.frameN + a.id) % 3 === 0) {
         const inVeh = !!(a.f & F.veh);
-        av.animate(a.animAcc, { spd: inVeh ? 0 : a.spd, pitch: inVeh ? 0 : a.pitch, turn: inVeh ? 0 : a.turn, fall: !!fall, glide: !!glide, crouch: !!crouch, vy: a.vy, armed: a.w > 0 && !isEcho, dead: a.st === 'dead' });
+        av.animate(a.animAcc, { spd: inVeh ? 0 : a.spd, pitch: inVeh ? 0 : a.pitch, turn: inVeh ? 0 : a.turn, fall: !!fall, glide: !!glide, crouch: !!crouch, vy: a.vy, armed: a.w > 0 && !isEcho, dead: a.st === 'dead', dist: Math.sqrt(d2) });
         a.animAcc = 0;
       }
       if (isEcho) g.position.y += Math.sin(now * 2 + a.id) * 0.15;

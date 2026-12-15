@@ -74,10 +74,10 @@ export const SKINS = [
   { id: 48, name: 'Agente Secrète', base: 1, acc: ['shades'], accent: '#5ef2ff', rar: 'epique', lvl: 29, look: FB('5,3', '1,3') },
   { id: 49, name: 'Mage Arcanique', base: 7, acc: ['hood', 'halo'], accent: '#9ff6ff', fx: 'ghost', rar: 'legendaire', lvl: 42 },
   // Exclusifs classés (débloqués en atteignant le rang)
-  { id: 50, name: 'Chevalier de Bronze', base: 4, acc: ['helm', 'shoulders', 'cape'], accent: '#e08a4a', metal: '#c8803e', fx: 'bronze', rar: 'classe', rank: 1 },
-  { id: 51, name: "Chevalière d'Argent", base: 9, acc: ['helm', 'plume', 'shoulders', 'cape'], accent: '#dfe8ff', metal: '#d6deec', fx: 'silver', rar: 'classe', rank: 2 },
-  { id: 52, name: 'Paladin de Diamant', base: 6, acc: ['helm', 'plume', 'shoulders', 'wings'], accent: '#8ff6ff', metal: '#b8f6ff', fx: 'diamond', rar: 'classe', rank: 3 },
-  { id: 53, name: 'ECHOMASTER', base: 11, acc: ['crown', 'halo', 'wings', 'cape'], accent: '#ff5ea8', metal: '#ffcf4d', fx: 'echomaster', rar: 'classe', rank: 4 },
+  { id: 50, name: 'Chevalier de Bronze', base: 4, acc: [], armor: 'bronze', accent: '#e08a4a', metal: '#c8803e', fx: 'bronze', rar: 'classe', rank: 1 },
+  { id: 51, name: "Chevalière d'Argent", base: 3, acc: [], armor: 'silver', accent: '#dfe8ff', metal: '#d6deec', fx: 'silver', rar: 'classe', rank: 2 },
+  { id: 52, name: 'Paladin de Diamant', base: 6, acc: [], armor: 'diamond', accent: '#8ff6ff', metal: '#b8f6ff', fx: 'diamond', rar: 'classe', rank: 3 },
+  { id: 53, name: 'ECHOMASTER', base: 11, acc: [], armor: 'echomaster', accent: '#ff5ea8', metal: '#ffcf4d', fx: 'echomaster', rar: 'classe', rank: 4 },
 ];
 export const skinById = (id) => SKINS[((id | 0) % SKINS.length + SKINS.length) % SKINS.length];
 
