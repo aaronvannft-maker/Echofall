@@ -9,6 +9,17 @@ import {
 } from './config.js';
 
 const BOT_SCORE = { fists: 0, aiguille: 2, tonnerre: 4, ruche: 5, eventail: 5, refracteur: 6, faucheuse: 6, vigie: 6, strate: 7, lancier: 6, orage: 7 };
+// Réglages des bots par niveau : Recrue, Vétéran, Élite, Classé
+const BOT = {
+  see: [34, 48, 60, 70],        // distance de repérage (m)
+  fire: [24, 36, 46, 55],       // distance de tir max (m), x1.5 avec lunette
+  fov: [0.5, 0.5, 0.34, 0.26],  // cône de vision (cosinus du demi-angle : 60°, 60°, 70°, 75°)
+  hear: [6, 8, 10, 12],         // entendus / sentis dans le dos à cette distance
+  react: [1.0, 0.7, 0.45, 0.32],
+  turn: [3, 4.5, 6, 7.5],
+  acc: [0.09, 0.16, 0.22, 0.27],
+  head: [0.04, 0.06, 0.08, 0.1],
+};
 const PREF = { fists: 1.5, aiguille: 18, tonnerre: 16, ruche: 12, eventail: 7, refracteur: 14, faucheuse: 22, vigie: 50, strate: 28, lancier: 70, orage: 30 };
 const WEAPON_WEIGHTS = { aiguille: 22, tonnerre: 11, ruche: 19, strate: 17, faucheuse: 9, eventail: 15, vigie: 8, lancier: 7, refracteur: 11 };
 const RAR_WEIGHTS = [[60, 27, 10, 3], [22, 40, 27, 11], [0, 0, 25, 75]];
@@ -768,6 +779,7 @@ export class Server {
 
   // ---------- IA des bots ----------
   botWeapon(a) { const w = a.inv.w[a.inv.active] || a.inv.w[0] || a.inv.w[1]; return w || null; }
+  botFireRange(key) { const W = WEAPONS[key]; return W.melee ? 2.4 : Math.min(W.range * 1.05, BOT.fire[this.botLvl()] * (W.scope ? 1.5 : 1)); }
   updateBot(a, dt, t) {
     const b = a.brain, s = a.body, W = this.world;
     if (a.st === 'dead') return;
@@ -798,7 +810,7 @@ export class Server {
     else if (tgt && b.engage && tgt.st !== 'dead') {
       const ex = tgt.x - s.x, ez = tgt.z - s.z, d = Math.hypot(ex, ez) || 1;
       const wk = this.botWeapon(a) ? this.botWeapon(a).key : 'fists';
-      const pref = PREF[wk];
+      const pref = Math.min(PREF[wk], this.botFireRange(wk) * 0.7);
       const fwd = d > pref * 1.3 ? 1 : d < pref * 0.6 ? -0.8 : 0;
       b.strafeT -= dt; if (b.strafeT <= 0) { b.strafeT = 0.5 + Math.random() * 1.1; b.strafe = Math.random() < 0.5 ? -1 : 1; if (Math.random() < 0.15) inp.jump = true; }
       dx = ex / d * fwd + (-ez / d) * b.strafe * 0.85; dz = ez / d * fwd + (ex / d) * b.strafe * 0.85;
@@ -826,9 +838,11 @@ export class Server {
       faceYaw = Math.atan2(-(tgt.x - s.x), -(tgt.z - s.z));
       facePitch = Math.atan2(tgt.y + 1.1 - (s.y + 1.6), Math.hypot(tgt.x - s.x, tgt.z - s.z));
     } else if (dl > 0.01) faceYaw = Math.atan2(-dx, -dz);
-    const turn = [4, 6, 9, 11][this.botLvl()] * dt;
+    const turn = BOT.turn[this.botLvl()] * dt;
     s.yaw += clamp(angDiff(s.yaw, faceYaw), -turn, turn);
     s.pitch += clamp(facePitch - s.pitch, -turn, turn);
+    // on ne tire que face à la cible (fini les tirs pendant le demi-tour)
+    const aimed = Math.abs(angDiff(s.yaw, faceYaw)) < 0.2 && Math.abs(facePitch - s.pitch) < 0.25;
     const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
     inp.mz = dx * -sy + dz * -cy; inp.mx = dx * cy + dz * -sy;
     // blocage
@@ -851,7 +865,7 @@ export class Server {
     }
     if (s.mode === 'fall' || s.mode === 'glide') { if (dl > 0.01) { inp.mz = 1; inp.mx = 0; } }
     stepBody(W, s, inp, dt);
-    if (tgt && b.engage && a.st === 'alive' && t > b.reactT && b.healT <= 0 && s.mode === 'walk') this.botFire(a, tgt, dt, t);
+    if (tgt && b.engage && aimed && a.st === 'alive' && t > b.reactT && b.healT <= 0 && s.mode === 'walk') this.botFire(a, tgt, dt, t);
     this.syncBot(a, t, inp);
   }
   syncBot(a, t, inp) {
@@ -933,20 +947,27 @@ export class Server {
     const lvl = this.botLvl();
     const wk = inv.w[0] || inv.w[1] ? (this.botWeapon(a) || inv.w[0] || inv.w[1]).key : 'fists';
     const armed = wk !== 'fists';
-    const range = armed ? Math.min([55, 80, 100, 115][lvl], WEAPONS[wk].range * 1.15 + 10) : (b.hurtBy && t - b.hurtT < 2 ? 12 : 7);
+    const range = armed ? Math.min(BOT.see[lvl] * (WEAPONS[wk].scope ? 1.4 : 1), WEAPONS[wk].range * 1.15 + 10) : (b.hurtBy && t - b.hurtT < 2 ? 12 : 7);
+    const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw);
     const cands = [];
     for (const o of this.actors.values()) {
       if (o === a || o.team === a.team || o.st === 'dead' || (o.f & F.ship)) continue;
       if (o.st === 'echo' && Math.random() < 0.6) continue;
       const d = Math.hypot(o.x - s.x, o.y - s.y, o.z - s.z);
-      if (d < range) cands.push({ o, d });
+      if (d >= range) continue;
+      // champ de vision : devant soi, ou tout près, ou trahi par ses tirs, ou déjà suivi, ou c'est lui qui nous touche
+      const hd = Math.hypot(o.x - s.x, o.z - s.z) || 1, cs = ((o.x - s.x) * fx + (o.z - s.z) * fz) / hd;
+      const known = (b.engage && b.target === o.id) || (b.hurtBy === o.id && t - b.hurtT < 2);
+      if (!known && cs < BOT.fov[lvl] && d > BOT.hear[lvl] && !((o.f & F.fire) && d < 40)) continue;
+      cands.push({ o, d });
     }
     cands.sort((p, q) => p.d - q.d);
     let seen = null;
     if (b.hurtBy && t - b.hurtT < 1.5) { const h = cands.find((c) => c.o.id === b.hurtBy); if (h && this.losTo(a, h.o)) seen = h.o; }
     if (!seen) for (let i = 0; i < Math.min(2, cands.length); i++) if (this.losTo(a, cands[i].o)) { seen = cands[i].o; break; }
     if (seen) {
-      if (b.target !== seen.id || !b.engage) b.reactT = t + [0.9, 0.55, 0.3, 0.22][lvl] + Math.random() * 0.25;
+      if (b.target !== seen.id || !b.engage) { b.reactT = t + BOT.react[lvl] + Math.random() * 0.35; b.engageT = b.reactT; b.tspd = 0; }
+      else if (b.lastSeenPos && t > b.lastSeen) b.tspd = Math.hypot(seen.x - b.lastSeenPos.x, seen.z - b.lastSeenPos.z) / (t - b.lastSeen);
       b.target = seen.id; b.engage = true; b.lastSeen = t; b.lastSeenPos = { x: seen.x, z: seen.z };
     } else if (b.target && t - b.lastSeen < 4 && b.lastSeenPos && !b.urgent) {
       b.engage = false; b.goal = b.lastSeenPos;
@@ -977,8 +998,9 @@ export class Server {
       if (R < Infinity && Math.hypot(s.x, s.z) > R - 10) b.goal = { x: s.x * 0.2, z: s.z * 0.2 };
       return;
     }
-    // butin
-    if (!b.engage && !b.urgent) {
+    // butin (pas pendant qu'on fouille l'endroit où l'ennemi a disparu)
+    const searching = !b.engage && b.target && b.lastSeenPos && t - b.lastSeen < 4;
+    if (!b.engage && !b.urgent && !searching) {
       if (b.lootId && !this.loot.has(b.lootId)) b.lootId = null;
       if (!b.lootId) {
         const unarmed = !inv.w[0] && !inv.w[1];
@@ -1029,27 +1051,30 @@ export class Server {
     b.fireCd -= dt; if (b.fireCd > 0) return;
     const dx = tgt.x - a.x, dy = tgt.y - a.y, dz = tgt.z - a.z;
     const d = Math.hypot(dx, dy, dz);
-    if (d > W.range * 1.15) return;
-    if (W.melee && d > 2.4) return;
+    const FR = this.botFireRange(key);
+    if (d > FR) return;
     if (wp && wp.mag <= 0) { b.reloadT = W.reload; return; }
     b.fireCd = 60 / W.rpm * (W.auto ? 1 : 1.3 + Math.random() * 0.7);
-    if (W.auto && Math.random() < 0.06) b.fireCd += 0.4 + Math.random() * 0.4;
+    // rafales courtes puis pause pour recaler la visée
+    if (W.auto && !W.melee) { b.burst = (b.burst || 0) + 1; if (b.burst >= (b.burstN || 5)) { b.burst = 0; b.burstN = 3 + ((Math.random() * 5) | 0); b.fireCd += 0.35 + Math.random() * 0.55; } }
     if (wp) wp.mag--;
     const lvl = this.botLvl();
-    let acc = [0.11, 0.19, 0.3, 0.36][lvl];
-    acc *= clamp(1.25 - d / (W.range * 1.05), 0.12, 1.15);
+    let acc = BOT.acc[lvl];
+    acc *= clamp(1.15 - 0.9 * d / FR, 0.15, 1);                      // de loin, ça rate beaucoup
+    acc *= 0.35 + 0.65 * clamp((t - (b.engageT || 0)) / 1.5, 0, 1);  // premières balles imprécises
+    if (b.tspd > 6.5) acc *= 0.7; else if (b.tspd > 4) acc *= 0.85;  // cible qui court
     if ((tgt.f & F.slide) || (tgt.f & F.glide)) acc *= 0.6;
     if (tgt.f & F.crouch) acc *= 0.9;
-    if (W.scope) acc *= 1.6;
-    if (W.melee) acc = 0.45;
-    if (key === 'orage') acc *= 1.4;
+    if (W.pellets) acc *= 1.8;
+    if (W.melee) acc = [0.3, 0.4, 0.5, 0.55][lvl];
+    if (key === 'orage') acc *= 1.2;
     const pel = W.pellets || 1;
     let total = 0, head = false;
     const mult = wp ? RARITY[wp.rarity].mult : 1;
     for (let i = 0; i < pel; i++) {
       if (Math.random() < acc) {
         let dm = W.dmg * mult * falloff(W, d) * (W.beam ? 1.3 : 1);
-        if (!W.melee && Math.random() < 0.12) { dm *= W.head; head = true; }
+        if (!W.melee && Math.random() < BOT.head[lvl]) { dm *= W.head; head = true; }
         total += dm;
       }
     }
