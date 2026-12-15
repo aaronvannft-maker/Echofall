@@ -698,3 +698,36 @@ body.touch .wep.fists .wico { height: 22px; max-width: 34px; }
 .elo-row { display: grid; grid-template-columns: 70px 1fr 1fr 60px; align-items: center; gap: 6px; padding: 5px 10px; background: rgba(0,0,0,.2); border-radius: 10px; font: 600 13px var(--font); }
 .elo-row b { font: 400 17px var(--font-d); } .elo-row b small { font-size: 11px; opacity: .7; }
 .elo-row em { font-style: normal; text-align: right; font-weight: 800; } .elo-row em.up { color: var(--ok); } .elo-row em.down { color: #ff6b81; }
+
+/* ================= Anomalies & contrats ================= */
+.lb-cfg .cfg-anom { margin: 2px 0 8px; }
+.lb-cfg .cfg-anom > label { display: block; margin-bottom: 4px; }
+.lb-cfg .seg-anom button { flex: 1 1 30%; }
+.tl .anom, .tl .ctr { display: none; }
+.tl .anom.on { display: flex; align-items: center; gap: 7px; max-width: 250px; padding: 5px 11px 5px 7px; border-radius: 14px; border: 3px solid color-mix(in srgb, var(--ac) 70%, #fff);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ac) 42%, rgba(60,36,130,.92)), rgba(34,20,80,.92)); box-shadow: 0 4px 0 rgba(13,5,36,.55), inset 0 2px 0 rgba(255,255,255,.22), 0 0 18px color-mix(in srgb, var(--ac) 35%, transparent);
+  animation: popIn .5s var(--pop); }
+.tl .anom span { font-size: 20px; filter: drop-shadow(0 2px 0 var(--ink)); }
+.tl .anom b { font-family: var(--font-d); font-weight: 400; font-size: 15px; letter-spacing: .02em; color: #fff; text-shadow: 0 2px 0 var(--ink); white-space: nowrap; }
+.tl .anom em { font-style: normal; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 6px; background: #ff4060; color: #fff; animation: pulse .7s infinite; }
+.tl .anom.hunted { border-color: #ff8094; }
+.tl .ctr.on { display: flex; flex-direction: column; gap: 3px; width: 236px; padding: 6px 10px 8px; border-radius: 14px; border: 3px solid rgba(255,214,102,.75);
+  background: linear-gradient(180deg, rgba(92,62,170,.92), rgba(40,24,92,.92)); box-shadow: 0 4px 0 rgba(13,5,36,.55), inset 0 2px 0 rgba(255,255,255,.2); animation: popIn .45s var(--pop); }
+.tl .ctr .ct-h { display: flex; align-items: center; gap: 6px; }
+.tl .ctr .ct-i { font-size: 16px; }
+.tl .ctr small { font-size: 10px; font-weight: 800; letter-spacing: .14em; color: var(--gold); flex: 1; }
+.tl .ctr em { font-style: normal; font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; color: #fff; }
+.tl .ctr.late em { color: #ff8094; animation: pulse .8s infinite; }
+.tl .ctr b { font-size: 14px; font-weight: 700; line-height: 1.2; color: #fff; text-shadow: 0 2px 0 var(--ink); }
+.tl .ctr b u { text-decoration: none; color: var(--gold); white-space: nowrap; }
+.tl .ctr .ct-bar { height: 7px; border-radius: 5px; background: rgba(14,6,36,.75); overflow: hidden; }
+.tl .ctr .ct-bar i { display: block; height: 100%; width: 0; border-radius: 5px; background: linear-gradient(90deg, #ffcf3d, #ff9a3c); transition: width .3s; }
+.tl .ctr.pop { animation: ctrPop .4s var(--pop); }
+@keyframes ctrPop { 0% { transform: scale(1); } 40% { transform: scale(1.07); } 100% { transform: scale(1); } }
+.mk.bounty span, .mk.beacon span { font-size: 24px; filter: drop-shadow(0 0 6px currentColor); }
+.mk.bounty b { font-size: 12px; color: currentColor; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+.mk.bounty span { animation: pulse .9s infinite; }
+@media (max-width: 900px), (max-height: 560px) {
+  .tl .anom.on { padding: 3px 8px 3px 5px; } .tl .anom span { font-size: 16px; } .tl .anom b { font-size: 12px; }
+  .tl .ctr.on { width: 190px; padding: 4px 8px 6px; } .tl .ctr b { font-size: 12px; }
+}

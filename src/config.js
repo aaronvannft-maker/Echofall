@@ -34,6 +34,30 @@ export const SECTOR_EVENTS = {
   sandstorm: { name: 'Tempête de sable', biome: 'dunes', biomes: ['dunes', 'salines', 'canyon'], dur: 50, ico: '🌪️', desc: 'Le sable masque tout au-delà de 30 m', storm: '#e2b27c' },
 };
 export const LAVA_BOMB = { fall: 2.2, r: 6, dmg: 55, min: 8 };
+// Anomalies : une règle spéciale tirée au hasard à chaque partie (battle royale et classé ; au choix en bac à sable)
+export const ANOMALIES = {
+  lune: { name: 'Gravité lunaire', ico: '🌙', color: '#c9d4ff', desc: 'Gravité divisée par deux : sauts immenses, chutes lentes' },
+  or: { name: "Ruée vers l'or", ico: '💰', color: '#ffd24a', desc: 'Butin au sol bien plus rare, coffres remplis d’épiques' },
+  primes: { name: 'Chasseurs de primes', ico: '🎯', color: '#ff5a6e', desc: 'Le meilleur tueur est révélé sur la carte : abats-le pour un butin légendaire' },
+  adrenaline: { name: 'Adrénaline', ico: '⚡', color: '#7dff9a', desc: 'Tout le monde court plus vite et régénère ses PV hors combat' },
+  reliques: { name: 'Pluie de reliquaires', ico: '📦', color: '#ffb547', desc: 'Un reliquaire légendaire tombe chaque minute' },
+  brume: { name: 'Brume épaisse', ico: '🌫️', color: '#d4dceb', desc: 'Visibilité réduite à 90 m : place aux embuscades' },
+  festin: { name: 'Festin', ico: '🍖', color: '#ff9a5c', desc: 'Chaque élimination rend 50 PV et 25 de bouclier' },
+  chaos: { name: 'Chaos', ico: '🌀', color: '#c78cff', desc: 'Les événements de secteur s’enchaînent sans répit' },
+};
+export const ANOMALY_KEYS = Object.keys(ANOMALIES);
+// réglages des anomalies : prime (kills mini, révélation toutes les N s), régénération, gravité, vitesse, brume
+export const ANOM = { bountyKills: 2, bountyEvery: 5, regen: 4, regenDelay: 5, moonG: 0.5, speedK: 1.16, fogFar: 92, visK: 0.55 };
+// Contrats : petites missions personnelles en battle royale (récompense au sol + XP)
+export const CONTRACTS = {
+  chasse: { ico: '🗡️', name: 'Chasseur', text: 'Élimine N adversaire', plural: 'Élimine N adversaires', n: [1, 2] },
+  pillage: { ico: '🗝️', name: 'Pilleur', text: 'Ouvre N coffres', n: [2, 3] },
+  degats: { ico: '💥', name: 'Artilleur', text: 'Inflige N dégâts', n: [200, 350] },
+  balise: { ico: '📡', name: 'Éclaireur', text: 'Active la balise', n: [1, 1] },
+  route: { ico: '🏎️', name: 'Pilote', text: 'Parcours N m en véhicule', n: [400, 700] },
+};
+export const CONTRACT_KEYS = Object.keys(CONTRACTS);
+export const CONTRACT = { first: 45, gap: 18, time: 150, beaconR: 7, xp: 70 };
 // Arène : une règle par manche, puis une prolongation où la zone rétrécit
 export const ARENA_RULES = {
   normal: { name: 'Classique', desc: 'Armes de la manche' },

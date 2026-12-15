@@ -2,7 +2,7 @@
 import { SKINS, RARITIES, skinById } from './skins.js';
 import { GLIDERS, GLOVES } from './gear.js';
 import { TITLES, MASTERY, masteryOf, xpToNext } from './progress.js';
-import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER_COLORS, BIOMES, VERSION, BUILD, HEX_R, F, ECHO, SECTOR_EVENTS, MAPS, MAP_KEYS } from './config.js';
+import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER_COLORS, BIOMES, VERSION, BUILD, HEX_R, F, ECHO, SECTOR_EVENTS, MAPS, MAP_KEYS, ANOMALIES, ANOMALY_KEYS, CONTRACTS } from './config.js';
 import { hexCorners, PIECES, PIECE_KEYS } from './world.js';
 import { fmtMs } from './build.js';
 import { shipPos } from './world.js';
@@ -181,6 +181,7 @@ export class UI {
         <h4>Mode de jeu <small id="cfg-ro">(choisi par l'hôte)</small></h4>
         <div class="seg seg-game" data-cfgs="game"><button data-v="br">Battle royale</button><button data-v="ranked">Classé</button><button data-v="arena">Arène</button><button data-v="sandbox">Bac à sable</button></div>
         <div class="cfg-map"><label>Carte</label><div class="seg seg-map" data-cfgs="map"><button data-v="random">🎲 Au hasard</button>${MAP_KEYS.map((k) => `<button data-v="${k}">${MAPS[k].ico} ${MAPS[k].name}</button>`).join('')}</div></div>
+        <div class="cfg-anom"><label>Anomalie <small class="muted">(règle spéciale de la partie)</small></label><div class="seg seg-map seg-anom" data-cfgs="anom"><button data-v="random">🎲 Au hasard</button><button data-v="none">Aucune</button>${ANOMALY_KEYS.map((k) => `<button data-v="${k}" title="${esc(ANOMALIES[k].desc)}">${ANOMALIES[k].ico} ${ANOMALIES[k].name}</button>`).join('')}</div></div>
         <div class="cfg-sec" data-sec="br">
           <label>Équipes</label><div class="seg" data-cfg="mode"><button data-v="1">Solo</button><button data-v="2">Duo</button><button data-v="3">Trio</button></div>
           <label>Participants (bots en complément) : <b data-of="fill"></b></label><input type="range" min="1" max="32" step="1" data-cfg="fill">
@@ -451,11 +452,12 @@ export class UI {
       sb.style.display = isHost && d.cd == null ? '' : 'none';
     }
     $('#cfg-ro').style.display = isHost ? 'none' : '';
-    $('#btn-cfg').textContent = '⚙ ' + ({ br: 'Battle royale', ranked: 'Classé', arena: `Arène ${s.aSize}v${s.aSize}`, sandbox: 'Bac à sable' })[G] + (G !== 'ranked' && MAPS[s.map] ? ' · ' + MAPS[s.map].name : '');
+    $('#btn-cfg').textContent = '⚙ ' + ({ br: 'Battle royale', ranked: 'Classé', arena: `Arène ${s.aSize}v${s.aSize}`, sandbox: 'Bac à sable' })[G] + (G !== 'ranked' && MAPS[s.map] ? ' · ' + MAPS[s.map].name : '') + (G !== 'ranked' && G !== 'arena' && ANOMALIES[s.anom] ? ' · ' + ANOMALIES[s.anom].ico : '');
     const cfg = $('#lobby-cfg');
     cfg.querySelectorAll('.seg').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', seg.dataset.cfgs ? b.dataset.v === s[seg.dataset.cfgs] : +b.dataset.v === s[seg.dataset.cfg])));
     cfg.querySelectorAll('.cfg-sec').forEach((x) => x.classList.toggle('on', x.dataset.sec === G));
     cfg.querySelector('.cfg-map').classList.toggle('hidden', G === 'ranked'); // en classé : toujours une carte au hasard
+    cfg.querySelector('.cfg-anom').classList.toggle('hidden', G === 'ranked' || G === 'arena'); // classé : anomalie toujours tirée au hasard
     cfg.querySelectorAll('.sb-bots').forEach((x) => x.classList.toggle('hidden', !s.sbBots));
     cfg.querySelectorAll('input[type=range]').forEach((r) => { if (document.activeElement !== r) r.value = s[r.dataset.cfg]; });
     cfg.querySelector('[data-of=fill]').textContent = Math.max(s.fill, d.players.length);
@@ -633,7 +635,7 @@ export class UI {
     const h = document.createElement('div'); h.id = 'hud'; h.dataset.cross = this.settings.crosshair;
     h.innerHTML = `
     <div class="tl"><div class="info"><span class="alive" title="Voyageurs en vie">◉ <b>0</b></span><span class="kills" title="Éliminations">✖ <b>0</b></span></div>
-      <div class="timer"><small></small><b></b></div><div class="team"></div></div>
+      <div class="timer"><small></small><b></b></div><div class="anom"></div><div class="ctr"><div class="ct-h"><span class="ct-i"></span><small>CONTRAT</small><em></em></div><b></b><div class="ct-bar"><i></i></div></div><div class="team"></div></div>
     <div class="compass"><div class="strip"></div><div class="cmarks"></div><div class="needle"></div><div class="hdg"></div></div>
     <div class="hexname"></div>
     <div class="tr"><canvas class="minimap" width="220" height="220"></canvas><div class="feed"></div></div>
@@ -660,7 +662,7 @@ export class UI {
     this.hud = h;
     const big = document.createElement('div'); big.id = 'bigmap';
     big.innerHTML = `<button class="x-close" data-close aria-label="Fermer la carte">✕</button><div class="bm-wrap"><canvas width="900" height="900"></canvas><div class="bm-side"><h3>Carte de l'archipel</h3><div class="legend">
-      <span><i style="background:var(--warn)"></i>Secteur instable</span><span><i style="border:2px solid #ffc24a"></i>Le Cœur</span><span><i class="cy"></i>Courant ascendant</span><span><i class="gd"></i>Reliquaire</span><span>▰ ⛵ ✈ Véhicules</span></div>
+      <span><i style="background:var(--warn)"></i>Secteur instable</span><span><i style="border:2px solid #ffc24a"></i>Le Cœur</span><span><i class="cy"></i>Courant ascendant</span><span><i class="gd"></i>Reliquaire</span><span>▰ ⛵ ✈ Véhicules</span><span>🎯 Prime · 📡 Balise de contrat</span></div>
       <div class="sched"></div><p class="muted">Touche/clique la carte pour poser un repère.</p><button class="btn" data-close>Fermer</button></div></div>`;
     this.root.appendChild(big); this.big = big;
     big.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { if (this.mapOpen) this.toggleMap(this.app.game); }));
@@ -862,6 +864,29 @@ export class UI {
       const el = this.hud.querySelector('.timer'); el.querySelector('small').textContent = ti.label; el.querySelector('b').textContent = txt; el.className = 'timer ' + ti.state;
     });
   }
+  // puce de l'anomalie de la partie (et alerte quand on est soi-même la prime)
+  setAnomaly(k, hunted) {
+    this.set('anom', (k || '') + (hunted ? '!' : ''), () => {
+      const el = this.hud.querySelector('.anom'), A = k && ANOMALIES[k];
+      el.classList.toggle('on', !!A); el.classList.toggle('hunted', !!hunted);
+      if (A) { el.style.setProperty('--ac', A.color); el.innerHTML = `<span>${A.ico}</span><b>${esc(A.name)}</b>${hunted ? '<em>TU ES LA PRIME</em>' : ''}`; el.title = A.desc; }
+    });
+  }
+  // contrat en cours : intitulé, progression, temps restant
+  setContract(c, left, dist) {
+    const el = this.hud.querySelector('.ctr');
+    if (!c) { this.set('ctr', '', () => el.classList.remove('on')); return; }
+    const C = CONTRACTS[c.k], txt = ((c.n > 1 && C.plural) || C.text).replace('N', c.n);
+    const prog = c.k === 'balise' ? `${Math.round(dist)} m` : c.k === 'degats' || c.k === 'route' ? `${Math.floor(c.p)} / ${c.n}` : `${c.p} / ${c.n}`;
+    this.set('ctr', c.k + txt + prog + Math.ceil(left), () => {
+      el.classList.add('on'); el.classList.toggle('late', left < 30);
+      el.querySelector('.ct-i').textContent = C.ico;
+      el.querySelector('em').textContent = fmtTime(Math.ceil(left));
+      el.querySelector('b').innerHTML = `${esc(txt)} <u>${prog}</u>`;
+      el.querySelector('.ct-bar i').style.width = (c.k === 'balise' ? 0 : Math.min(100, c.p / c.n * 100)).toFixed(1) + '%';
+    });
+  }
+  contractPulse() { const el = this.hud.querySelector('.ctr'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
   setTeam(list) {
     const html = list.map((a) => `<div class="mate ${a.st}"><i style="background:${PLAYER_COLORS[a.color]}"></i><span>${esc(a.name)}</span><div><u style="width:${a.st === 'dead' ? 0 : a.hp}%"></u><s style="width:${a.shMax ? a.sh / 125 * 100 : 0}%"></s></div>${a.st === 'echo' ? '<em>ÉCHO</em>' : a.st === 'dead' ? '<em>✖</em>' : ''}</div>`).join('');
     this.set('team', html, (v) => { this.hud.querySelector('.team').innerHTML = v; });
@@ -988,6 +1013,8 @@ export class UI {
     };
     for (const p of g.pings) add(p.x, p.z, p.k === 'enemy' ? 'var(--enemy)' : p.color, p.k === 'wp' ? '⬇' : '◆');
     for (const cr of g.crates.values()) if (cr.relic && !cr.opened) add(cr.d.x, cr.d.z, '#ffc24a', '✦');
+    if (g.ctr && g.ctr.k === 'balise') add(g.ctr.x, g.ctr.z, '#5ef2ff', '📡');
+    if (g.bounty && g.bounty.id !== g.me) { const ba = g.actors.get(g.bounty.id); if (ba && ba.team !== g.myTeam) add(g.bounty.x, g.bounty.z, '#ff5a6e', '🎯'); }
     if (g.schedule && g.phaseIdx.fall >= 1) { const f = g.world.hexes[g.schedule.final]; add(f.cx, f.cz, '#ffc24a', '◇'); }
     this.set('cmarks', out.join(''), (v) => { c.querySelector('.cmarks').innerHTML = v; });
   }
@@ -1052,6 +1079,16 @@ export class UI {
     for (const p of g.pings) dot(p.x, p.z, p.k === 'enemy' ? (PALETTES[this.settings.colorblind] || PALETTES.none).enemy : p.color, big ? 8 : 5, p.k === 'wp' ? '⬇' : '◆');
     for (const id of g.revealed.keys()) { const a = g.actors.get(id); if (a && a.st !== 'dead') dot(a.pos.x, a.pos.z, (PALETTES[this.settings.colorblind] || PALETTES.none).enemy, big ? 7 : 5, '◆'); }
     for (const a of g.actors.values()) if (a.id !== g.me && a.team === g.myTeam && a.st !== 'dead') dot(a.pos.x, a.pos.z, PLAYER_COLORS[a.color], big ? 6 : 4);
+    // repères accrochés au bord de la minicarte quand ils sont hors champ
+    const edge = (x, z, col, r, sym) => {
+      if (big) { dot(x, z, col, r, sym); return; }
+      const c = size / 2, R = c - 14; let dx = ox + x * s - c, dy = oy + z * s - c; const d = Math.hypot(dx, dy);
+      if (d > R) { dx *= R / d; dy *= R / d; }
+      dot((c + dx - ox) / s, (c + dy - oy) / s, col, r, sym);
+    };
+    const B = g.bounty, ba = B && g.actors.get(B.id);
+    if (ba && ba.team !== g.myTeam) edge(B.x, B.z, '#ff5a6e', big ? 9 : 6, '🎯');
+    if (g.ctr && g.ctr.k === 'balise') edge(g.ctr.x, g.ctr.z, '#5ef2ff', big ? 9 : 6, '📡');
     // joueur
     const b = g.body, px = ox + b.x * s, py = oy + b.z * s;
     ctx.save(); ctx.translate(px, py); ctx.rotate(-g.yaw);

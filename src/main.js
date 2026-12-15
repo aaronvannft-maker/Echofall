@@ -16,7 +16,7 @@ import { Server } from './server.js';
 import { LoopbackNet, PeerHost, PeerClient, BCHost, BCClient, makeRoomCode, probeRooms, loadIce } from './net.js';
 import { Game } from './game.js';
 import { World } from './world.js';
-import { MAPS } from './config.js';
+import { MAPS, ANOMALIES } from './config.js';
 import { createSky, createClouds, buildWorldMeshes, createDistantIslands, SUN_DIR, FOG_COLOR, makeShip } from './render.js';
 import { buildWater } from './nature.js';
 import { Post } from './post.js';
@@ -162,7 +162,7 @@ class App {
   }
   settingsChanged() {
     this.saveSettings(); this.audio.applyVolumes(); this.ui.applyStyle(); this.applyPixelRatio();
-    if (this.game) this.game.scene.fog.far = this.settings.viewDist;
+    if (this.game) this.game.setFogDist();
     if (this.input.touch) this.input.touch.applyStyle();
   }
 
@@ -578,6 +578,9 @@ class App {
       // annonce de la carte tirée
       const MP = MAPS[m.map] || MAPS.archipel;
       setTimeout(() => { if (this.game) this.ui.banner(`${MP.ico} ${MP.name.toUpperCase()}`, MP.sub, 'round'); }, 900);
+      // puis l'anomalie de la partie
+      const AN = m.anom && ANOMALIES[m.anom];
+      if (AN) setTimeout(() => { if (this.game) { this.ui.banner(`ANOMALIE · ${AN.ico} ${AN.name.toUpperCase()}`, AN.desc, 'warn'); this.ui.feed(`<b style="color:${AN.color}">${AN.ico} Anomalie : ${AN.name}</b> — ${AN.desc}`); } }, 3700);
       if (this.input.touch) this.input.touch.setVisible(true);
       document.getElementById('btn-endround').style.display = this.isHost && !this.soloQuick ? '' : 'none';
       if (!this.useTouch) { this.input.lock(); setTimeout(() => { if (!this.input.locked && this.game) this.pause(true, true); }, 300); }

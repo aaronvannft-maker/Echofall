@@ -6,7 +6,7 @@ import { World, makeSchedule, shipPath, shipPos, otRadius, TIDE_H, TIDE_R } from
 import { makeBody, stepBody, startGrapple } from './physics.js';
 import {
   P, WEAPONS, WEAPON_IDS, ITEMS, AMMO, RARITY, ARMOR_MAX, GRAPPLE, RESONANCE, ECHO, F, ST_NAMES, PLAYER_COLORS, falloff, HEX_R, HITBOX, BIOMES,
-  SECTOR_EVENTS, LAVA_BOMB, ARENA_RULES, ARENA_OT,
+  SECTOR_EVENTS, LAVA_BOMB, ARENA_RULES, ARENA_OT, ANOMALIES, ANOM, CONTRACTS, CONTRACT,
 } from './config.js';
 import { clamp, lerp, raySphere, angDiff, fmtTime, esc } from './util.js';
 import {
@@ -32,6 +32,7 @@ export class Game {
     this.mode = start.game || 'br'; this.ranked = !!start.ranked; this.opts = start.opts || {};
     this.isBR = this.mode === 'br' || this.mode === 'ranked';
     this.round = start.round || null;
+    this.anom = start.anom || null; this.ctr = start.ctr || null; this.bounty = null; // anomalie de la partie, contrat en cours, prime
     this.world = sharedWorld || new World(start.seed, { arena: this.mode === 'arena', map: start.map });
     this.M = this.world.M; // ambiance de la carte (ciel, lumière, météo)
     this.schedule = this.isBR ? makeSchedule(this.world, start.seed, start.speed) : { final: 0, phases: [], voidStart: Infinity };
@@ -44,10 +45,14 @@ export class Game {
     // --- scène ---
     this.scene = new THREE.Scene();
     this.fogColor = new THREE.Color(this.M.fog);
-    this.scene.fog = new THREE.Fog(this.fogColor.clone(), 70, this.settings.viewDist);
+    // anomalie « Brume épaisse » : brouillard laiteux très proche
+    if (this.anom === 'brume') this.fogColor.lerp(new THREE.Color('#dde2ea'), 0.55);
+    this.setFogDist();
+    this.scene.fog = new THREE.Fog(this.fogColor.clone(), this.fogNear, this.fogFar);
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, innerWidth / innerHeight, 0.08, 1800);
     this.camera.rotation.order = 'YXZ';
     this.sky = createSky(this.M); this.scene.add(this.sky);
+    if (this.anom === 'brume') { const u = this.sky.material.uniforms, fc = this.fogColor.clone().convertLinearToSRGB(); u.cHor.value.copy(fc); u.cLow.value.copy(fc); u.cMid.value.lerp(fc, 0.75); u.cTop.value.lerp(fc, 0.45); u.stars.value = 0; }
     this.clouds = createClouds(q, this.M); this.scene.add(this.clouds);
     this.clouds.material.uniforms.fogCol.value = this.fogColor.clone().convertLinearToSRGB();
     this.scene.add(createDistantIslands(this.seed, this.M));
@@ -112,6 +117,7 @@ export class Game {
     for (const e of start.ev || []) this.world.addEvent(e);
     this.bombs = []; this.dark = 0; this.evSeen = new Set(); this.applyRule(this.round);
     this.builder = new Builder(this); this.builder.add(start.pieces || []);
+    if (this.ctr && this.ctr.k === 'balise') this.placeBeacon(this.ctr); // contrat repris après reconnexion
     this.wash = new THREE.Vector4(0, -999, 0, 0);
 
     // --- joueur local ---
@@ -125,7 +131,7 @@ export class Game {
     this.sendAcc = 0; this.voidSent = false; this.spectate = 0; this.dead = false; this.ended = false;
     this.lastHex = -1; this.phaseIdx = { warn: -1, fall: -1, voidT: false, final: false };
     // statistiques de la manche pour la progression (XP, défis, maîtrise)
-    this.ms = { kills: 0, dmg: 0, head: 0, grapple: 0, pulse: 0, relics: 0, echo: 0, wk: {} }; this.awarded = null;
+    this.ms = { kills: 0, dmg: 0, head: 0, grapple: 0, pulse: 0, relics: 0, echo: 0, ctr: 0, bty: 0, wk: {} }; this.awarded = null;
     this.kills = 0; this.lastHitT = -9; this.aimTarget = null; this.hpView = 100;
     this.myAv = makeAvatar(PLAYER_COLORS[this.meA.color], this.meA.skin ?? this.meA.color, this.meA.glider | 0); this.myAv.group.visible = false; this.scene.add(this.myAv.group);
     this.grapLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#9ff6ff' }));
@@ -202,6 +208,12 @@ export class Game {
       case 'ping': this.onPing(m); break;
       case 'evt': this.onEvent(m.e); break;
       case 'evb': this.onBomb(m); break;
+      case 'bounty': this.onBounty(m); break;
+      case 'bountyk': this.onBountyKill(m); break;
+      case 'feast': this.audio.play('heal'); this.ui.notify('🍖 FESTIN · +50 PV +25 bouclier', 'small', 1.6); this.ui.flash('rgba(120,255,140,0.18)'); break;
+      case 'ctr': this.setContract(m.c, m.exp); break;
+      case 'ctrp': if (this.ctr) { this.ctr.p = m.p; this.ui.contractPulse(); } break;
+      case 'ctrok': this.onContractDone(m); break;
       case 'piece+': this.builder.add(m.l); break;
       case 'piece-': this.builder.remove(m.ids); break;
       case 'racefin': this.builder.onFinish(m); break;
@@ -890,8 +902,69 @@ export class Game {
   // ---------- Règles d'arène ----------
   applyRule(r) {
     this.rule = (r && r.rule) || 'normal';
-    this.world.gravK = this.rule === 'lowgrav' ? 0.38 : 1;
+    this.world.gravK = this.rule === 'lowgrav' ? 0.38 : this.anom === 'lune' ? ANOM.moonG : 1;
+    this.world.spdK = this.anom === 'adrenaline' ? ANOM.speedK : 1;
     this.otWarned = false;
+  }
+  // ---------- Anomalie « Chasseurs de primes » ----------
+  onBounty(m) {
+    const now = performance.now() / 1000, a = m.id && this.actors.get(m.id);
+    const prev = this.bounty && this.bounty.id;
+    this.bounty = a ? { id: m.id, x: m.x, z: m.z, k: m.k, t: now } : null;
+    if (!a || !m.nw || prev === m.id) return;
+    if (m.id === this.me) { this.ui.notify('🎯 TU ES LA PRIME ! Ta position est révélée à tous', 'warn', 3.5); this.audio.play('warn'); }
+    else if (a.team === this.myTeam) this.ui.notify(`🎯 ${esc(a.name)} est la prime : protège-le !`, 'warn', 3);
+    else { this.ui.notify(`🎯 NOUVELLE PRIME : ${esc(a.name)} (${m.k} élim.)`, 'relic', 3); this.audio.play('relic'); }
+    this.ui.feed(`<span style="color:#ff5a6e">🎯 Prime</span> sur <b>${esc(a.name)}</b> · ${m.k} éliminations`);
+  }
+  onBountyKill(m) {
+    const k = this.actors.get(m.k), v = this.actors.get(m.v);
+    if (this.bounty && this.bounty.id === m.v) this.bounty = null;
+    if (m.k === this.me) { this.ms.bty++; this.ui.banner('🎯 PRIME ENCAISSÉE', 'Butin légendaire au sol · Résonance pleine', 'round'); this.audio.play('fusion'); this.input.rumble(0.6, 0.8, 260); }
+    this.ui.feed(`<span style="color:#ff5a6e">🎯</span> ${k ? `<b>${esc(k.name)}</b> encaisse la prime de` : 'Prime perdue :'} <b>${v ? esc(v.name) : '?'}</b>`);
+  }
+  // ---------- Contrats ----------
+  setContract(c, exp) {
+    if (exp && this.ctr) { this.ui.notify(`Contrat expiré : ${this.ctrText(this.ctr)}`, 'small', 2); }
+    this.ctr = c || null;
+    if (this.beacon) { this.beacon.visible = false; }
+    if (!c) return;
+    if (c.k === 'balise') this.placeBeacon(c);
+    const C = CONTRACTS[c.k];
+    this.ui.notify(`📜 NOUVEAU CONTRAT · ${C.ico} ${this.ctrText(c)}`, 'relic', 3);
+    this.audio.play('ui');
+  }
+  ctrText(c) { const C = CONTRACTS[c.k]; return ((c.n > 1 && C.plural) || C.text).replace('N', c.n) + (c.k === 'balise' && this.world.hexes[c.hex] ? ` · ${this.world.hexes[c.hex].name}` : ''); }
+  onContractDone(m) {
+    this.ctr = null; this.ms.ctr++;
+    if (this.beacon) this.beacon.visible = false;
+    const C = CONTRACTS[m.k], tier = ['', 'rare', 'épique', 'légendaire'][m.tier] || 'rare';
+    this.ui.banner(`📜 CONTRAT ${C.name.toUpperCase()} RÉUSSI`, `Récompense ${tier} à tes pieds · +${CONTRACT.xp} XP`, 'round');
+    this.audio.play('fusion'); this.input.rumble(0.4, 0.6, 200);
+    this.fx.spark(this.body.x, this.body.y + 1, this.body.z, RARITY[m.tier].color, 30, 6, 0.8, 2);
+  }
+  // balise du contrat « Éclaireur » : colonne de lumière à rejoindre
+  placeBeacon(c) {
+    if (!this.beacon) {
+      const g = new THREE.Group();
+      // colonne lumineuse visible de très loin (même dans la brume) : cœur vif + halo large
+      const colM = (op) => new THREE.MeshBasicMaterial({ color: '#5ef2ff', transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide, toneMapped: false });
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 160, 12, 1, true).translate(0, 80, 0), colM(0.5)));
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 160, 16, 1, true).translate(0, 80, 0), colM(0.16)));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(CONTRACT.beaconR * 0.55, 0.12, 6, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#5ef2ff', transparent: true, opacity: 0.85, toneMapped: false }));
+      ring.position.y = 0.25; g.add(ring);
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.6, 0), new THREE.MeshBasicMaterial({ color: '#bffaff', toneMapped: false }));
+      core.position.y = 2.2; g.add(core);
+      g.userData = { ring, core };
+      this.beacon = g; this.scene.add(g);
+    }
+    this.beacon.position.set(c.x, c.y, c.z); this.beacon.visible = true;
+  }
+  // distance du brouillard (réglage du joueur, réduite par la brume)
+  setFogDist() {
+    const brume = this.anom === 'brume';
+    this.fogNear = brume ? 4 : 70; this.fogFar = brume ? Math.min(this.settings.viewDist, ANOM.fogFar) : this.settings.viewDist;
+    if (this.scene.fog) { this.scene.fog.near = this.fogNear; this.scene.fog.far = this.fogFar; }
   }
   // ---------- Événements de secteur ----------
   onEvent(e) {
@@ -959,8 +1032,8 @@ export class Game {
       this.scene.fog.color.copy(this.fogColor).lerp(this.nightFog || (this.nightFog = new THREE.Color('#0d0a24')), D * 0.85);
       if (SK > 0 && this.stormCol) this.scene.fog.color.lerp(this.stormCol, SK * 0.9);
       const s3 = 1 - (1 - SK) ** 3; // la visibilité s'effondre vite au cœur de la tempête
-      this.scene.fog.far = Math.min(lerp(this.settings.viewDist, 150, D), lerp(this.settings.viewDist, 34, s3));
-      this.scene.fog.near = lerp(70, 2, s3);
+      this.scene.fog.far = Math.min(lerp(this.fogFar, Math.min(150, this.fogFar), D), lerp(this.fogFar, 34, s3));
+      this.scene.fog.near = lerp(this.fogNear, 2, s3);
       document.body.classList.toggle('blackout', D > 0.45);
     }
     // sources chaudes : vapeur qui s'élève des bassins proches
@@ -1757,6 +1830,9 @@ export class Game {
     ui.setUse(this.use ? `${ITEMS[this.use.key].name}` : ws.reload > 0 ? 'Rechargement' : null, this.use ? this.use.t / this.use.dur : ws.reload > 0 ? 1 - ws.reload / ws.reloadMax : 0);
     const ti = this.timerInfo(t);
     ui.setInfo(this.alive || 0, this.kills, ti, this.teamMode);
+    ui.setAnomaly(this.anom, this.bounty && this.bounty.id === this.me);
+    ui.setContract(this.ctr, this.ctr ? Math.max(0, this.ctr.until - this.time()) : 0, this.ctr && this.ctr.k === 'balise' ? Math.hypot(this.ctr.x - this.body.x, this.ctr.z - this.body.z) : 0);
+    if (this.beacon && this.beacon.visible) { const u = this.beacon.userData, tt = performance.now() / 1000; u.core.rotation.y = tt * 2; u.core.position.y = 2.2 + Math.sin(tt * 2.5) * 0.3; u.ring.scale.setScalar(1 + 0.12 * Math.sin(tt * 4)); }
     if (me.st === 'echo') ui.setEcho(Math.max(0, (this.echoUntil || 0) - t), ECHO.shards - [...this.shards.values()].filter((s) => s.d.owner === this.me).length);
     else ui.setEcho(null);
     if (this.hudAcc > 0.1) {
@@ -1796,6 +1872,18 @@ export class Game {
       if (!c.relic || c.opened) continue;
       const p = proj(c.d.x, c.mesh.position.y + 2, c.d.z);
       if (p) marks.push({ key: 'rl' + c.d.id, ...p, cls: 'relic', html: `<span>✦</span><small>${Math.round(Math.hypot(c.d.x - b.x, c.d.z - b.z))} m</small>`, color: '#ffc24a' });
+    }
+    // prime : dernière position révélée (toutes les 5 s)
+    const B = this.bounty, ba = B && this.actors.get(B.id);
+    if (ba && ba.team !== this.myTeam) {
+      if (B.y == null) { const gy = this.world.groundAt(B.x, B.z); B.y = Number.isFinite(gy) && gy > -1e9 ? gy : ba.pos.y; }
+      const p = proj(B.x, B.y + 3.2, B.z);
+      if (p) marks.push({ key: 'bty', ...p, cls: 'bounty', html: `<span>🎯</span><b>${esc(ba.name)}</b><small>${Math.round(Math.hypot(B.x - b.x, B.z - b.z))} m</small>`, color: '#ff5a6e' });
+    }
+    // contrat « Éclaireur » : la balise à rejoindre
+    if (this.ctr && this.ctr.k === 'balise') {
+      const c = this.ctr, p = proj(c.x, c.y + 4.5, c.z);
+      if (p) marks.push({ key: 'bcn', ...p, cls: 'beacon', html: `<span>📡</span><small>${Math.round(Math.hypot(c.x - b.x, c.z - b.z))} m</small>`, color: '#5ef2ff' });
     }
     ui.setMarkers(marks);
   }

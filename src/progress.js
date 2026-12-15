@@ -126,11 +126,13 @@ export class Progress {
     add(`Tirs à la tête ×${m.head}`, m.head * 4);
     add(`Retour d'Écho ×${m.echo}`, m.echo * 60);
     add(`Reliquaires ×${m.relics}`, m.relics * 40);
+    add(`Contrats réussis ×${m.ctr || 0}`, (m.ctr || 0) * 70);
+    add(`Primes encaissées ×${m.bty || 0}`, (m.bty || 0) * 120);
     const today = dayKey();
     if (p.lastDay !== today) { add('Première manche du jour', 150); p.lastDay = today; }
     // stats de carrière
     s.matches++; if (br) { if (place === 1) s.wins++; if (place <= 3) s.top3++; if (place <= 10) s.top10++; }
-    s.kills += m.kills; s.dmg += Math.round(m.dmg); s.head += m.head; s.grapple += m.grapple; s.pulse += m.pulse; s.relics += m.relics; s.echo += m.echo; s.seconds += Math.round(m.seconds);
+    s.kills += m.kills; s.dmg += Math.round(m.dmg); s.head += m.head; s.grapple += m.grapple; s.pulse += m.pulse; s.relics += m.relics; s.echo += m.echo; s.contracts = (s.contracts || 0) + (m.ctr || 0); s.bounties = (s.bounties || 0) + (m.bty || 0); s.seconds += Math.round(m.seconds);
     s.bestKills = Math.max(s.bestKills, m.kills); if (br) s.bestPlace = s.bestPlace ? Math.min(s.bestPlace, place) : place;
     const masteryUp = [];
     for (const [k, v] of Object.entries(m.wk || {})) {
