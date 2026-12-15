@@ -1,5 +1,5 @@
 // Serveur autoritaire (s'exécute chez l'hôte). Gère salon, partie, bots, butin, dégâts.
-import { World, makeSchedule, shipPath, shipPos, hexNorm, otRadius } from './world.js';
+import { World, makeSchedule, shipPath, shipPos, hexNorm, otRadius, PIECES, PIECE_MAX } from './world.js';
 import { RNG, clamp, r2, angDiff } from './util.js';
 import { makeBody, stepBody } from './physics.js';
 import { VEH, newVehicle, waterSurface } from './vehicles.js';
@@ -199,6 +199,7 @@ export class Server {
     this.arena = null; this.world.gravK = 1;
     // événements de secteur : le premier après la phase de largage, puis un toutes les 1 à 2 minutes
     this.events = []; this.bombs = []; this.evId = 1; this.evN = 0;
+    this.pieces = new Map(); this.pieceId = 1; this.raceBest = null; // constructions du bac à sable créatif
     this.evKinds = this.rng.shuffle(Object.keys(SECTOR_EVENTS));
     this.evNext = G === 'arena' ? Infinity : (G === 'sandbox' ? 45 : 100 * this.speed);
     if (G === 'arena') { this.arena = { round: 0, score: [0, 0, 0], need: Math.ceil(S.rounds / 2), max: S.rounds, liveAt: 0, nextAt: 0, endAt: 0 }; this.startRound(); }
@@ -309,7 +310,7 @@ export class Server {
     const S = this.settings, a = this.actors.get(c.actor);
     this.send(c.cid, { t: 'start', seed: this.seed, speed: this.speed, mode: this.game === 'sandbox' ? 1 : this.game === 'arena' ? S.aSize : S.mode, me: c.actor, actors: this.actorInfo, loot: [...this.loot.values()], time: this.time || 0,
       game: this.game, ranked: this.ranked, opts: { names: this.game === 'sandbox' ? S.names : 0, creative: this.game === 'sandbox' ? S.creative : 0 },
-      spawn: this.arena && a ? a.spawn : null, round: this.arena ? this.roundInfo() : null, veh: [...this.vehicles.values()].map((v) => this.vehInfo(v)), ev: this.events || [] });
+      spawn: this.arena && a ? a.spawn : null, round: this.arena ? this.roundInfo() : null, veh: [...this.vehicles.values()].map((v) => this.vehInfo(v)), ev: this.events || [], pieces: [...(this.pieces || new Map()).values()] });
   }
 
   // ---------- Butin ----------
@@ -478,6 +479,40 @@ export class Server {
         else if (m.k === 'r') items.push({ k: 'r', key: 'plaque', rar });
         else if (m.k === 'v' && VEH[m.key]) { const d = VEH[m.key].r + (m.key === 'heli' ? 6 : 3.5); this.spawnVehicle(m.key, a.x - Math.sin(a.yaw) * d, a.z - Math.cos(a.yaw) * d, a.yaw); return; }
         if (items.length) this.spawnAround(items, a.x - Math.sin(a.yaw) * 1.6, a.y, a.z - Math.cos(a.yaw) * 1.6, true);
+        break;
+      }
+      // ---------- Constructions (bac à sable créatif) ----------
+      case 'build': case 'buildN': {
+        if (this.game !== 'sandbox' || !this.settings.creative) return;
+        const list = m.t === 'build' ? [m] : Array.isArray(m.l) ? m.l.slice(0, 200) : [];
+        const now = Date.now(); if (m.t === 'build' && now - (a.buildT || 0) < 60) return; a.buildT = now;
+        const b = this.world.bounds, out = [];
+        let gn = Math.max(-1, ...[...this.pieces.values()].filter((p) => p.k === 'gate').map((p) => p.n));
+        const gates = list.filter((q) => q && q.k === 'gate').sort((p, q) => (p.n | 0) - (q.n | 0));
+        for (const q of list) {
+          if (!q || !PIECES[q.k] || this.pieces.size >= PIECE_MAX) continue;
+          const x = +q.x, y = +q.y, z = +q.z;
+          if (![x, y, z].every(Number.isFinite) || x < b.minX - 20 || x > b.maxX + 20 || z < b.minZ - 20 || z > b.maxZ + 20 || y < -60 || y > 400) continue;
+          const p = { id: this.pieceId++, k: q.k, x: r2(x), y: r2(y), z: r2(z), r: (q.r | 0) & 3, o: a.id };
+          if (p.k === 'gate') p.n = gn + 1 + gates.indexOf(q);
+          if (!this.world.addPiece(p)) continue;
+          this.pieces.set(p.id, p); out.push(p);
+        }
+        if (out.length) this.broadcast({ t: 'piece+', l: out });
+        break;
+      }
+      case 'unbuild': case 'clearb': {
+        if (this.game !== 'sandbox' || !this.settings.creative) return;
+        const ids = m.t === 'unbuild' ? [m.id] : [...this.pieces.values()].filter((p) => p.o === a.id || (m.all && c.cid === this.hostCid)).map((p) => p.id);
+        const gone = ids.filter((id) => this.pieces.delete(id) && (this.world.removePiece(id), true));
+        if (gone.length) this.broadcast({ t: 'piece-', ids: gone });
+        break;
+      }
+      case 'race': { // tour de circuit terminé : record de la partie
+        if (this.game !== 'sandbox') return;
+        const ms = Math.round(+m.ms); if (!(ms >= 1500 && ms < 3.6e6)) return;
+        const rec = !this.raceBest || ms < this.raceBest.ms; if (rec) this.raceBest = { ms, name: a.name };
+        this.broadcast({ t: 'racefin', id: a.id, ms, rec, best: this.raceBest.ms, bestN: this.raceBest.name });
         break;
       }
       case 'ping':

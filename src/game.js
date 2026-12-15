@@ -17,6 +17,7 @@ import { Grass, buildWater, Motes } from './nature.js';
 import { FIRE_MAT } from './render.js';
 import { EMOTES } from './assets.js';
 import { Effects } from './effects.js';
+import { Builder } from './build.js';
 import { PALETTES } from './settings.js';
 import { VEH, newVehicle, stepVehicle, makeVehicleMesh, poseVehicleMesh, seatPos, exitPos, restY, waterSurface } from './vehicles.js';
 
@@ -104,6 +105,7 @@ export class Game {
     // événements de secteur et règles d'arène
     for (const e of start.ev || []) this.world.addEvent(e);
     this.bombs = []; this.dark = 0; this.evSeen = new Set(); this.applyRule(this.round);
+    this.builder = new Builder(this); this.builder.add(start.pieces || []);
     this.wash = new THREE.Vector4(0, -999, 0, 0);
 
     // --- joueur local ---
@@ -194,6 +196,9 @@ export class Game {
       case 'ping': this.onPing(m); break;
       case 'evt': this.onEvent(m.e); break;
       case 'evb': this.onBomb(m); break;
+      case 'piece+': this.builder.add(m.l); break;
+      case 'piece-': this.builder.remove(m.ids); break;
+      case 'racefin': this.builder.onFinish(m); break;
       case 'emote': { const a = m.id !== this.me && this.actors.get(m.id); if (a && a.av.playEmote && a.st !== 'dead') a.av.playEmote(m.k); break; }
       case 'end': this.onEnd(m); break;
       case 'spawn': this.applySpawn(m); break;
@@ -1064,11 +1069,12 @@ export class Game {
     if (I.hit('inventory') && !this.ui.mapOpen && !this.ui.creOpen) this.ui.toggleInv(this);
     if (I.hit('creative') && this.opts.creative && !this.ui.mapOpen && !this.ui.invOpen) this.ui.toggleCreative(this);
     if (I.hit('emote') && !this.ui.mapOpen && !this.ui.invOpen && !this.ui.creOpen && (this.ui.emoOpen || this.canEmote())) this.ui.toggleEmotes(this);
-    if (I.hit('pause')) { if (this.ui.mapOpen) this.ui.toggleMap(this); else if (this.ui.invOpen) this.ui.toggleInv(this); else if (this.ui.creOpen) this.ui.toggleCreative(this); else if (this.ui.emoOpen) this.ui.toggleEmotes(this); else this.app.pause(true); }
+    if (I.hit('pause')) { if (this.ui.mapOpen) this.ui.toggleMap(this); else if (this.ui.invOpen) this.ui.toggleInv(this); else if (this.ui.creOpen) this.ui.toggleCreative(this); else if (this.ui.emoOpen) this.ui.toggleEmotes(this); else if (this.builder.tool) this.builder.setTool(null); else this.app.pause(true); }
     if (this.emo) { // une émote s'arrête dès qu'on bouge, saute, tire ou vise
       const mv = I.move();
       if (Math.hypot(mv.x, mv.y) > 0.25 || I.hit('jump') || I.down('fire') || I.hit('ads') || I.hit('crouch') || I.hit('interact') || me.st !== 'alive' || this.veh || b.mode !== 'walk' || !this.myAv.emoting) this.endEmote();
     }
+    this.builder.update(dt, t, I, uiBlock);
 
     // --- regard ---
     const W = WEAPONS[this.activeKey()];
@@ -1129,7 +1135,7 @@ export class Game {
     if (S.crouchToggle) { if (I.hit('crouch')) I.toggles.crouch = !I.toggles.crouch; crouch = I.toggles.crouch; if (I.hit('jump')) I.toggles.crouch = false; }
     const adsWanted = S.adsHold ? I.down('ads') : (I.hit('ads') ? (I.toggles.ads = !I.toggles.ads) : I.toggles.ads);
     const key = this.activeKey(), W = WEAPONS[key];
-    const canAct = alive && !uiBlock && (b.mode === 'walk' || b.mode === 'grapple');
+    const canAct = alive && !uiBlock && !this.builder.tool && (b.mode === 'walk' || b.mode === 'grapple');
     const adsOn = canAct && adsWanted && ws.reload <= 0 && ws.swap <= 0 && !W.melee && !this.use;
     if (adsOn || ws.reload > 0 || this.use) sprint = sprint && !adsOn && !this.use;
     const inp = { mx: uiBlock ? 0 : mv.x, mz: uiBlock ? 0 : mv.y, sprint: sprint && !adsOn, crouch: !uiBlock && (echo ? I.down('echoDown') : crouch), jump: !uiBlock && I.hit('jump'), jumpHeld: !uiBlock && (echo ? I.down('echoUp') : I.down('jump')), speedMul: W.move * (adsOn ? 0.62 : 1) * (this.use ? 0.5 : 1) };
@@ -1788,7 +1794,7 @@ export class Game {
   }
   dispose() {
     if (!this.awarded) { try { const r = this.finishMatch(null); if (r) this.app.pendingAward = r; } catch (e) { console.error(e); } }
-    this.fx.dispose(); document.body.classList.remove('blackout');
+    this.fx.dispose(); document.body.classList.remove('blackout'); this.builder.dispose();
     for (const b of this.bombs || []) b.ring.material.dispose();
     if (this.otWall) this.otWall.material.dispose();
     this.grass.dispose(); if (this.motes) this.motes.dispose();

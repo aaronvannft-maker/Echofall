@@ -1,9 +1,37 @@
 // Génération procédurale de l'archipel + collisions + calendrier de La Chute
 import { HEX_R, GRID_RADIUS, BIOMES, HEX_NAMES, SHIP, COLLAPSE_PLAN, VOID_START } from './config.js';
 import { RNG, makeNoise, rayAABB } from './util.js';
-export const TIDE_H = 1.0, TIDE_R = 0.28;
+export const TIDE_H = 1.0, TIDE_R = 0.28; // marée haute : l'eau monte d'1 m et déborde sur la plage
+// ---------- Constructions du bac à sable créatif ----------
+// w : largeur, h : hauteur, d : profondeur (avant rotation). r : rotation par quarts de tour. La rampe monte vers l'avant (-Z local).
+export const PIECES = {
+  wall: { name: 'Mur', ico: '▮', w: 4, h: 3, d: 0.4 },
+  floor: { name: 'Plateforme', ico: '▬', w: 4, h: 0.3, d: 4 },
+  ramp: { name: 'Rampe', ico: '◢', w: 4, h: 3, d: 6 },
+  boost: { name: 'Tremplin turbo', ico: '»', w: 3.4, h: 0.1, d: 6.5 },
+  gate: { name: 'Porte de course', ico: '⛩', w: 7, h: 4.6, d: 0.6 },
+};
+export const PIECE_KEYS = Object.keys(PIECES);
+export const PIECE_MAX = 400;
+// hauteur du dessus d'une rampe en (x, z), ou null hors de son emprise
+export function rampTop(c, x, z, m = 0) {
+  const dx = x - c.x, dz = z - c.z, u = dx * c.fx + dz * c.fz, v = dx * c.fz - dz * c.fx;
+  if (Math.abs(v) > c.hw + m || Math.abs(u) > c.hl + m) return null;
+  const t = Math.max(0, Math.min(1, (u + c.hl) / (2 * c.hl)));
+  return c.minY + (c.maxY - c.minY) * t;
+}
+// rayon contre une rampe : entrée dans sa boîte puis marche jusqu'à passer sous la pente
+function rayRamp(c, o, ox, oy, oz, dx, dy, dz, max) {
+  const t0 = rayAABB(ox, oy, oz, dx, dy, dz, c.minX, c.minY + o, c.minZ, c.maxX, c.maxY + o, c.maxZ);
+  if (!(t0 < max)) return Infinity;
+  for (let s = t0; s < Math.min(max, t0 + 9); s += 0.2) {
+    const tp = rampTop(c, ox + dx * s, oz + dz * s, 0.02);
+    if (tp != null && oy + dy * s - o <= tp + 0.02) return s;
+  }
+  return Infinity;
+}
 // rayon de la zone de prolongation de l'arène à l'instant t (Infinity avant la prolongation)
-export function otRadius(ot, t, O) { if (!ot || t < ot) return Infinity; const k = Math.min(1, (t - ot) / O.dur); return O.r0 + (O.r1 - O.r0) * (1 - (1 - k) * (1 - k)); } // marée haute : l'eau monte d'1 m et déborde sur la plage
+export function otRadius(ot, t, O) { if (!ot || t < ot) return Infinity; const k = Math.min(1, (t - ot) / O.dur); return O.r0 + (O.r1 - O.r0) * (1 - (1 - k) * (1 - k)); }
 
 const SQ3 = Math.sqrt(3);
 export const INR = HEX_R * SQ3 / 2;
@@ -64,7 +92,7 @@ export class World {
     for (const h of this.hexes) { h.baseL = this.baseH(h.cx, h.cz); h.snowY = h.baseL + 17; }
     this.fgrid = new Map(); // éléments qui modèlent le terrain (bassins, terrassements), par cellule
     this.ponds = []; this.sites = this.hexes.map(() => []); this.vehicleSpots = [];
-    this.events = []; this.now = 0; this.gravK = 1; // événements de secteur et règle de gravité (arène)
+    this.events = []; this.now = 0; this.gravK = 1; this.pieces = new Map(); this.pieceCols = new Map(); // événements de secteur et règle de gravité (arène)
     this._genPonds();
     this._planSites();
     this._buildHeights();
@@ -278,13 +306,7 @@ export class World {
   // ---------- Collisions ----------
   _addCol(c) {
     this.colliders.push(c);
-    const minX = c.type === 'box' ? c.minX : c.x - c.r, maxX = c.type === 'box' ? c.maxX : c.x + c.r;
-    const minZ = c.type === 'box' ? c.minZ : c.z - c.r, maxZ = c.type === 'box' ? c.maxZ : c.z + c.r;
-    for (let ix = Math.floor(minX / CELL); ix <= Math.floor(maxX / CELL); ix++)
-      for (let iz = Math.floor(minZ / CELL); iz <= Math.floor(maxZ / CELL); iz++) {
-        const k = (ix + 512) * 1024 + (iz + 512);
-        let l = this.grid.get(k); if (!l) { l = []; this.grid.set(k, l); } l.push(c);
-      }
+    this._cells(c, (k) => { let l = this.grid.get(k); if (!l) { l = []; this.grid.set(k, l); } l.push(c); });
   }
   query(x, z, rad) {
     const st = ++this._stamp, out = this._q; out.length = 0;
@@ -298,6 +320,41 @@ export class World {
         }
       }
     return out;
+  }
+  _cells(c, f) {
+    const minX = c.type === 'box' || c.type === 'ramp' ? c.minX : c.x - c.r, maxX = c.type === 'box' || c.type === 'ramp' ? c.maxX : c.x + c.r;
+    const minZ = c.type === 'box' || c.type === 'ramp' ? c.minZ : c.z - c.r, maxZ = c.type === 'box' || c.type === 'ramp' ? c.maxZ : c.z + c.r;
+    for (let ix = Math.floor(minX / CELL); ix <= Math.floor(maxX / CELL); ix++)
+      for (let iz = Math.floor(minZ / CELL); iz <= Math.floor(maxZ / CELL); iz++) f((ix + 512) * 1024 + (iz + 512));
+  }
+  _removeCol(c) {
+    const i = this.colliders.indexOf(c); if (i >= 0) this.colliders.splice(i, 1);
+    this._cells(c, (k) => { const l = this.grid.get(k); if (l) { const j = l.indexOf(c); if (j >= 0) l.splice(j, 1); } });
+  }
+  // ---------- Constructions (bac à sable) : partagées hôte / clients, ajoutées une seule fois par id ----------
+  pieceBox(p) {
+    const P = PIECES[p.k], odd = (p.r & 1) === 1, W = odd ? P.d : P.w, D = odd ? P.w : P.d;
+    return { minX: p.x - W / 2, maxX: p.x + W / 2, minZ: p.z - D / 2, maxZ: p.z + D / 2, minY: p.y, maxY: p.y + P.h };
+  }
+  addPiece(p) {
+    if (!PIECES[p.k] || this.pieces.has(p.id)) return false;
+    const hx = this.hexAt(p.x, p.z); if (!hx) return false;
+    const P = PIECES[p.k], b = this.pieceBox(p), cols = [], yaw = (p.r & 3) * Math.PI / 2;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    if (p.k === 'wall' || p.k === 'floor') cols.push({ type: 'box', ...b, hex: hx.i });
+    else if (p.k === 'ramp') cols.push({ type: 'ramp', ...b, x: p.x, z: p.z, fx, fz, hl: P.d / 2, hw: P.w / 2, hex: hx.i });
+    else if (p.k === 'gate') for (const s of [-1, 1]) cols.push({ type: 'cyl', x: p.x - fz * s * (P.w / 2 - 0.3), z: p.z + fx * s * (P.w / 2 - 0.3), r: 0.35, minY: p.y - 0.5, maxY: p.y + P.h, hex: hx.i });
+    else if (p.k === 'boost') this.boostPads.push({ x: p.x, z: p.z, y: p.y, ry: yaw, hex: hx.i, piece: p.id });
+    for (const c of cols) this._addCol(c);
+    this.pieces.set(p.id, { ...p, hex: hx.i }); this.pieceCols.set(p.id, cols);
+    return true;
+  }
+  removePiece(id) {
+    const p = this.pieces.get(id); if (!p) return null;
+    for (const c of this.pieceCols.get(id) || []) this._removeCol(c);
+    if (p.k === 'boost') this.boostPads = this.boostPads.filter((b) => b.piece !== id);
+    this.pieces.delete(id); this.pieceCols.delete(id);
+    return p;
   }
   // rayon contre le monde (décor + terrain). dir normalisée. Renvoie distance (ou max)
   raycast(ox, oy, oz, dx, dy, dz, max, colOnly = false) {
@@ -313,6 +370,7 @@ export class World {
           const hx = this.hexes[c.hex]; if (hx.state === 'gone') continue;
           const o = hx.offsetY; let t;
           if (c.type === 'box') t = rayAABB(ox, oy, oz, dx, dy, dz, c.minX, c.minY + o, c.minZ, c.maxX, c.maxY + o, c.maxZ);
+          else if (c.type === 'ramp') t = rayRamp(c, o, ox, oy, oz, dx, dy, dz, best);
           else t = rayAABB(ox, oy, oz, dx, dy, dz, c.x - c.r, c.minY + o, c.z - c.r, c.x + c.r, c.maxY + o, c.z + c.r);
           if (t < best) best = t;
         }

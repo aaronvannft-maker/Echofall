@@ -637,3 +637,23 @@ body.blackout #hud::before { content: ''; position: absolute; inset: 0; pointer-
 body.rm.blackout #hud::before { animation: none; }
 #hud .banner.warn { background: linear-gradient(180deg, #ffb35a, #d4521a); }
 #hud .banner.warn small { color: #fff; }
+
+/* ---------- Bac à sable : construction et circuits ---------- */
+.cre-it.bld { --rc: #7af0ff; }
+.cre-it.bld span { font-size: 22px; color: #7af0ff; }
+.cre-share { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 4px; }
+.cre-share input { flex: 1 1 200px; min-width: 0; padding: 8px 12px; border-radius: 12px; border: 3px solid var(--line); background: rgba(14,6,36,.6); color: #fff; font: 600 13px var(--font); }
+#hud .build-hint { position: absolute; left: 50%; bottom: calc(118px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%) translateY(20px); opacity: 0; pointer-events: none;
+  display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 16px; border-radius: 16px; background: linear-gradient(180deg, var(--p1), var(--p2)); border: 3px solid var(--edge);
+  box-shadow: 0 5px 0 var(--ink), var(--sh-in); color: #fff; font-weight: 600; font-size: 13px; white-space: nowrap; transition: opacity .2s, transform .25s var(--pop); }
+#hud .build-hint.on { opacity: 1; transform: translateX(-50%); pointer-events: auto; }
+#hud .build-hint b { font: 400 17px var(--font-d); color: #7af0ff; text-shadow: 0 2px 0 var(--ink); }
+#hud .build-hint kbd { display: inline-block; min-width: 20px; padding: 0 6px; margin: 0 2px 0 6px; border-radius: 7px; background: #fff; color: var(--ink); font: 700 12px var(--font); box-shadow: 0 2px 0 var(--ink); }
+#hud.building .cross { --cross: #7af0ff; }
+#hud .race { position: absolute; left: 50%; top: calc(92px + env(safe-area-inset-top, 0px)); transform: translateX(-50%) scale(.6); opacity: 0; pointer-events: none; text-align: center;
+  padding: 6px 18px 8px; border-radius: 16px; background: linear-gradient(180deg, #2a1d5e, #170f3a); border: 3px solid var(--gold); box-shadow: 0 5px 0 var(--ink); color: #fff; transition: opacity .2s, transform .3s var(--pop); }
+#hud .race.on { opacity: 1; transform: translateX(-50%); }
+#hud .race b { display: block; font: 400 30px var(--font-d); letter-spacing: .03em; text-shadow: 0 3px 0 var(--ink); font-variant-numeric: tabular-nums; }
+#hud .race small { display: block; font-weight: 700; font-size: 11px; letter-spacing: .1em; color: var(--gold); }
+@media (max-width: 760px) { #hud .build-hint span { display: none; } }
+#hud.creative .race { top: calc(112px + env(safe-area-inset-top, 0px)); }

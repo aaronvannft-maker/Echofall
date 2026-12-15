@@ -3,7 +3,8 @@ import { SKINS, RARITIES, skinById } from './skins.js';
 import { GLIDERS, GLOVES } from './gear.js';
 import { TITLES, MASTERY, masteryOf, xpToNext } from './progress.js';
 import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER_COLORS, BIOMES, VERSION, BUILD, HEX_R, F, ECHO, SECTOR_EVENTS } from './config.js';
-import { hexCorners } from './world.js';
+import { hexCorners, PIECES, PIECE_KEYS } from './world.js';
+import { fmtMs } from './build.js';
 import { shipPos } from './world.js';
 import { esc, fmtTime, clamp } from './util.js';
 import { EMOTES, EMOTE_KEYS } from './assets.js';
@@ -622,7 +623,7 @@ export class UI {
     <div class="br"><div class="weps"></div><div class="ammo"></div></div>
     <div class="dirs"></div><div class="svz"></div><div class="marks"></div><div class="nums"></div>
     <div class="flash"></div><div class="scope"><div></div></div><div class="echo-ov"><div class="echo-box"><b>ÉCHO</b><span class="et"></span><span class="es"></span></div></div>
-    <div class="spect"></div><div class="banner"></div><div class="killcam"></div><div class="speedl"></div><div class="cine"><b></b><small></small></div><button class="cre-btn" title="Mode créatif">✦ Créatif</button>
+    <div class="spect"></div><div class="banner"></div><div class="killcam"></div><div class="speedl"></div><div class="cine"><b></b><small></small></div><div class="build-hint"></div><div class="race"></div><button class="cre-btn" title="Mode créatif">✦ Créatif</button>
     <div class="fps"></div>`;
     this.root.appendChild(h);
     this.hud = h;
@@ -671,6 +672,25 @@ export class UI {
     void el.offsetWidth; el.classList.add('on');
     clearTimeout(this._bannerT); this._bannerT = setTimeout(() => el.classList.remove('on'), 2600);
   }
+  keyName(a) { return this.app.input.lastDevice === 'pad' ? this.app.input.padLabel(this.app.input.padIdx(a)) : this.app.input.keyLabel(this.settings.binds[a]); }
+  // Mode construction : rappel des commandes (et bouton pour quitter, utile au tactile)
+  buildHint(P, g) {
+    const el = this.hud.querySelector('.build-hint');
+    if (!P) { el.classList.remove('on'); el.innerHTML = ''; this.hud.classList.remove('building'); return; }
+    const touch = this.app.input.lastDevice === 'touch';
+    el.innerHTML = `<b>${P.ico} ${esc(P.name)}</b><span>${touch ? 'Tir : poser · Rech. : tourner · Viser : supprimer' : `<kbd>${esc(this.keyName('fire'))}</kbd> poser <kbd>${esc(this.keyName('reload'))}</kbd> tourner <kbd>${esc(this.keyName('ads'))}</kbd> supprimer`}</span><button class="btn small" data-bq>Quitter</button>`;
+    el.querySelector('[data-bq]').addEventListener('click', (e) => { e.stopPropagation(); if (g) g.builder.setTool(null); });
+    el.classList.add('on'); this.hud.classList.add('building');
+  }
+  // Chrono du circuit
+  raceHud(d) {
+    const el = this.hud && this.hud.querySelector('.race'); if (!el) return;
+    if (!d) { if (el.classList.contains('on')) { el.classList.remove('on'); this._raceK = ''; } return; }
+    el.classList.add('on');
+    const k = `${Math.floor(d.t / 100)}|${d.cp}|${d.best}`;
+    if (k === this._raceK) return; this._raceK = k;
+    el.innerHTML = `<small>🏁 ${d.n ? `PORTE ${d.cp}/${d.n}` : 'TOUR'}</small><b>${fmtMs(d.t)}</b>${d.best ? `<small>record ${fmtMs(d.best)}</small>` : d.last ? `<small>dernier ${fmtMs(d.last)}</small>` : ''}`;
+  }
   // ---------- Roue des émotes ----------
   toggleEmotes(g) {
     if (!g) return;
@@ -708,13 +728,32 @@ export class UI {
       <div class="seg cre-rar">${RARITY.map((r, i) => `<button class="${i === rar ? 'on' : ''}" data-rar="${i}" style="--rc:${r.color}">${r.name}</button>`).join('')}</div>
       <h4>Armes</h4><div class="cre-grid">${WEAPON_KEYS.map((k) => `<button class="cre-it" data-k="w" data-key="${k}" style="--rc:${RARITY[rar].color}"><b>${WEAPONS[k].name}</b><small>${WEAPONS[k].cls}</small></button>`).join('')}</div>
       <h4>Véhicules</h4><div class="cre-grid">${VEH.map(([k, n, ic]) => `<button class="cre-it" data-k="v" data-key="${k}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div>
+      <h4>Construction et circuits</h4><p class="muted small">Choisis une pièce puis vise : ${this.app.input.lastDevice === 'touch' ? 'Tir pour poser, Rech. pour tourner, Viser pour supprimer' : `${this.keyName('fire')} pour poser, ${this.keyName('reload')} pour tourner, ${this.keyName('ads')} pour supprimer`}. Les portes forment un circuit : la première est le départ, passe-les dans l'ordre pour faire un tour chronométré.</p>
+      <div class="cre-grid">${PIECE_KEYS.map((k) => `<button class="cre-it bld" data-k="b" data-key="${k}"><span>${PIECES[k].ico}</span><b>${PIECES[k].name}</b></button>`).join('')}</div>
+      <div class="cre-share"><button class="btn small" data-share="copy">Copier le code du circuit</button><input id="cre-code" placeholder="Colle un code EFC1-… ici" maxlength="4000" autocomplete="off" spellcheck="false"><button class="btn small primary" data-share="paste">Construire ici</button><button class="btn small danger" data-share="clear">Effacer mes pièces</button></div>
+      <p class="muted small cre-count">${g.world.pieces.size} pièce(s) posée(s) · le code reprend le circuit autour de toi, orienté comme toi.</p>
       <h4>Munitions, soins et armure</h4><div class="cre-grid">${Object.keys(AMMO).map((k) => `<button class="cre-it" data-k="a" data-key="${k}"><span style="color:${AMMO[k].color}">■</span><b>${AMMO[k].short}</b></button>`).join('')}
         ${ITEM_KEYS.map((k) => `<button class="cre-it" data-k="i" data-key="${k}"><span style="color:${ITEMS[k].color}">${ITEMS[k].icon}</span><b>${ITEMS[k].name}</b></button>`).join('')}
         <button class="cre-it" data-k="r" data-key="plaque" style="--rc:${RARITY[rar].color}"><span style="color:${RARITY[rar].color}">⬢</span><b>Plaque ${RARITY[rar].name}</b></button></div>
       <div class="row"><button class="btn primary" data-close>Fermer</button></div></div>`;
     this.cre.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { if (this.creOpen) this.toggleCreative(g); }));
     this.cre.querySelectorAll('[data-rar]').forEach((b) => b.addEventListener('click', () => { this.creRar = +b.dataset.rar; this.click(); this.renderCreative(g); }));
+    this.cre.querySelectorAll('[data-share]').forEach((b) => b.addEventListener('click', async () => {
+      this.click();
+      const inp = this.cre.querySelector('#cre-code'), act = b.dataset.share;
+      if (act === 'copy') {
+        const code = g.builder.exportCode();
+        if (!code) { this.notify('Aucune pièce à partager', 'small', 2); return; }
+        inp.value = code; inp.select();
+        try { await navigator.clipboard.writeText(code); this.notify('Code du circuit copié !', 'small', 2); } catch (e) { this.notify('Code affiché : copie-le à la main', 'small', 2.5); }
+      } else if (act === 'paste') {
+        const n = g.builder.importCode(inp.value);
+        this.notify(n ? `${n} pièce(s) construite(s) autour de toi` : 'Code invalide', 'small', 2.5);
+        if (n) this.toggleCreative(g);
+      } else if (act === 'clear') g.net.send({ t: 'clearb' });
+    }));
     this.cre.querySelectorAll('.cre-it').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.k === 'b') { this.click(); this.toggleCreative(g); g.builder.setTool(b.dataset.key); return; }
       g.net.send({ t: 'cspawn', k: b.dataset.k, key: b.dataset.key, rar: this.creRar ?? 3 });
       this.click(); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
     }));

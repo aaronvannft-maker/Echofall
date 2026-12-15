@@ -2,7 +2,7 @@
 // Physique « arcade » calculée chez le conducteur (comme les déplacements à pied), puis relayée par l'hôte.
 import * as THREE from 'three';
 import { getModel } from './assets.js';
-import { TIDE_H, TIDE_R } from './world.js';
+import { TIDE_H, TIDE_R, rampTop } from './world.js';
 
 export const VEH = {
   car: { name: 'Voiture', verb: 'Conduire la voiture', icon: '🚙', r: 1.25, half: 1.05, max: 30, rev: 9, acc: 12, brake: 24, turn: 1.75, seat: [-0.42, 0.3, 0.15], cam: 8, camY: 2.7, sit: true },
@@ -32,6 +32,7 @@ export function waterSurface(world, x, z) {
 function groundUnder(world, x, z, maxY, r) {
   let g = world.groundAt(x, z);
   for (const c of world.query(x, z, r)) {
+    if (c.type === 'ramp') { const o = world.hexes[c.hex].offsetY, tp = rampTop(c, x, z, r * 0.3); if (tp != null && tp + o <= maxY && tp + o > g) g = tp + o; continue; }
     const top = c.maxY + world.hexes[c.hex].offsetY;
     if (top > maxY || top <= g) continue;
     const inside = c.type === 'box' ? x > c.minX - r * 0.5 && x < c.maxX + r * 0.5 && z > c.minZ - r * 0.5 && z < c.maxZ + r * 0.5 : (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + r * 0.5) ** 2;
@@ -43,6 +44,7 @@ function groundUnder(world, x, z, maxY, r) {
 function blocked(world, x, z, r, y0, y1) {
   for (const c of world.query(x, z, r)) {
     const o = world.hexes[c.hex].offsetY;
+    if (c.type === 'ramp') { const tp = rampTop(c, x, z, r * 0.5); if (tp != null && tp + o > y0 && c.minY + o < y1) return true; continue; }
     if (c.maxY + o <= y0 || c.minY + o >= y1) continue;
     if (c.type === 'box') {
       const cx = clamp(x, c.minX, c.maxX), cz = clamp(z, c.minZ, c.maxZ);

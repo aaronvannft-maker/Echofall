@@ -1,5 +1,6 @@
 // Physique partagée joueurs / bots
 import { P, GRAPPLE } from './config.js';
+import { rampTop } from './world.js';
 
 export function makeBody(x = 0, y = 0, z = 0) {
   return { x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, onGround: false, crouch: false, slide: 0, mode: 'walk', h: P.height, r: P.radius, gp: null, gt: 0, airT: 0, updraft: false };
@@ -11,6 +12,7 @@ function groundHeight(world, x, z, maxY, r) {
   const rr = r * 0.85;
   for (const c of cols) {
     const o = world.hexes[c.hex].offsetY;
+    if (c.type === 'ramp') { const tp = rampTop(c, x, z, rr * 0.5); if (tp != null && tp + o <= maxY && tp + o > g) g = tp + o; continue; }
     const top = c.maxY + o;
     if (top > maxY || top <= g) continue;
     if (c.type === 'box') {
@@ -25,6 +27,7 @@ function ceilingHeight(world, x, z, fromY, r) {
   const cols = world.query(x, z, r + 0.1);
   const rr = r * 0.85;
   for (const c of cols) {
+    if (c.type === 'ramp') continue;
     const o = world.hexes[c.hex].offsetY;
     const bot = c.minY + o;
     if (bot < fromY || bot >= ceil) continue;
@@ -40,6 +43,17 @@ function pushOut(world, s) {
   const cols = world.query(s.x, s.z, r + 0.2);
   for (const c of cols) {
     const o = world.hexes[c.hex].offsetY;
+    if (c.type === 'ramp') { // flancs de la rampe : on bute dessus seulement là où la pente est trop haute pour monter
+      const tp = rampTop(c, s.x, s.z, r * 0.6);
+      if (tp == null || tp + o <= s.y + P.step || c.minY + o >= s.y + s.h || rampTop(c, s.x, s.z) != null) continue;
+      const dx = s.x - c.x, dz = s.z - c.z, v = dx * c.fz - dz * c.fx, u = dx * c.fx + dz * c.fz;
+      const pv = c.hw + r * 0.6 - Math.abs(v), pu = c.hl + r * 0.6 - Math.abs(u);
+      let nx, nz, pen;
+      if (pv < pu) { const sg = Math.sign(v) || 1; nx = c.fz * sg; nz = -c.fx * sg; pen = pv; } else { const sg = Math.sign(u) || 1; nx = c.fx * sg; nz = c.fz * sg; pen = pu; }
+      s.x += nx * pen; s.z += nz * pen;
+      const vn = s.vx * nx + s.vz * nz; if (vn < 0) { s.vx -= vn * nx; s.vz -= vn * nz; }
+      continue;
+    }
     const minY = c.minY + o, maxY = c.maxY + o;
     if (maxY <= s.y + P.step || minY >= s.y + s.h) continue;
     let nx, nz, pen;
