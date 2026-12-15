@@ -379,13 +379,21 @@ export class UI {
     const msg = k.promoted ? `<p class="aw-new rk-promo">PROMOTION : <b style="color:${T.color}">${esc(T.name)}</b> !${SKINS.some((x) => x.rank === T.id) ? ' Nouveau skin exclusif débloqué dans le Casier.' : ''}</p>` : k.demoted ? `<p class="aw-new">Rétrogradé en ${esc(T.name)}.</p>` : '';
     return `<div class="aw-ranked"><span class="rk-delta ${k.delta >= 0 ? 'up' : 'down'}">${k.delta >= 0 ? '+' : ''}${k.delta} PC</span>${this.rankCard(P, true)}</div>${msg}`;
   }
+  // Petit bandeau d'XP après une partie : compact, disparaît tout seul (ou au toucher)
   showAwardBanner(r) {
     if (!r) return;
-    let el = document.getElementById('aw-banner');
-    if (!el) { el = document.createElement('div'); el.id = 'aw-banner'; el.className = 'panel aw-banner'; this.menus.appendChild(el); }
-    el.innerHTML = this.awardHtml(r) + '<button class="btn small" id="aw-close">OK</button>';
-    el.querySelector('#aw-close').addEventListener('click', () => el.remove());
-    clearTimeout(this.awT); this.awT = setTimeout(() => el.remove(), 15000);
+    const old = document.getElementById('aw-banner'); if (old) old.remove();
+    const L0 = r.before.level, L1 = r.after.level, extra = [];
+    if (L1 > L0) extra.push(`<em class="up">Niveau ${L1} !</em>`);
+    if (r.ranked) extra.push(`<em class="${r.ranked.delta >= 0 ? 'up' : 'down'}">${r.ranked.delta >= 0 ? '+' : ''}${r.ranked.delta} PC</em>`);
+    if (r.newSkins.length) extra.push(`<em>🎁 ${r.newSkins.length} skin${r.newSkins.length > 1 ? 's' : ''}</em>`);
+    const el = document.createElement('div'); el.id = 'aw-banner'; el.className = 'aw-toast';
+    el.innerHTML = `<span class="lv">${L1}</span><div><p><b>+${r.gained} XP</b>${extra.join('')}</p><i class="xpbar"><i style="width:${(r.after.into / r.after.need) * 100}%"></i></i></div>`;
+    this.menus.appendChild(el);
+    const hide = () => { clearTimeout(this.awT); el.classList.remove('on'); setTimeout(() => el.remove(), 450); };
+    el.addEventListener('click', hide);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
+    clearTimeout(this.awT); this.awT = setTimeout(hide, extra.length ? 6000 : 4500);
   }
   // compte à rebours affiché localement (le serveur donne le temps restant)
   lobbyCd(cd) {

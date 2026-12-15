@@ -552,8 +552,6 @@ body.modal #touch { visibility: hidden; }
 .aw-lines { list-style: none; padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 18px; font-size: 13px; }
 .aw-lines li { display: flex; justify-content: space-between; gap: 8px; } .aw-lines b { color: var(--gold); }
 .aw-new { margin: 6px 0 0; font-size: 14px; }
-.aw-banner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: min(580px, 94vw); z-index: 20; max-height: 80vh; overflow: auto; }
-.aw-banner .btn { margin-top: 6px; }
 /* Téléphone (paysage, peu de hauteur) */
 @media (max-height: 520px) {
   .lb-code b { font-size: 18px; } .lb-code small { display: none; } .lb-info b { font-size: 16px; } .lb-info span { font-size: 11px; }

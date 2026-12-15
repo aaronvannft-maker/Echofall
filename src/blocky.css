@@ -511,3 +511,16 @@ body.touch .notify { top: 30%; }
 .aw-ranked { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
 .aw-ranked .rk { flex: 1; }
 .aw-head .lvup { align-self: flex-start; transform-origin: left center; position: relative; }
+/* Bandeau d'XP compact (salon) : glisse depuis le haut, repart tout seul */
+.aw-toast { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 50%; z-index: 20; display: flex; align-items: center; gap: 10px; cursor: pointer;
+  padding: 6px 14px 7px 7px; border-radius: 16px; border: 3px solid rgba(255,207,61,.7); max-width: min(360px, 92vw);
+  background: linear-gradient(180deg, var(--p1), var(--p3)); box-shadow: 0 4px 0 var(--ink), 0 10px 20px rgba(10,4,30,.4), var(--sh-in);
+  transform: translate(-50%, -140%); opacity: 0; transition: transform .45s var(--pop), opacity .3s; pointer-events: auto; }
+.aw-toast.on { transform: translate(-50%, 0); opacity: 1; }
+.aw-toast .lv { width: 32px; height: 32px; font-size: 17px; flex: none; }
+.aw-toast > div { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+.aw-toast p { margin: 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.aw-toast b { font: 400 18px var(--font-d); color: var(--gold); -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+.aw-toast em { font-style: normal; font-weight: 700; color: #fff; }
+.aw-toast em.up { color: var(--ok); } .aw-toast em.down { color: #ff7b8f; }
+.aw-toast .xpbar { height: 7px; }
