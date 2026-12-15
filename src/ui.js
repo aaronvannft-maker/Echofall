@@ -2,7 +2,7 @@
 import { SKINS, RARITIES, skinById } from './skins.js';
 import { GLIDERS, GLOVES } from './gear.js';
 import { TITLES, MASTERY, masteryOf, xpToNext } from './progress.js';
-import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER_COLORS, BIOMES, VERSION, BUILD, HEX_R, F, ECHO } from './config.js';
+import { WEAPONS, WEAPON_KEYS, ITEMS, ITEM_KEYS, AMMO, RARITY, ARMOR_MAX, PLAYER_COLORS, BIOMES, VERSION, BUILD, HEX_R, F, ECHO, SECTOR_EVENTS } from './config.js';
 import { hexCorners } from './world.js';
 import { shipPos } from './world.js';
 import { esc, fmtTime, clamp } from './util.js';
@@ -951,6 +951,20 @@ export class UI {
       ctx.strokeStyle = finalKnown && h.i === g.schedule.final ? '#ffc24a' : 'rgba(255,255,255,0.35)'; ctx.lineWidth = finalKnown && h.i === g.schedule.final ? 3 : 1; ctx.stroke();
       if (big) { ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = '600 15px Fredoka, system-ui'; ctx.textAlign = 'center'; ctx.fillText(h.name, ox + h.cx * s, oy + h.cz * s); if (h.state === 'warn') { ctx.fillStyle = '#fff'; ctx.font = '700 13px Fredoka, system-ui'; ctx.fillText('⚠ ' + fmtTime(h.fallAt - t), ox + h.cx * s, oy + h.cz * s + 18); } }
     }
+    // événements de secteur : contour orange et icône
+    for (const e of W.events) {
+      if (t > e.t1) continue;
+      const h = W.hexes[e.hex]; if (!h || h.state === 'gone' || h.state === 'fall') continue;
+      const on = t >= e.t0, cs = hexCorners(h.cx, h.cz, HEX_R - 3);
+      ctx.beginPath(); cs.forEach(([x, z], i) => { const px = ox + x * s, py = oy + z * s; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }); ctx.closePath();
+      ctx.strokeStyle = on ? '#ff8a3a' : 'rgba(255,170,90,0.7)'; ctx.lineWidth = big ? 4 : 2; ctx.setLineDash(on ? [] : [8, 6]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.font = `${big ? 34 : 18}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.globalAlpha = on ? 0.75 + 0.25 * Math.sin(now * 6) : 0.8; ctx.fillText(SECTOR_EVENTS[e.k].ico, ox + h.cx * s, oy + h.cz * s + (big ? 30 : 0)); ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
+    }
+    // prolongation de l'arène : cercle de la zone
+    if (g.otR < Infinity) {
+      ctx.beginPath(); ctx.arc(ox, oy, Math.max(2, g.otR * s), 0, 7); ctx.strokeStyle = '#c07aff'; ctx.lineWidth = big ? 4 : 2.5; ctx.stroke();
+    }
     // courants
     ctx.fillStyle = '#8ff4ff';
     for (const u of W.updrafts) { if (W.hexes[u.hex].state === 'gone') continue; ctx.beginPath(); ctx.arc(ox + u.x * s, oy + u.z * s, big ? 6 : 3, 0, 7); ctx.fill(); }
@@ -974,6 +988,13 @@ export class UI {
     const k = big ? 1.6 : 1;
     ctx.beginPath(); ctx.moveTo(0, -9 * k); ctx.lineTo(6 * k, 7 * k); ctx.lineTo(0, 3 * k); ctx.lineTo(-6 * k, 7 * k); ctx.closePath(); ctx.stroke(); ctx.fill();
     ctx.restore();
+    // panne de courant : la carte est brouillée (parasites)
+    if (g.dark > 0.45) {
+      const n = Math.round(size * size / (big ? 900 : 160) * g.dark);
+      for (let i = 0; i < n; i++) { const v = Math.random() * 255 | 0; ctx.fillStyle = `rgba(${v},${v},${v + 20},${0.35 + Math.random() * 0.4})`; ctx.fillRect(Math.random() * size, Math.random() * size, big ? 6 : 3, big ? 3 : 2); }
+      ctx.fillStyle = `rgba(8,5,22,${0.55 * g.dark})`; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#ffd36a'; ctx.font = `700 ${big ? 26 : 14}px Fredoka, system-ui`; ctx.textAlign = 'center'; ctx.fillText('SIGNAL PERDU', size / 2, size / 2 + (big ? 60 : 30));
+    }
   }
   drawMinimap(g) {
     const S = 220, R = 130; // rayon visible en mètres

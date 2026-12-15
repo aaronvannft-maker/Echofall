@@ -1,6 +1,9 @@
 // Génération procédurale de l'archipel + collisions + calendrier de La Chute
 import { HEX_R, GRID_RADIUS, BIOMES, HEX_NAMES, SHIP, COLLAPSE_PLAN, VOID_START } from './config.js';
 import { RNG, makeNoise, rayAABB } from './util.js';
+export const TIDE_H = 1.0, TIDE_R = 0.28;
+// rayon de la zone de prolongation de l'arène à l'instant t (Infinity avant la prolongation)
+export function otRadius(ot, t, O) { if (!ot || t < ot) return Infinity; const k = Math.min(1, (t - ot) / O.dur); return O.r0 + (O.r1 - O.r0) * (1 - (1 - k) * (1 - k)); } // marée haute : l'eau monte d'1 m et déborde sur la plage
 
 const SQ3 = Math.sqrt(3);
 export const INR = HEX_R * SQ3 / 2;
@@ -61,6 +64,7 @@ export class World {
     for (const h of this.hexes) { h.baseL = this.baseH(h.cx, h.cz); h.snowY = h.baseL + 17; }
     this.fgrid = new Map(); // éléments qui modèlent le terrain (bassins, terrassements), par cellule
     this.ponds = []; this.sites = this.hexes.map(() => []); this.vehicleSpots = [];
+    this.events = []; this.now = 0; this.gravK = 1; // événements de secteur et règle de gravité (arène)
     this._genPonds();
     this._planSites();
     this._buildHeights();
@@ -209,10 +213,10 @@ export class World {
   waterDepth(x, z, y) {
     for (const p of this.ponds) {
       if (p.kind === 2) continue;
-      const dx = x - p.x, dz = z - p.z;
-      if (dx * dx + dz * dz > p.r * p.r) continue;
+      const dx = x - p.x, dz = z - p.z, tk = p.big ? this.tideK(p) : 0, R = p.r * (1 + TIDE_R * tk);
+      if (dx * dx + dz * dz > R * R) continue;
       const hx = this.hexes[p.hex]; if (hx.state === 'gone') return 0;
-      const wy = p.y + hx.offsetY;
+      const wy = p.y + hx.offsetY + TIDE_H * tk;
       return y < wy ? wy - y : 0;
     }
     return 0;
@@ -780,7 +784,20 @@ export class World {
     this.schedule = sc;
     for (const p of sc.phases) for (const i of p.hexes) { this.hexes[i].warnAt = p.warn; this.hexes[i].fallAt = p.fall; }
   }
+  // ---------- Événements de secteur (annoncés par l'hôte, appliqués par tous au même temps de partie) ----------
+  addEvent(e) { if (!this.events.some((o) => o.id === e.id)) this.events.push(e); }
+  eventIn(hex, k, t = this.now) { for (const e of this.events) if (e.hex === hex && e.k === k && t >= e.t0 && t < e.t1) return e; return null; }
+  // intensité d'un événement : monte puis redescend en douceur (0 → 1 → 0)
+  eventK(e, t = this.now, ramp = 8) { if (t <= e.t0 || t >= e.t1) return 0; const k = Math.min(1, (t - e.t0) / ramp, (e.t1 - t) / ramp); return k * k * (3 - 2 * k); }
+  // marée du lagon : 0 = normale, 1 = haute
+  tideK(p) {
+    if (!this.events.length) return 0;
+    for (const e of this.events) if (e.k === 'tide' && e.hex === p.hex) { const k = this.eventK(e, this.now, 12); if (k > 0) return k; }
+    return 0;
+  }
   updateHexes(t) {
+    this.now = t;
+    if (this.events.length && t > 0) this.events = this.events.filter((e) => t < e.t1 + 5);
     for (const h of this.hexes) {
       if (t >= h.fallAt) {
         const d = t - h.fallAt;

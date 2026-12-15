@@ -185,7 +185,7 @@ export function stepBody(world, s, inp, dt) {
     if (s.crouch && canStand(world, s)) { s.crouch = false; s.h = P.height; }
     s.slide = 0;
   }
-  s.vy -= P.gravity * dt; if (s.vy < -55) s.vy = -55;
+  s.vy -= P.gravity * (world.gravK || 1) * dt; if (s.vy < -55) s.vy = -55;
   integrate(world, s, dt, ev);
   return ev;
 }

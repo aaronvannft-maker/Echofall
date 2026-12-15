@@ -2,10 +2,11 @@
 import { Post } from './post.js';
 import { buildViewmodel, VM_REST, VM_ADS } from './gear.js';
 import * as THREE from 'three';
-import { World, makeSchedule, shipPath, shipPos } from './world.js';
+import { World, makeSchedule, shipPath, shipPos, otRadius, TIDE_H, TIDE_R } from './world.js';
 import { makeBody, stepBody, startGrapple } from './physics.js';
 import {
   P, WEAPONS, WEAPON_IDS, ITEMS, AMMO, RARITY, ARMOR_MAX, GRAPPLE, RESONANCE, ECHO, F, ST_NAMES, PLAYER_COLORS, falloff, HEX_R, HITBOX, BIOMES,
+  SECTOR_EVENTS, LAVA_BOMB, ARENA_RULES, ARENA_OT,
 } from './config.js';
 import { clamp, lerp, raySphere, angDiff, fmtTime, esc } from './util.js';
 import {
@@ -47,7 +48,7 @@ export class Game {
     this.clouds = createClouds(q); this.scene.add(this.clouds);
     this.clouds.material.uniforms.fogCol.value = FOG_COLOR.clone().convertLinearToSRGB();
     this.scene.add(createDistantIslands(this.seed));
-    this.scene.add(new THREE.HemisphereLight('#d7c8ff', '#ffa58a', 2.1));
+    this.hemi = new THREE.HemisphereLight('#d7c8ff', '#ffa58a', 2.1); this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#ffd9b5', 2.4);
     this.sun.position.copy(SUN_DIR).multiplyScalar(120);
     if (q === 'high' || q === 'ultra') {
@@ -100,6 +101,9 @@ export class Game {
     this.vehicles = new Map(); this.veh = null;
     for (const d of start.veh || []) this.addVehicle(d);
     this.buildBoostPads();
+    // événements de secteur et règles d'arène
+    for (const e of start.ev || []) this.world.addEvent(e);
+    this.bombs = []; this.dark = 0; this.evSeen = new Set(); this.applyRule(this.round);
     this.wash = new THREE.Vector4(0, -999, 0, 0);
 
     // --- joueur local ---
@@ -157,7 +161,9 @@ export class Game {
       this.ui.banner(m.win ? (won ? 'MANCHE GAGNÉE' : 'MANCHE PERDUE') : 'ÉGALITÉ', `${myS} – ${othS}${m.over ? ' · fin du match' : ' · manche suivante…'}`, won ? 'win' : 'lose');
       this.audio.play(won ? 'win' : 'warn');
     } else {
-      this.ui.banner(`MANCHE ${m.n}`, `Premier à ${m.need} · ${myS} – ${othS}`, 'round');
+      this.applyRule(m);
+      const R = ARENA_RULES[m.rule] || ARENA_RULES.normal;
+      this.ui.banner(`MANCHE ${m.n}`, `${m.rule && m.rule !== 'normal' ? `${R.name} : ${R.desc.toLowerCase()} · ` : ''}${myS} – ${othS}`, 'round');
       this.audio.play('warn');
     }
     void sc;
@@ -186,6 +192,8 @@ export class Game {
       case 'revive': this.onRevive(m); break;
       case 'pulse': this.onPulse(m); break;
       case 'ping': this.onPing(m); break;
+      case 'evt': this.onEvent(m.e); break;
+      case 'evb': this.onBomb(m); break;
       case 'emote': { const a = m.id !== this.me && this.actors.get(m.id); if (a && a.av.playEmote && a.st !== 'dead') a.av.playEmote(m.k); break; }
       case 'end': this.onEnd(m); break;
       case 'spawn': this.applySpawn(m); break;
@@ -868,6 +876,122 @@ export class Game {
     }
     if (m.sb) this.audio.play('shieldbreak');
   }
+  // ---------- Règles d'arène ----------
+  applyRule(r) {
+    this.rule = (r && r.rule) || 'normal';
+    this.world.gravK = this.rule === 'lowgrav' ? 0.38 : 1;
+    this.otWarned = false;
+  }
+  // ---------- Événements de secteur ----------
+  onEvent(e) {
+    this.world.addEvent(e);
+    const E = SECTOR_EVENTS[e.k], h = this.world.hexes[e.hex]; if (!E || !h) return;
+    this.ui.notify(`${E.ico} ${E.name} imminente : ${h.name}`, 'warn', 4);
+    this.ui.feed(`<b>${E.ico} ${esc(E.name)}</b> · ${esc(h.name)} — ${esc(E.desc)}`);
+    this.audio.play('warn');
+  }
+  onBomb(m) {
+    const W = this.world, h = W.hexes[m.hex];
+    const ox = h.cx, oz = h.cz, oy = W.groundAt(ox, oz) + 2;
+    const rock = new THREE.Mesh(this.bombGeo || (this.bombGeo = new THREE.IcosahedronGeometry(1.1, 0)), this.bombMat || (this.bombMat = new THREE.MeshBasicMaterial({ color: '#ffa040', fog: false })));
+    const ring = new THREE.Mesh(this.ringGeo || (this.ringGeo = new THREE.CircleGeometry(LAVA_BOMB.r, 40).rotateX(-Math.PI / 2)), this.ringMat());
+    ring.position.set(m.x, m.y + 0.25, m.z); ring.renderOrder = 3;
+    this.scene.add(rock, ring);
+    this.bombs.push({ ...m, ox, oy, oz, rock, ring, H: 26 + Math.hypot(m.x - ox, m.z - oz) * 0.35 });
+  }
+  ringMat() {
+    return new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4,
+      uniforms: { prog: { value: 0 }, time: { value: 0 } },
+      vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float prog; uniform float time; varying vec2 vP;
+        void main(){ float d = length(vP) / ${LAVA_BOMB.r.toFixed(1)};
+          float edge = smoothstep(0.86, 0.95, d) * (1.0 - smoothstep(0.97, 1.0, d));
+          float fill = step(d, prog) * (0.18 + 0.2 * prog);
+          float pulse = 0.6 + 0.4 * sin(time * (8.0 + prog * 14.0));
+          float a = max(edge * pulse, fill) * (0.35 + 0.65 * prog);
+          gl_FragColor = vec4(mix(vec3(1.0, 0.25, 0.1), vec3(1.0, 0.75, 0.2), fill), a); }`,
+    });
+  }
+  updateEvents(dt, t, vdt) {
+    const W = this.world, now = performance.now() / 1000, cam = this.camera.position, fx = this.fx;
+    // annonce au début effectif de l'événement si on est dedans ou tout près
+    for (const e of W.events) {
+      if (t < e.t0 || this.evSeen.has(e.id)) continue;
+      this.evSeen.add(e.id);
+      const h = W.hexes[e.hex], E = SECTOR_EVENTS[e.k];
+      if (Math.hypot(h.cx - this.body.x, h.cz - this.body.z) < HEX_R * 2.2) this.ui.banner(`${E.ico} ${E.name.toUpperCase()}`, E.desc, 'warn');
+    }
+    // marée : le grand lagon monte et déborde
+    for (const w of this.water) {
+      if (!w.p.big) continue;
+      const k = W.tideK(w.p), sc = 1 + TIDE_R * k;
+      if (w.tk === k) continue; w.tk = k;
+      w.mesh.scale.set(sc, 1, sc); w.mesh.position.y = w.p.y + TIDE_H * k;
+      if (w.mat.uniforms.wy) w.mat.uniforms.wy.value = w.p.y + TIDE_H * k;
+    }
+    // panne de courant : la ville s'éteint autour de soi (lumière, brouillard, carte brouillée)
+    let dk = 0;
+    const ch = W.hexAt(cam.x, cam.z);
+    if (ch) for (const e of W.events) if (e.k === 'blackout' && e.hex === ch.i) dk = Math.max(dk, W.eventK(e, t, 3));
+    if (dk > 0 && Math.random() < 0.02) dk *= 0.4; // les néons grésillent
+    this.dark += (dk - this.dark) * Math.min(1, dt * (dk > this.dark ? 2.5 : 1.2));
+    const D = this.dark;
+    if (D > 0.003 || this.darkOn) {
+      this.darkOn = D > 0.003;
+      this.hemi.intensity = 2.1 * (1 - 0.78 * D); this.sun.intensity = 2.4 * (1 - 0.9 * D);
+      this.scene.fog.color.copy(FOG_COLOR).lerp(this.nightFog || (this.nightFog = new THREE.Color('#0d0a24')), D * 0.85);
+      this.scene.fog.far = lerp(this.settings.viewDist, 150, D);
+      document.body.classList.toggle('blackout', D > 0.45);
+    }
+    // volcan en éruption : panache de fumée et braises au-dessus du cratère
+    for (const e of W.events) {
+      if (e.k !== 'lava' || t < e.t0 - 3 || t > e.t1) continue;
+      const h = W.hexes[e.hex]; if (Math.hypot(h.cx - cam.x, h.cz - cam.z) > 520 || h.state === 'fall' || h.state === 'gone') continue;
+      const gy = W.groundAt(h.cx, h.cz);
+      if (Math.random() < dt * 14) fx.puff(h.cx, gy + 4, h.cz, '#3a2a30', 2, 3, 6, 5, 3.5, 2.2, 0.5);
+      if (Math.random() < dt * 10) fx.puff(h.cx, gy + 3, h.cz, '#ff7a2a', 1, 2, 9, 1.4, 1.2, 1, 0.9);
+    }
+    // bombes de lave : arc depuis le cratère, cercle d'alerte au sol, explosion
+    if (this.bombs.length) this.bombs = this.bombs.filter((b) => {
+      const k = clamp(1 - (b.at - t) / LAVA_BOMB.fall, 0, 1);
+      b.ring.material.uniforms.prog.value = k; b.ring.material.uniforms.time.value = now;
+      const px = lerp(b.ox, b.x, k), pz = lerp(b.oz, b.z, k), py = lerp(b.oy, b.y, k) + 4 * b.H * k * (1 - k);
+      b.rock.position.set(px, py, pz); b.rock.rotation.x += vdt * 6; b.rock.rotation.z += vdt * 4;
+      if (Math.random() < dt * 22) fx.puff(px, py, pz, '#3a2c32', 1, 0.4, 0.5, 2, 1.3, 0.6, 0.4);
+      if (Math.random() < dt * 30) fx.puff(px, py, pz, '#ffb04a', 1, 0.3, 0, 1, 0.45, 0, 0.9);
+      if (t < b.at) return true;
+      this.scene.remove(b.rock, b.ring); b.ring.material.dispose();
+      const near = Math.hypot(b.x - cam.x, b.z - cam.z) < 260;
+      if (near) {
+        fx.debris(b.x, b.y + 0.5, b.z, '#ff6a1a', 18, 10, 0.32, 1.6, 1);
+        fx.debris(b.x, b.y + 0.5, b.z, '#2a2026', 12, 8, 0.4, 2, 1);
+        fx.puff(b.x, b.y + 1, b.z, '#ff9a3a', 6, 2.5, 3, 3, 0.7, 0.5, 0.8);
+        fx.puff(b.x, b.y + 1.5, b.z, '#3a2c32', 6, 3, 2, 3.6, 2.2, 1.2, 0.45);
+      }
+      this.audio.play('boom', [b.x, b.y, b.z]); this.nearShake(b.x, b.y, b.z, 0.6);
+      return false;
+    });
+    // prolongation de l'arène : la zone se referme
+    const R = otRadius(this.round && this.round.ot, t, ARENA_OT);
+    if (R < Infinity) {
+      if (!this.otWarned) { this.otWarned = true; this.ui.banner('PROLONGATION', 'La zone se referme : reste au centre !', 'warn'); this.audio.play('warn'); }
+      if (!this.otWall) {
+        const g = new THREE.CylinderGeometry(1, 1, 260, 96, 1, true);
+        this.otWall = new THREE.Mesh(g, new THREE.ShaderMaterial({
+          transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { time: { value: 0 } },
+          vertexShader: 'varying vec2 vU; varying float vY; void main(){ vU = uv; vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+          fragmentShader: `uniform float time; varying vec2 vU; varying float vY;
+            void main(){ float s = 0.5 + 0.5 * sin(vU.x * 380.0 + vY * 0.25 - time * 3.0);
+              float a = (0.16 + 0.22 * s) * (1.0 - smoothstep(20.0, 130.0, vY));
+              gl_FragColor = vec4(mix(vec3(0.62, 0.3, 1.0), vec3(1.0, 0.45, 0.9), s), a); }`,
+        }));
+        this.otWall.renderOrder = 4; this.otWall.position.y = 110; this.scene.add(this.otWall);
+      }
+      this.otWall.visible = true; this.otWall.scale.set(R, 1, R); this.otWall.material.uniforms.time.value = now;
+    } else if (this.otWall) this.otWall.visible = false;
+    this.otR = R;
+  }
   // ---------- Émotes ----------
   canEmote() { return this.meA.st === 'alive' && !this.veh && this.body.mode === 'walk' && !this.ended && this.myAv.kind === 'model'; }
   doEmote(k) {
@@ -972,6 +1096,7 @@ export class Game {
     this.updateActors(dt, t, vdt);
     this.updateVehicles(dt, t);
     this.updateWorldVisuals(dt, t, vdt);
+    this.updateEvents(dt, t, vdt);
     this.fx.update(vdt);
     this.updateCamera(dt);
     this.audio.setListener(this.camera.position.x, this.camera.position.y, this.camera.position.z, this.yaw);
@@ -1034,6 +1159,7 @@ export class Game {
     }
 
     // ancre (grappin)
+    if (this.rule === 'anchor') { this.grap.charges = GRAPPLE.charges; this.grap.rech = 0; }
     if (this.grap.charges < GRAPPLE.charges) { this.grap.rech += dt; if (this.grap.rech >= GRAPPLE.recharge) { this.grap.rech = 0; this.grap.charges++; } }
     if (canAct && I.hit('grapple')) {
       if (b.mode === 'grapple') { b.mode = 'walk'; b.gp = null; }
@@ -1547,7 +1673,8 @@ export class Game {
   timerInfo(t) {
     if (this.mode === 'arena') {
       const r = this.round; if (!r) return { label: 'Arène', time: 0, state: 'text', text: '—' };
-      return { label: `Manche ${r.n}/${r.max}`, time: 0, state: t < r.live ? 'warn' : 'text', text: `${r.score[this.myTeam - 1]} – ${r.score[2 - this.myTeam]}` };
+      const rl = r.rule && r.rule !== 'normal' ? ' · ' + ARENA_RULES[r.rule].name : '', ot = this.otR < Infinity ? ' · prolongation' : '';
+      return { label: `Manche ${r.n}/${r.max}${ot || rl}`, time: 0, state: t < r.live ? 'warn' : 'text', text: `${r.score[this.myTeam - 1]} – ${r.score[2 - this.myTeam]}` };
     }
     if (this.mode === 'sandbox') return { label: this.opts.creative ? 'Bac à sable · créatif' : 'Bac à sable', time: 0, state: 'text', text: '∞' };
     const sc = this.schedule;
@@ -1661,7 +1788,9 @@ export class Game {
   }
   dispose() {
     if (!this.awarded) { try { const r = this.finishMatch(null); if (r) this.app.pendingAward = r; } catch (e) { console.error(e); } }
-    this.fx.dispose();
+    this.fx.dispose(); document.body.classList.remove('blackout');
+    for (const b of this.bombs || []) b.ring.material.dispose();
+    if (this.otWall) this.otWall.material.dispose();
     this.grass.dispose(); if (this.motes) this.motes.dispose();
     for (const w of this.water) w.mat.dispose();
     if (this.post) { this.post.dispose(); this.post = null; }

@@ -629,3 +629,11 @@ body.rm #promo *, body.rm #promo { animation-duration: .01s !important; animatio
 @keyframes vicIn { from { transform: translateX(60px); opacity: 0; } }
 #hud.emo .cross, #hud.emo .hitm { opacity: 0; }
 #hud.vic > * { opacity: 0; transition: opacity .4s; }
+
+/* ---------- Événements : panne de courant ---------- */
+body.blackout #hud::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background: radial-gradient(ellipse at center, transparent 30%, rgba(4,2,18,.7) 100%); animation: boFlick 4s steps(1) infinite; }
+@keyframes boFlick { 0%, 100% { opacity: 1; } 47% { opacity: .82; } 48% { opacity: 1; } 71% { opacity: .9; } 72% { opacity: 1; } }
+body.rm.blackout #hud::before { animation: none; }
+#hud .banner.warn { background: linear-gradient(180deg, #ffb35a, #d4521a); }
+#hud .banner.warn small { color: #fff; }

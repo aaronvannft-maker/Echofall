@@ -352,9 +352,9 @@ export function buildWater(world) {
   for (const p of world.ponds) {
     const h = world.hexes[p.hex];
     const mat = makeWaterMaterial(p);
-    const g = new THREE.CircleGeometry(p.r * 1.02, p.big ? 96 : 56); g.rotateX(-Math.PI / 2); g.translate(p.x, p.y, p.z);
-    const m = new THREE.Mesh(g, mat); m.renderOrder = p.kind === 2 ? 0 : 2;
-    out.push({ mesh: m, mat, hex: h });
+    const g = new THREE.CircleGeometry(p.r * 1.02, p.big ? 96 : 56); g.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(g, mat); m.renderOrder = p.kind === 2 ? 0 : 2; m.position.set(p.x, p.y, p.z); // centré : la marée peut l'agrandir
+    out.push({ mesh: m, mat, hex: h, p });
   }
   return out;
 }

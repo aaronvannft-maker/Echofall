@@ -25,6 +25,21 @@ export const P = {
 // Zones de tir (hauteur du centre, rayon) calées sur les personnages (tête volumineuse)
 export const HITBOX = { head: [1.37, 0.37], body: [0.72, 0.36], legs: [0.28, 0.3] };
 export const GRAPPLE = { range: 60, speed: 30, charges: 2, recharge: 9, maxTime: 1.8 };
+// Événements de secteur (battle royale et bac à sable) : un biome précis, une durée, une annonce
+export const SECTOR_EVENTS = {
+  lava: { name: 'Pluie de lave', biome: 'volcan', dur: 18, ico: '🌋', desc: 'Le volcan crache des bombes : surveille les cercles rouges' },
+  blackout: { name: 'Panne de courant', biome: 'ville', dur: 45, ico: '🌑', desc: 'La ville plonge dans le noir, la carte est brouillée' },
+  tide: { name: 'Marée haute', biome: 'lagon', dur: 55, ico: '🌊', desc: "Le lagon déborde sur la plage" },
+};
+export const LAVA_BOMB = { fall: 2.2, r: 6, dmg: 55, min: 8 };
+// Arène : une règle par manche, puis une prolongation où la zone rétrécit
+export const ARENA_RULES = {
+  normal: { name: 'Classique', desc: 'Armes de la manche' },
+  lowgrav: { name: 'Faible gravité', desc: 'Les sauts portent très loin' },
+  anchor: { name: 'Ancre seulement', desc: 'Poings ×2 et Ancre illimitée' },
+  snipers: { name: "Tireurs d'élite", desc: 'Lancier et Vigie uniquement' },
+};
+export const ARENA_OT = { after: 70, dur: 45, r0: 175, r1: 9, dps: 8 };
 export const RESONANCE = { perKill: 40, perDmg: 0.2, passive: 0.35, radius: 75, duration: 6 };
 export const ECHO = { time: 40, hp: 40, shards: 3, reviveHp: 50 };
 

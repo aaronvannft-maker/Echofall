@@ -1,11 +1,11 @@
 // Serveur autoritaire (s'exécute chez l'hôte). Gère salon, partie, bots, butin, dégâts.
-import { World, makeSchedule, shipPath, shipPos, hexNorm } from './world.js';
+import { World, makeSchedule, shipPath, shipPos, hexNorm, otRadius } from './world.js';
 import { RNG, clamp, r2, angDiff } from './util.js';
 import { makeBody, stepBody } from './physics.js';
 import { VEH, newVehicle, waterSurface } from './vehicles.js';
 import {
   WEAPONS, WEAPON_IDS, WEAPON_KEYS, ITEMS, AMMO, AMMO_KEYS, RARITY, ARMOR_MAX, P, ECHO, RESONANCE,
-  BOT_NAMES, PLAYER_COLORS, SHIP, F, ST, RELIC_TIMES, HEX_R, falloff,
+  BOT_NAMES, PLAYER_COLORS, SHIP, F, ST, RELIC_TIMES, HEX_R, falloff, SECTOR_EVENTS, LAVA_BOMB, ARENA_RULES, ARENA_OT,
 } from './config.js';
 
 const BOT_SCORE = { fists: 0, aiguille: 2, tonnerre: 4, ruche: 5, eventail: 5, refracteur: 6, faucheuse: 6, vigie: 6, strate: 7, lancier: 6, orage: 7 };
@@ -17,8 +17,9 @@ const ARENA_KITS = [
   [['strate', 2], ['eventail', 2]], [['ruche', 2], ['vigie', 2]], [['faucheuse', 2], ['tonnerre', 2]], [['refracteur', 2], ['eventail', 1]],
   [['strate', 3], ['tonnerre', 2]], [['ruche', 3], ['lancier', 2]], [['vigie', 3], ['faucheuse', 2]],
 ];
-function arenaKit(round) {
-  const k = ARENA_KITS[(round - 1) % ARENA_KITS.length];
+function arenaKit(round, rule) {
+  if (rule === 'anchor') return { slots: [null, null], ammo: { light: 0, heavy: 0, shells: 0, energy: 0 }, items: { pansement: 3, kit: 0, cellule: 2, batterie: 0, onde: 2, brume: 1 }, armor: 2 };
+  const k = rule === 'snipers' ? [['lancier', 3], ['vigie', 3]] : ARENA_KITS[(round - 1) % ARENA_KITS.length];
   const ammo = { light: 0, heavy: 0, shells: 0, energy: 0 };
   for (const [key] of k) ammo[WEAPONS[key].ammo] += AMMO[WEAPONS[key].ammo].pack * 4;
   return { slots: k.map(([key, rarity]) => ({ key, rarity, mag: WEAPONS[key].mag })), ammo, items: { pansement: 3, kit: 0, cellule: 2, batterie: 0, onde: 1, brume: 1 }, armor: 2 };
@@ -195,7 +196,11 @@ export class Server {
     for (const cr of this.world.crates) this.crates.set(cr.id, { id: cr.id, x: cr.x, y: cr.y, z: cr.z, sx: cr.sx, sz: cr.sz, tight: cr.tight, hex: cr.hex, opened: false, landAt: 0, q: 1 });
     this.relicTimes = br ? RELIC_TIMES.map((t) => t * this.speed) : [];
     this.phase = 'match'; this.t0 = performance.now(); this.time = 0; this.snapAcc = 0; this.ended = false; this.countdownAt = 0;
-    this.arena = null;
+    this.arena = null; this.world.gravK = 1;
+    // événements de secteur : le premier après la phase de largage, puis un toutes les 1 à 2 minutes
+    this.events = []; this.bombs = []; this.evId = 1; this.evN = 0;
+    this.evKinds = this.rng.shuffle(Object.keys(SECTOR_EVENTS));
+    this.evNext = G === 'arena' ? Infinity : (G === 'sandbox' ? 45 : 100 * this.speed);
     if (G === 'arena') { this.arena = { round: 0, score: [0, 0, 0], need: Math.ceil(S.rounds / 2), max: S.rounds, liveAt: 0, nextAt: 0, endAt: 0 }; this.startRound(); }
     this.actorInfo = list.map((a) => ({ id: a.id, name: a.name, color: a.color, team: a.team, bot: a.bot, skin: a.skin | 0, glider: a.glider | 0, title: a.title || '', level: a.level || 0 }));
     for (const c of humans) { c.ready = false; c.loaded = c.cid === this.hostCid; c.startTries = 0; this.sendStart(c); }
@@ -240,8 +245,12 @@ export class Server {
   startRound() {
     const A = this.arena, W = this.world, t = this.time;
     A.round++;
+    // règle de la manche : la première est classique, puis on alterne les variantes
+    if (!A.rules || !A.rules.length) A.rules = this.rng.shuffle(['lowgrav', 'anchor', 'snipers', 'normal']);
+    A.rule = A.round === 1 ? 'normal' : A.rules.pop();
+    W.gravK = A.rule === 'lowgrav' ? 0.38 : 1;
     const side = { 1: W.hexes.find((h) => h.q === -1 && h.r === 0), 2: W.hexes.find((h) => h.q === 1 && h.r === 0) };
-    const k = { 1: 0, 2: 0 }, kit = arenaKit(A.round);
+    const k = { 1: 0, 2: 0 }, kit = arenaKit(A.round, A.rule);
     for (const a of this.actors.values()) {
       if (a.left) continue;
       const h = side[a.team] || W.hexes[0], i = k[a.team]++;
@@ -252,14 +261,14 @@ export class Server {
       a.spawn = { x, y, z, yaw, mode: 'walk', kit, hp: 100, sh: 100, shMax: 100 };
       if (a.bot) {
         a.body = Object.assign(makeBody(x, y, z), { mode: 'walk' }); a.body.yaw = yaw; a.brain = this.newBrain();
-        a.inv = { w: kit.slots.map((w) => ({ ...w })), active: 0, items: { pansement: 2, kit: 0, cellule: 2, batterie: 0 }, armor: 2 };
+        a.inv = { w: kit.slots.map((w) => (w ? { ...w } : null)), active: 0, items: { pansement: 2, kit: 0, cellule: 2, batterie: 0 }, armor: 2 };
       } else if (a.cid && A.round > 1) this.send(a.cid, { t: 'spawn', ...a.spawn });
     }
     for (const [id] of this.shards) this.shards.delete(id);
-    A.liveAt = t + 3;
+    A.liveAt = t + 3; A.ot = A.liveAt + ARENA_OT.after;
     if (A.round > 1) this.broadcast({ t: 'round', ...this.roundInfo() });
   }
-  roundInfo() { const A = this.arena; return { n: A.round, max: A.max, score: [A.score[1], A.score[2]], need: A.need, live: A.liveAt }; }
+  roundInfo() { const A = this.arena; return { n: A.round, max: A.max, score: [A.score[1], A.score[2]], need: A.need, live: A.liveAt, rule: A.rule || 'normal', ot: A.ot || 0 }; }
   checkRound() {
     const A = this.arena; if (A.nextAt || A.endAt) return;
     const alive = { 1: 0, 2: 0 };
@@ -269,6 +278,7 @@ export class Server {
     if (win) A.score[win]++;
     const over = A.score[1] >= A.need || A.score[2] >= A.need || A.round >= A.max;
     this.broadcast({ t: 'round', ...this.roundInfo(), win, done: true, over });
+    A.ot = 0;
     if (over) A.endAt = this.time + 3; else A.nextAt = this.time + 4.5;
   }
   finishArena() {
@@ -299,7 +309,7 @@ export class Server {
     const S = this.settings, a = this.actors.get(c.actor);
     this.send(c.cid, { t: 'start', seed: this.seed, speed: this.speed, mode: this.game === 'sandbox' ? 1 : this.game === 'arena' ? S.aSize : S.mode, me: c.actor, actors: this.actorInfo, loot: [...this.loot.values()], time: this.time || 0,
       game: this.game, ranked: this.ranked, opts: { names: this.game === 'sandbox' ? S.names : 0, creative: this.game === 'sandbox' ? S.creative : 0 },
-      spawn: this.arena && a ? a.spawn : null, round: this.arena ? this.roundInfo() : null, veh: [...this.vehicles.values()].map((v) => this.vehInfo(v)) });
+      spawn: this.arena && a ? a.spawn : null, round: this.arena ? this.roundInfo() : null, veh: [...this.vehicles.values()].map((v) => this.vehInfo(v)), ev: this.events || [] });
   }
 
   // ---------- Butin ----------
@@ -499,6 +509,7 @@ export class Server {
       return;
     }
     if (v.st !== 'alive') return;
+    if (w === 'fists' && this.arena && this.arena.rule === 'anchor') amt *= 1.8;
     let rest = amt, sb = false;
     if (v.sh > 0) { const ab = Math.min(v.sh, rest); v.sh -= ab; rest -= ab; if (v.sh <= 0.01 && ab > 0) { v.sh = 0; sb = true; } }
     v.hp -= rest;
@@ -616,7 +627,13 @@ export class Server {
         const A = this.arena;
         if (A.nextAt && t >= A.nextAt) { A.nextAt = 0; this.startRound(); }
         if (A.endAt && t >= A.endAt) { A.endAt = 0; this.finishArena(); }
+        // prolongation : hors de la zone qui rétrécit, on perd des PV
+        const R = otRadius(A.ot, t, ARENA_OT);
+        if (R < Infinity) {
+          if (t - (A.otLast || 0) >= 0.5) { A.otLast = t; for (const a of this.actors.values()) if (a.st === 'alive' && Math.hypot(a.x, a.z) > R) this.damage(a, ARENA_OT.dps / 2, null, 'storm'); }
+        }
       }
+      this.tickEvents(t);
       if (this.game === 'sandbox') for (const a of this.actors.values()) if (a.st === 'dead' && a.respawnAt && t >= a.respawnAt && !a.left) this.respawn(a);
       for (const a of this.actors.values()) if (a.bot) this.updateBot(a, dt, t);
       const storm = t > this.schedule.voidStart;
@@ -646,6 +663,55 @@ export class Server {
       for (const v of this.vehicles.values()) if (v.driver) vh.push([v.id, r2(v.x), r2(v.y), r2(v.z), r2(v.yaw), r2(v.pitch), r2(v.roll)]);
       this.broadcast(vh.length ? { t: 's', time: Math.round(t * 1000) / 1000, a: arr, vh } : { t: 's', time: Math.round(t * 1000) / 1000, a: arr });
     }
+  }
+  // ---------- Événements de secteur ----------
+  tickEvents(t) {
+    const W = this.world;
+    if (t >= this.evNext) this.startEvent(t);
+    for (const e of this.events) {
+      if (e.k !== 'lava' || t < e.t0 || t >= e.t1 || t < (e.nb || 0)) continue;
+      e.nb = t + this.rng.range(0.3, 0.65);
+      const h = W.hexes[e.hex]; if (h.state !== 'stable' && h.state !== 'warn') continue;
+      // une bombe sur deux vise un joueur présent dans le secteur
+      const inHex = [...this.actors.values()].filter((a) => a.st === 'alive' && !(a.f & F.ship) && W.hexAt(a.x, a.z) === h);
+      let x, z;
+      if (inHex.length && this.rng.chance(0.5)) { const a = this.rng.pick(inHex); x = a.x + this.rng.range(-7, 7); z = a.z + this.rng.range(-7, 7); }
+      else { for (let k = 0; k < 8; k++) { x = h.cx + this.rng.range(-50, 50); z = h.cz + this.rng.range(-50, 50); if (hexNorm(x - h.cx, z - h.cz) < 0.9) break; } }
+      const y = W.groundAt(x, z); if (!Number.isFinite(y)) continue;
+      const b = { id: this.evId++, x: r2(x), y: r2(y), z: r2(z), at: t + LAVA_BOMB.fall, hex: h.i };
+      this.bombs.push(b);
+      this.broadcast({ t: 'evb', ...b });
+    }
+    if (this.bombs.length) {
+      this.bombs = this.bombs.filter((b) => {
+        if (t < b.at) return true;
+        for (const a of this.actors.values()) {
+          if (a.st !== 'alive') continue;
+          const d = Math.hypot(a.x - b.x, a.y + 0.9 - b.y, a.z - b.z); if (d > LAVA_BOMB.r) continue;
+          const k = 1 - d / LAVA_BOMB.r, kb = [(a.x - b.x) / (d || 1) * 9 * k, 5 + 5 * k, (a.z - b.z) / (d || 1) * 9 * k];
+          this.damage(a, LAVA_BOMB.min + LAVA_BOMB.dmg * k, null, 'lava');
+          if (a.st === 'alive') { if (a.bot) { a.body.vx += kb[0]; a.body.vy += kb[1]; a.body.vz += kb[2]; a.body.onGround = false; } else if (a.cid) this.send(a.cid, { t: 'kb', v: kb }); }
+        }
+        return false;
+      });
+    }
+    if (this.events.length) this.events = this.events.filter((e) => t < e.t1 + 5);
+  }
+  startEvent(t) {
+    const W = this.world;
+    for (let tries = 0; tries < this.evKinds.length; tries++) {
+      const k = this.evKinds[(this.evN + tries) % this.evKinds.length], E = SECTOR_EVENTS[k];
+      const t0 = t + 7, t1 = t0 + E.dur;
+      const ok = W.hexes.filter((h) => h.biome === E.biome && h.state === 'stable' && h.warnAt > t1 + 10 && (k !== 'tide' || W.ponds.some((p) => p.big && p.hex === h.i)));
+      if (!ok.length) continue;
+      const h = this.rng.pick(ok), e = { id: this.evId++, k, hex: h.i, t0, t1 };
+      this.evN += tries + 1;
+      this.events.push(e); W.addEvent(e);
+      this.broadcast({ t: 'evt', e });
+      this.evNext = t1 + this.rng.range(30, 65) * (this.game === 'sandbox' ? 1 : this.speed);
+      return;
+    }
+    this.evNext = t + 40; // aucun secteur disponible pour l'instant
   }
   spawnRelic() {
     const W = this.world, t = this.time;
@@ -872,6 +938,8 @@ export class Server {
         for (const o of this.actors.values()) if (o.team !== a.team && o.st === 'alive') { const d = Math.hypot(o.x - s.x, o.z - s.z); if (d < ed) { ed = d; e = o; } }
         if (e) b.goal = { x: e.x + this.rng.range(-6, 6), z: e.z + this.rng.range(-6, 6) };
       }
+      const R = otRadius(this.arena && this.arena.ot, t, ARENA_OT); // prolongation : rester dans la zone
+      if (R < Infinity && Math.hypot(s.x, s.z) > R - 10) b.goal = { x: s.x * 0.2, z: s.z * 0.2 };
       return;
     }
     // butin

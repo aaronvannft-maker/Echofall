@@ -2,6 +2,7 @@
 // Physique « arcade » calculée chez le conducteur (comme les déplacements à pied), puis relayée par l'hôte.
 import * as THREE from 'three';
 import { getModel } from './assets.js';
+import { TIDE_H, TIDE_R } from './world.js';
 
 export const VEH = {
   car: { name: 'Voiture', verb: 'Conduire la voiture', icon: '🚙', r: 1.25, half: 1.05, max: 30, rev: 9, acc: 12, brake: 24, turn: 1.75, seat: [-0.42, 0.3, 0.15], cam: 8, camY: 2.7, sit: true },
@@ -20,10 +21,10 @@ export function newVehicle(id, k, x, y, z, yaw) {
 export function waterSurface(world, x, z) {
   for (const p of world.ponds) {
     if (p.kind === 2) continue;
-    const dx = x - p.x, dz = z - p.z;
-    if (dx * dx + dz * dz > p.r * p.r) continue;
+    const dx = x - p.x, dz = z - p.z, tk = p.big && world.tideK ? world.tideK(p) : 0, R = p.r * (1 + TIDE_R * tk);
+    if (dx * dx + dz * dz > R * R) continue;
     const hx = world.hexes[p.hex]; if (hx.state === 'gone') return null;
-    return p.y + hx.offsetY;
+    return p.y + hx.offsetY + TIDE_H * tk;
   }
   return null;
 }
