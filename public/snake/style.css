@@ -1,0 +1,80 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: radial-gradient(circle at top, #1b1035, #07060f);
+  color: #e8e6ff;
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+
+.jeu { text-align: center; padding: 16px; }
+
+h1 { margin: 0 0 12px; font-size: 2.2rem; letter-spacing: 2px; }
+h1 span { color: #39ff9f; text-shadow: 0 0 12px #39ff9f; }
+
+.infos {
+  display: flex;
+  gap: 20px;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.infos strong { color: #39ff9f; font-size: 1.2rem; }
+
+select, button {
+  font: inherit;
+  background: #241a45;
+  color: #e8e6ff;
+  border: 2px solid #6c4bff;
+  border-radius: 8px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+button:hover { background: #6c4bff; }
+
+.plateau { position: relative; width: 400px; max-width: 100%; margin: 0 auto; }
+
+canvas {
+  display: block;
+  width: 100%;
+  background: #0d0b1d;
+  border: 3px solid #6c4bff;
+  border-radius: 10px;
+  box-shadow: 0 0 25px rgba(108, 75, 255, 0.6);
+}
+
+/* Écran superposé au plateau (accueil, pause, fin) */
+.ecran {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: rgba(7, 6, 15, 0.85);
+  border-radius: 10px;
+  padding: 20px;
+}
+.ecran.cache { display: none; }
+.ecran h2 { margin: 0 0 8px; font-size: 2rem; color: #ff4fa3; text-shadow: 0 0 10px #ff4fa3; }
+
+.boutons { margin-top: 12px; display: flex; gap: 12px; justify-content: center; }
+
+.legende {
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+  display: flex;
+  gap: 18px;
+  justify-content: center;
+  font-size: 0.9rem;
+}
+.pastille { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; }
+.pomme { background: #ff4f6d; }
+.etoile { background: #ffd23f; }
+.rocher { background: #7a7590; }

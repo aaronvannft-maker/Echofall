@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Snake Néon</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="jeu">
+    <h1>Snake <span>Néon</span></h1>
+
+    <!-- Barre d'informations : score, record, difficulté -->
+    <div class="infos">
+      <div>Score : <strong id="score">0</strong></div>
+      <div>Record : <strong id="record">0</strong></div>
+      <label>Difficulté :
+        <select id="difficulte">
+          <option value="facile">Facile</option>
+          <option value="normal" selected>Normal</option>
+          <option value="difficile">Difficile</option>
+        </select>
+      </label>
+    </div>
+
+    <!-- Zone de jeu -->
+    <div class="plateau">
+      <canvas id="canvas" width="400" height="400"></canvas>
+
+      <!-- Écran d'accueil / de pause / de fin (un seul affiché à la fois) -->
+      <div id="ecran" class="ecran">
+        <h2 id="ecran-titre">Prêt ?</h2>
+        <p id="ecran-texte">Flèches ou ZQSD pour bouger. Espace ou P pour la pause.</p>
+        <button id="bouton-jouer">Jouer</button>
+      </div>
+    </div>
+
+    <div class="boutons">
+      <button id="bouton-pause">Pause</button>
+      <button id="bouton-recommencer">Recommencer</button>
+    </div>
+
+    <ul class="legende">
+      <li><span class="pastille pomme"></span> Pomme : +1</li>
+      <li><span class="pastille etoile"></span> Étoile (5 s) : +3</li>
+      <li><span class="pastille rocher"></span> Rocher : perdu !</li>
+    </ul>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
