@@ -14,7 +14,8 @@ export class Post {
     const gl2 = renderer.capabilities.isWebGL2 !== false;
     const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: gl2 ? 4 : 0 });
     this.comp = new EffectComposer(renderer, rt);
-    this.comp.addPass(new RenderPass(scene, camera));
+    this.mainPass = new RenderPass(scene, camera);
+    this.comp.addPass(this.mainPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), strength, radius, threshold);
     this.comp.addPass(this.bloom);
     if (overlay) {
@@ -23,6 +24,7 @@ export class Post {
     }
     this.comp.addPass(new OutputPass());
   }
+  setCamera(cam) { this.mainPass.camera = cam; }
   render(showOverlay = true) {
     if (this.vmPass) this.vmPass.enabled = showOverlay;
     this.comp.render();

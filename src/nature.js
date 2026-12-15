@@ -284,24 +284,160 @@ void main() {
   #include <fog_fragment>
 }`;
 
+// Matériau d'eau d'un bassin (coordonnées monde) : p = { x, z, r, depth, L, y, kind }
+export function makeWaterMaterial(p) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: true,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      time: { value: 0 }, sunDir: { value: SUN_DIR.clone() }, pond: { value: new THREE.Vector4(p.x, p.z, p.r, p.depth) },
+      bank: { value: p.L - 0.15 }, wy: { value: p.y }, kind: { value: p.kind },
+      cShallow: { value: new THREE.Color(p.kind ? '#9ff6ff' : '#6af0dc') }, cDeep: { value: new THREE.Color(p.kind ? '#5a3fc0' : '#2a86b0') },
+    }]),
+    vertexShader: WATER_VERT, fragmentShader: WATER_FRAG,
+  });
+}
+
 export function buildWater(world) {
   const out = [];
   for (const p of world.ponds) {
     const h = world.hexes[p.hex];
-    const mat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, fog: true,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-        time: { value: 0 }, sunDir: { value: SUN_DIR.clone() }, pond: { value: new THREE.Vector4(p.x, p.z, p.r, p.depth) },
-        bank: { value: p.L - 0.15 }, wy: { value: p.y }, kind: { value: p.kind },
-        cShallow: { value: new THREE.Color(p.kind ? '#9ff6ff' : '#6af0dc') }, cDeep: { value: new THREE.Color(p.kind ? '#5a3fc0' : '#2a86b0') },
-      }]),
-      vertexShader: WATER_VERT, fragmentShader: WATER_FRAG,
-    });
+    const mat = makeWaterMaterial(p);
     const g = new THREE.CircleGeometry(p.r * 1.02, 56); g.rotateX(-Math.PI / 2); g.translate(p.x, p.y, p.z);
     const m = new THREE.Mesh(g, mat); m.renderOrder = 2;
     out.push({ mesh: m, mat, hex: h });
   }
   return out;
+}
+
+// Parcelle d'herbe autonome (salon) : brins répartis dans un hexagone local, vent en shader
+export function makePatchGrass({ count = 6000, radius = 7, height = 0.32, base = '#3a9a5e', tip = '#b4ee8a', width = 0.05, avoid = [] }) {
+  const geo = bladeGeometry();
+  const a = new Float32Array(count * 4);
+  let sd = 424242; const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+  let k = 0, tries = 0;
+  while (k < count && tries++ < count * 4) {
+    const x = (rnd() * 2 - 1) * radius, z = (rnd() * 2 - 1) * radius;
+    const hn = Math.max(Math.abs(z), Math.abs(0.866 * x + 0.5 * z), Math.abs(0.866 * x - 0.5 * z)) / radius;
+    if (hn > 0.97) continue;
+    if (avoid.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < o.r * o.r)) continue;
+    a[k * 4] = x; a[k * 4 + 1] = z; a[k * 4 + 2] = rnd(); a[k * 4 + 3] = rnd() * (1 - hn * 0.5); k++;
+  }
+  geo.setAttribute('aBlade', new THREE.InstancedBufferAttribute(a, 4));
+  geo.instanceCount = k;
+  const u = { gTime: { value: 0 }, gH: { value: height }, gW: { value: width }, gBase: { value: new THREE.Color(base) }, gTip: { value: new THREE.Color(tip) } };
+  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+uniform float gTime; uniform float gH; uniform float gW; uniform vec3 gBase; uniform vec3 gTip;
+attribute vec4 aBlade; varying vec3 vGCol; varying float vGT;`)
+      .replace('#include <beginnormal_vertex>', `
+  vec2 wp = aBlade.xy;
+  float r1 = fract(aBlade.z * 13.71 + aBlade.w * 3.17), r2 = fract(aBlade.w * 7.93 + aBlade.z * 1.61);
+  float hgt = gH * (0.55 + 0.9 * aBlade.w);
+  float ang = r1 * 6.2832; vec2 dirB = vec2(cos(ang), sin(ang)); vec2 side = vec2(-dirB.y, dirB.x);
+  float t = position.y;
+  float gust = sin(dot(wp, vec2(0.35, 0.2)) - gTime * 1.1);
+  float wind = sin(gTime * 1.9 + wp.x * 0.8 + wp.y * 0.6 + r2 * 2.0) * 0.3 + max(gust, 0.0) * 0.45;
+  vec2 lean = dirB * (0.12 + 0.25 * r2) + vec2(0.8, 0.6) * wind * 0.7;
+  float bt = t * t, wdt = gW * (0.75 + 0.5 * r2);
+  vec3 gp = vec3(wp.x + side.x * position.x * wdt, t * hgt, wp.y + side.y * position.x * wdt);
+  gp.xz += lean * bt * hgt; gp.y -= min(length(lean), 1.2) * bt * hgt * 0.38;
+  vGCol = mix(gBase * 0.7, mix(gBase, gTip, 0.75), t) * (0.86 + 0.28 * r1); vGT = t;
+  vec3 objectNormal = normalize(vec3(dirB.x, 0.0, dirB.y) * 0.35 + vec3(lean.x * 0.3, 1.0, lean.y * 0.3));`)
+      .replace('#include <begin_vertex>', 'vec3 transformed = gp;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGCol; varying float vGT;')
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( vGCol, opacity );')
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = gl_FrontFacing ? 1.0 : -1.0;\nvec3 normal = normalize( vNormal );\nvec3 nonPerturbedNormal = normal;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGCol * (0.05 + 0.15 * vGT * vGT);');
+  };
+  mat.customProgramCacheKey = () => 'patchgrass';
+  const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.receiveShadow = true;
+  m.userData.tick = (t) => { u.gTime.value = t; };
+  return m;
+}
+
+// Cascade : bande d'eau qui défile, plus une brume au pied
+export const FALL_MAT = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  uniforms: { time: { value: 0 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `varying vec2 vUv; uniform float time;
+    float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+    float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y); }
+    void main(){
+      vec2 p = vUv;
+      float s = vn(vec2(p.x * 14.0, p.y * 3.0 + time * 2.6)) * 0.6 + vn(vec2(p.x * 30.0, p.y * 7.0 + time * 4.2)) * 0.4;
+      float edge = smoothstep(0.0, 0.18, p.x) * smoothstep(1.0, 0.82, p.x);
+      float a = edge * (0.45 + 0.55 * s) * smoothstep(0.0, 0.35, p.y);
+      vec3 c = mix(vec3(0.45, 0.85, 1.0), vec3(1.0), smoothstep(0.55, 0.9, s));
+      c = mix(c, vec3(1.0), smoothstep(0.85, 1.0, p.y) * 0.8);
+      gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(c, 1.0)).rgb, a * 0.9));
+    }`,
+});
+export function makeWaterfall(w, h) {
+  const g = new THREE.Group();
+  const geo = new THREE.PlaneGeometry(w, h, 1, 12);
+  // légère courbe : l'eau sort vers l'avant puis tombe
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const t = (h / 2 - pos.getY(i)) / h; pos.setZ(i, Math.sqrt(t) * w * 0.55); }
+  geo.translate(0, -h / 2, 0);
+  const sheet = new THREE.Mesh(geo, FALL_MAT); sheet.renderOrder = 3; g.add(sheet);
+  return g;
+}
+
+// Lucioles locales (salon) : nuage de points animé en shader
+export function makeFireflies(n = 70, box = [16, 6, 12]) {
+  const a = new Float32Array(n * 3), r = new Float32Array(n * 2);
+  let sd = 777; const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+  for (let i = 0; i < n; i++) { a[i * 3] = (rnd() - 0.5) * box[0]; a[i * 3 + 1] = rnd() * box[1]; a[i * 3 + 2] = (rnd() - 0.5) * box[2]; r[i * 2] = rnd(); r[i * 2 + 1] = rnd(); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3));
+  g.setAttribute('aR', new THREE.Float32BufferAttribute(r, 2));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { time: { value: 0 }, pr: { value: 1 } },
+    vertexShader: `uniform float time; uniform float pr; attribute vec2 aR; varying float vA; varying vec3 vC;
+      void main(){
+        vec3 p = position + vec3(sin(time * 0.5 + aR.x * 6.28) * 0.8, sin(time * 0.7 + aR.y * 9.0) * 0.5, cos(time * 0.4 + aR.y * 6.28) * 0.8);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+        vA = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(time * (1.2 + aR.x * 2.0) + aR.y * 30.0), 2.0);
+        vC = mix(vec3(1.0, 0.86, 0.45), vec3(0.6, 1.0, 0.95), step(0.65, aR.x));
+        gl_PointSize = (4.0 + 5.0 * vA) * pr * 10.0 / max(1.0, -mv.z) + 1.5;
+      }`,
+    fragmentShader: `varying float vA; varying vec3 vC;
+      void main(){ float r = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, r);
+        gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(vC, 1.0)).rgb * a * vA * 1.5, a * vA)); }`,
+  });
+  const pts = new THREE.Points(g, mat); pts.frustumCulled = false;
+  pts.userData.tick = (t, pr) => { mat.uniforms.time.value = t; mat.uniforms.pr.value = pr || 1; };
+  return pts;
+}
+
+// Rayons de lumière (god rays) : plans additifs en dégradé
+export function makeLightShafts(n = 5, spread = 24, len = 60) {
+  const g = new THREE.Group();
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+    uniforms: { time: { value: 0 } },
+    vertexShader: `varying vec2 vUv; varying float vK; attribute float aK; void main(){ vUv = uv; vK = aK; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec2 vUv; varying float vK; uniform float time;
+      void main(){ float a = smoothstep(0.0, 0.5, vUv.x) * smoothstep(1.0, 0.5, vUv.x) * smoothstep(0.0, 0.6, vUv.y) * (0.55 + 0.45 * sin(time * 0.35 + vK * 6.0));
+        gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(1.0, 0.82, 0.62, 1.0)).rgb * a * 0.16, a * 0.16)); }`,
+  });
+  for (let i = 0; i < n; i++) {
+    const w = 2.5 + (i % 3) * 1.6;
+    const geo = new THREE.PlaneGeometry(w, len); geo.translate(0, -len / 2, 0);
+    geo.setAttribute('aK', new THREE.Float32BufferAttribute(new Array(geo.attributes.position.count).fill(i / n), 1));
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set((i / (n - 1) - 0.5) * spread, 0, -i * 1.5);
+    m.rotation.set(0, 0, 0.5 + (i % 2) * 0.06);
+    g.add(m);
+  }
+  g.userData.tick = (t) => { mat.uniforms.time.value = t; };
+  return g;
 }
 
 // ---------- Lucioles / pollen ----------

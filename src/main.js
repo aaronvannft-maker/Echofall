@@ -17,6 +17,8 @@ import { LoopbackNet, PeerHost, PeerClient, BCHost, BCClient, makeRoomCode } fro
 import { Game } from './game.js';
 import { World } from './world.js';
 import { createSky, createClouds, buildWorldMeshes, createDistantIslands, SUN_DIR, FOG_COLOR, makeShip } from './render.js';
+import { buildWater } from './nature.js';
+import { Post } from './post.js';
 import { loadAssets } from './assets.js';
 import { Progress } from './progress.js';
 import { Showcase } from './showcase.js';
@@ -171,10 +173,11 @@ class App {
     const sun = new THREE.DirectionalLight('#ffd9b5', 2.4); sun.position.copy(SUN_DIR).multiplyScalar(100); s.add(sun);
     const w = new World(seed);
     s.add(buildWorldMeshes(w, 'low'));
+    const water = buildWater(w); for (const o of water) o.hex.group.add(o.mesh);
     const ship = makeShip(); s.add(ship);
     const cam = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 1, 3000);
-    this.menu = { scene: s, cam, clouds, sky: s.children[0], ship, world: w };
-    this.showcase = new Showcase(s);
+    this.menu = { scene: s, cam, clouds, sky: s.children[0], ship, world: w, water };
+    this.showcase = new Showcase(s, this.settings.quality);
     this.updateShowcase();
   }
   renderMenu(dt) {
@@ -192,10 +195,19 @@ class App {
     m.sky.material.uniforms.time.value = t;
     m.clouds.material.uniforms.time.value = t; m.clouds.material.uniforms.camPos.value.copy(cam.position);
     for (const u of m.world.updrafts) if (u.mat) u.mat.uniforms.time.value = t;
+    for (const o of m.water) o.mat.uniforms.time.value = t;
     const sa = t * 0.06;
     m.ship.position.set(Math.cos(sa) * 260, 150, Math.sin(sa) * 260); m.ship.rotation.y = -sa;
-    if (mode) this.showcase.update(dt, this.renderer, m.scene);
-    else this.renderer.render(m.scene, m.cam);
+    // Ultra : halos lumineux (bloom) aussi dans les menus
+    const render = (c) => {
+      if (this.settings.quality === 'ultra') {
+        if (!this.menuPost) this.menuPost = new Post(this.renderer, m.scene, c, { strength: 0.5, radius: 0.6, threshold: 0.78 });
+        this.menuPost.setCamera(c); this.menuPost.render(false);
+      } else this.renderer.render(m.scene, c);
+    };
+    this.showcase.pr = this.renderer.getPixelRatio();
+    if (mode) this.showcase.update(dt, render);
+    else render(m.cam);
     this.processThumbs();
   }
 
@@ -458,6 +470,7 @@ class App {
     this.input.poll(); // manette : une lecture par image
     this.pausedBefore = this.paused;
     if (this.game) {
+      if (this.menuPost) { this.menuPost.dispose(); this.menuPost = null; }
       try { this.game.update(dt); } catch (e) { console.error(e); }
       this.game.render();
     } else this.renderMenu(dt);
