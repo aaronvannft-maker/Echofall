@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HEX_R, RARITY, AMMO, ITEMS, BIOMES } from './config.js';
 import { hexCorners, hexNorm, INR } from './world.js';
 import { RNG } from './util.js';
+import { BldBatch, buildingMaterial } from './bldtex.js';
 import { staticGeo, makeGunModel, makeCharAvatar, makeCrateModel, makeShipModel, makeGrenadeModel, makeGliderMount, hasModel } from './assets.js';
 
 const _c = new THREE.Color();
@@ -211,8 +212,9 @@ export function buildWorldMeshes(world, quality) {
     grp.add(terrain);
 
     // Décor
-    const solid = [], glow = [];
+    const solid = [], glow = [], bld = new BldBatch();
     for (const p of world.parts[h.i].solid) {
+      if (p.t === 'box' && p.m) { bld.add(p); continue; }
       if (p.t === 'box') {
         const [x0, y0, z0, x1, y1, z1] = p.a;
         const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
@@ -299,6 +301,11 @@ export function buildWorldMeshes(world, quality) {
     addDecor(world, h, B, solid, glow, quality);
     if (solid.length) {
       const m = new THREE.Mesh(mergeGeometries(solid), new THREE.MeshLambertMaterial({ vertexColors: true }));
+      m.castShadow = true; m.receiveShadow = true; grp.add(m);
+    }
+    if (bld.n) {
+      // bâtiments texturés (briques, crépi, béton, pierre, bois, tuiles…) avec relief
+      const m = new THREE.Mesh(bld.geometry(), buildingMaterial(quality));
       m.castShadow = true; m.receiveShadow = true; grp.add(m);
     }
     if (glow.length) {

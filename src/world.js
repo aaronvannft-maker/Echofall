@@ -57,6 +57,12 @@ export function hexCorners(cx, cz, R = HEX_R) {
 const WALLS = ['#f1e9f7', '#f6e2cf', '#dfeaf3', '#efd9e6', '#e4e0f0', '#f3ecd9'];
 const ROOFS = ['#ff7d8f', '#5cc8c0', '#7c6cdb', '#ffb35c', '#4f9ee8', '#e56fb5'];
 const HLM_WALLS = ['#e8e2d6', '#d9d4e4', '#efe0cc', '#cfd8e0', '#e6d0d8', '#f0e8c8'];
+// hachage entier déterministe (identique sur tous les navigateurs) : choix d'habillage sans toucher au tirage aléatoire
+function hash01(x, z, k) {
+  let n = Math.imul(Math.round(x * 8) | 0, 0x27d4eb2d) ^ Math.imul(Math.round(z * 8) | 0, 0x165667b1) ^ Math.imul(k + 1, 0x9e3779b9);
+  n = Math.imul(n ^ (n >>> 15), 0x85ebca6b); n = Math.imul(n ^ (n >>> 13), 0xc2b2ae35); n ^= n >>> 16;
+  return (n >>> 0) / 4294967296;
+}
 
 export class World {
   // opts.arena : petite carte de 7 secteurs montagneux (modes arène)
@@ -408,7 +414,7 @@ export class World {
 
   // ---------- Génération ----------
   _box(h, x0, y0, z0, x1, y1, z1, color, opts) {
-    if (!opts || !opts.noVis) this.parts[h.i].solid.push({ t: 'box', a: [x0, y0, z0, x1, y1, z1], c: color });
+    if (!opts || !opts.noVis) this.parts[h.i].solid.push({ t: 'box', a: [x0, y0, z0, x1, y1, z1], c: color, m: opts && opts.m, o: opts && opts.o, bc: opts && opts.bc });
     if (!opts || !opts.noCol) this._addCol({ type: 'box', minX: x0, minY: y0, minZ: z0, maxX: x1, maxY: y1, maxZ: z1, hex: h.i });
   }
   _cyl(h, x, z, r, y0, y1) { this._addCol({ type: 'cyl', x, z, r, minY: y0, maxY: y1, hex: h.i }); }
@@ -486,7 +492,7 @@ export class World {
       if (p) {
         occ.push({ x: p.x, z: p.z, r: 5 });
         const y = this.hiH(p.x, p.z, 3.6) + 0.05;
-        this._box(h, p.x - 3.6, this.lowH(p.x, p.z, 3.6) - 1, p.z - 3.6, p.x + 3.6, y + 0.25, p.z + 3.6, '#5a5470');
+        this._box(h, p.x - 3.6, this.lowH(p.x, p.z, 3.6) - 1, p.z - 3.6, p.x + 3.6, y + 0.25, p.z + 3.6, '#5a5470', { m: 'heli', o: [p.x - 3.6, y + 0.25, p.z - 3.6] });
         this.parts[h.i].glow.push({ t: 'helipad', x: p.x, y: y + 0.27, z: p.z });
         this.foot[h.i].push([p.x - 4, p.z - 4, p.x + 4, p.z + 4]);
         this.vehicleSpots.push({ k: 'heli', x: p.x, z: p.z, y: y + 0.25, ry: rng.range(0, 6.28), hex: h.i });
@@ -512,7 +518,7 @@ export class World {
     for (const oz of [-12.5, 12.5]) for (let ox = -36; ox <= 36; ox += 24) { const x = h.cx + ox, z = h.cz + oz; if (hexNorm(ox, oz) < 0.85 && Math.abs(Math.abs(ox) - 14) > 3) lamp(x, z); }
     if (h.plaza) {
       const { x, z } = h.plaza;
-      this._box(h, x - 2.4, L - 1, z - 2.4, x + 2.4, L + 0.6, z + 2.4, '#d8d0ec');
+      this._box(h, x - 2.4, L - 1, z - 2.4, x + 2.4, L + 0.6, z + 2.4, '#d8d0ec', { m: 'pave', o: [x, L + 0.6, z] });
       this.parts[h.i].glow.push({ t: 'fountain', x, y: L + 0.6, z });
       occ.push({ x, z, r: 4 });
       this.foot[h.i].push([x - 3, z - 3, x + 3, z + 3]);
@@ -550,7 +556,7 @@ export class World {
       const n = 6;
       for (let j = 0; j < n; j++) {
         const t0 = j / n, x = sx + (ex - sx) * (t0 + 0.5 / n), z = sz + (ez - sz) * (t0 + 0.5 / n);
-        this._box(h, x - 0.9, y - 0.25, z - 0.9, x + 0.9, y, z + 0.9, '#a77b57');
+        this._box(h, x - 0.9, y - 0.25, z - 0.9, x + 0.9, y, z + 0.9, '#a77b57', { m: 'deck', o: [sx, y, sz] });
       }
       this.vehicleSpots.push({ k: 'boat', x: p.x + Math.cos(a + 0.12) * p.r * 0.66, z: p.z + Math.sin(a + 0.12) * p.r * 0.66, ry: -a, hex: h.i });
     }
@@ -560,8 +566,8 @@ export class World {
     occ.push({ x, z, r: 9 });
     this.foot[h.i].push([x - 6.5, z - 6.5, x + 6.5, z + 6.5]);
     // socle hexagonal
-    this._box(h, x - 6, y - 2, z - 6, x + 6, y + 0.6, z + 6, '#b9afd3');
-    this._box(h, x - 3.5, y + 0.6, z - 3.5, x + 3.5, y + 1.2, z + 3.5, '#d8d0ec');
+    this._box(h, x - 6, y - 2, z - 6, x + 6, y + 0.6, z + 6, '#b9afd3', { m: 'pave', o: [x, y + 0.6, z] });
+    this._box(h, x - 3.5, y + 0.6, z - 3.5, x + 3.5, y + 1.2, z + 3.5, '#d8d0ec', { m: 'pave', o: [x, y + 1.2, z] });
     this.parts[h.i].glow.push({ t: 'crystal', x, y: y + 1.2, z, s: 5.5, c: '#7af0ff', n: 5, seed: 4242, big: true });
     this._cyl(h, x, z, 2.6, y, y + 32);
   }
@@ -704,7 +710,14 @@ export class World {
     const base = hi + 0.2;
     const wall = style === 'hlm' ? rng.pick(HLM_WALLS) : style === 'temple' ? rng.pick(['#9fb59a', '#a8b08e', '#8fa894']) : style === 'cabin' ? rng.pick(['#c79a6e', '#b88a62', '#d4a878']) : rng.pick(WALLS);
     const roof = style === 'hlm' ? '#8a849c' : style === 'cabin' ? rng.pick(['#5cc8c0', '#e0b86a', '#ff7d8f']) : rng.pick(ROOFS);
-    this._box(h, x0 - 0.4, lo - 3, z0 - 0.4, x1 + 0.4, base, z1 + 0.4, ruin ? '#a99ab8' : style === 'hlm' ? '#77718c' : '#8f84a8');
+    // habillage (matériaux texturés) : choisi par hachage, la génération aléatoire reste identique
+    const hv = (k) => hash01(cx, cz, k);
+    const set = style === 'hlm' ? 'hlm' : style === 'temple' ? 'stone' : style === 'cabin' ? 'wood' : ruin ? (hv(1) < 0.5 ? 'stone' : 'brick') : hv(1) < 0.42 ? 'brick' : 'plaster';
+    const o = [x0, base, z0];
+    const WV = { m: set, o, bc: [cx, cz] };
+    const shutters = !ruin && (style === '' || style === 'cabin') && hv(2) < 0.65;
+    const trimC = style === 'temple' ? '#b4b8a6' : style === 'cabin' ? roof : style === 'hlm' ? '#ece8f0' : set === 'brick' ? '#e6e0d6' : '#f4efe6';
+    this._box(h, x0 - 0.4, lo - 3, z0 - 0.4, x1 + 0.4, base, z1 + 0.4, ruin ? '#a99ab8' : style === 'hlm' ? '#77718c' : '#8f84a8', { m: 'found', o });
     const doorSide = rng.int(0, 3);
     const stairSide = (f) => (doorSide + f) % 4;
     const doors = new Set();
@@ -724,7 +737,8 @@ export class World {
         }
         let topH = H;
         if (ruin) { if (rng.chance(0.18)) continue; topH = rng.chance(0.35) ? rng.range(1.0, 2.0) : rng.range(2.4, H); }
-        this._wall(h, s, x0, x1, z0, z1, len, t, yb, yb + topH, ops, wall);
+        this._wall(h, s, x0, x1, z0, z1, len, t, yb, yb + topH, ops, wall, WV);
+        if (!ruin) this._trims(h, s, x0, x1, z0, z1, t, len, yb, ops, style, trimC, roof, o, shutters && !(f + 1 < floors && stairSide(f + 1) === s));
         // HLM : balcons sous les fenêtres des étages (décor)
         let hasStair = false; for (let k = 1; k < floors; k++) if (stairSide(k) === s) hasStair = true;
         if (style === 'hlm' && f > 0 && !hasStair) {
@@ -734,16 +748,22 @@ export class World {
             const nx = s === 1 ? 1 : s === 3 ? -1 : 0, nz = s === 0 ? -1 : s === 2 ? 1 : 0;
             const ox = nx * 0.75, oz = nz * 0.75;
             const bx0 = Math.min(b[0], b[0] + ox), bx1 = Math.max(b[3], b[3] + ox), bz0 = Math.min(b[2], b[2] + oz), bz1 = Math.max(b[5], b[5] + oz);
-            this._box(h, bx0, yb - 0.1, bz0, bx1, yb + 0.08, bz1, '#cfc8dc', { noCol: true });
+            this._box(h, bx0, yb - 0.1, bz0, bx1, yb + 0.08, bz1, '#cfc8dc', { noCol: true, m: 'trim', o });
             const rx0 = nx > 0 ? bx1 - 0.08 : nx < 0 ? bx0 : bx0, rx1 = nx > 0 ? bx1 : nx < 0 ? bx0 + 0.08 : bx1;
             const rz0 = nz > 0 ? bz1 - 0.08 : nz < 0 ? bz0 : bz0, rz1 = nz > 0 ? bz1 : nz < 0 ? bz0 + 0.08 : bz1;
-            this._box(h, rx0, yb + 0.08, rz0, rx1, yb + 0.95, rz1, rng.pick(ROOFS), { noCol: true });
+            this._box(h, rx0, yb + 0.08, rz0, rx1, yb + 0.95, rz1, rng.pick(ROOFS), { noCol: true, m: 'metal', o });
           }
         }
       }
       if (f > 0) {
-        this._box(h, x0 + t, yb - 0.3, z0 + t, x1 - t, yb, z1 - t, '#cbbfd9');
-        this._stairs(h, stairSide(f), x0, x1, z0, z1, stairSide(f) % 2 === 0 ? w : d, base, base + (f - 1) * H, yb, wall);
+        this._box(h, x0 + t, yb - 0.3, z0 + t, x1 - t, yb, z1 - t, '#cbbfd9', { m: style === 'hlm' ? 'floorT' : style === 'temple' ? 'floorS' : 'floor', o });
+        this._stairs(h, stairSide(f), x0, x1, z0, z1, stairSide(f) % 2 === 0 ? w : d, base, base + (f - 1) * H, yb, wall, { m: set, o });
+        // bandeau d'étage sur la façade
+        if (!ruin) for (let s = 0; s < 4; s++) {
+          const len = s % 2 === 0 ? w : d;
+          const b = this._extBox(s, x0, x1, z0, z1, t, -0.12, len + 0.12, yb - 0.26, yb, 0.1, 0.02);
+          this._box(h, b[0], b[1], b[2], b[3], b[4], b[5], trimC, { noCol: true, m: style === 'temple' ? 'stone' : style === 'cabin' ? 'wood' : 'trim', o });
+        }
       }
       // capsule contre un mur intérieur (jamais devant une porte ni l'accès à l'escalier)
       const blocked = [];
@@ -777,14 +797,20 @@ export class World {
     }
     if (!ruin && style === 'hlm') {
       const ry = base + floors * H;
-      this._box(h, x0 - 0.3, ry, z0 - 0.3, x1 + 0.3, ry + 0.5, z1 + 0.3, roof);
-      this._box(h, cx - 1.2, ry + 0.5, cz - 1.2, cx + 1.2, ry + 2.1, cz + 1.2, '#a8a2bc', { noCol: true });
-      this._box(h, x0 + 1, ry + 0.5, z0 + 1, x0 + 2.4, ry + 1.3, z0 + 2, '#c8c2d8', { noCol: true });
+      this._box(h, x0 - 0.3, ry, z0 - 0.3, x1 + 0.3, ry + 0.5, z1 + 0.3, roof, { m: 'flat', o });
+      this._box(h, cx - 1.2, ry + 0.5, cz - 1.2, cx + 1.2, ry + 2.1, cz + 1.2, '#a8a2bc', { noCol: true, m: 'hlm', o });
+      this._box(h, x0 + 1, ry + 0.5, z0 + 1, x0 + 2.4, ry + 1.3, z0 + 2, '#c8c2d8', { noCol: true, m: 'metal', o });
     } else if (!ruin) {
       const ry = base + floors * H;
-      this._box(h, x0 - 0.5, ry, z0 - 0.5, x1 + 0.5, ry + 0.4, z1 + 0.5, roof);
-      this._box(h, x0 - 0.5, ry + 0.4, z0 - 0.5, x1 + 0.5, ry + 0.9, z0, roof, { noCol: false });
-      this._box(h, x0 - 0.5, ry + 0.4, z1, x1 + 0.5, ry + 0.9, z1 + 0.5, roof);
+      this._box(h, x0 - 0.5, ry, z0 - 0.5, x1 + 0.5, ry + 0.4, z1 + 0.5, roof, { m: 'roof', o });
+      this._box(h, x0 - 0.5, ry + 0.4, z0 - 0.5, x1 + 0.5, ry + 0.9, z0, roof, { m: 'roof', o });
+      this._box(h, x0 - 0.5, ry + 0.4, z1, x1 + 0.5, ry + 0.9, z1 + 0.5, roof, { m: 'roof', o });
+      // cheminée en briques
+      if (style === '' && hv(3) < 0.55) {
+        const chx = hv(4) < 0.5 ? x0 + 1.4 : x1 - 2.2, chz = hv(5) < 0.5 ? z0 + 1.4 : z1 - 2.2;
+        this._box(h, chx, ry + 0.4, chz, chx + 0.8, ry + 2.0, chz + 0.8, '#e2c4b6', { m: 'brick', o });
+        this._box(h, chx - 0.08, ry + 2.0, chz - 0.08, chx + 0.88, ry + 2.14, chz + 0.88, '#e6e0d6', { noCol: true, m: 'trim', o });
+      }
     }
   }
 
@@ -796,10 +822,41 @@ export class World {
       default: return [x0, yb, z1 - a1, x0 + t, yt, z1 - a0];
     }
   }
-  _wall(h, s, x0, x1, z0, z1, len, t, yb, yt, ops, color) {
+  // boîte collée sur la face extérieure du mur s : de `out` devant la façade à `inn` dans le mur
+  _extBox(s, x0, x1, z0, z1, t, a0, a1, y0, y1, out, inn) {
+    const b = this._segBox(s, x0, x1, z0, z1, t, a0, a1, y0, y1);
+    if (s === 0) { b[2] = z0 - out; b[5] = z0 + inn; }
+    else if (s === 1) { b[0] = x1 - inn; b[3] = x1 + out; }
+    else if (s === 2) { b[2] = z1 - inn; b[5] = z1 + out; }
+    else { b[0] = x0 - out; b[3] = x0 + inn; }
+    return b;
+  }
+  // encadrements (linteaux, appuis, montants) et volets : décor sans collision, aucun tirage aléatoire
+  _trims(h, s, x0, x1, z0, z1, t, len, yb, ops, style, tc, roof, o, shutters) {
+    const V = { noCol: true, m: style === 'temple' ? 'stone' : style === 'cabin' ? 'wood' : 'trim', o };
+    const SH = { noCol: true, m: 'shutter', o };
+    const B = (a0, a1, y0, y1, out, inn, c = tc, v = V) => { const b = this._extBox(s, x0, x1, z0, z1, t, a0, a1, y0, y1, out, inn); this._box(h, b[0], b[1], b[2], b[3], b[4], b[5], c, v); };
+    for (const op of ops) {
+      const a0 = op.c - op.w / 2, a1 = op.c + op.w / 2, top = yb + op.y1;
+      B(a0 - 0.14, a1 + 0.14, top - 0.04, top + 0.2, 0.07, 0.02);
+      if (op.y0 > 0) {
+        const bot = yb + op.y0;
+        B(a0 - 0.1, a1 + 0.1, bot - 0.1, bot + 0.03, 0.1, t + 0.02);
+        if (!shutters) continue;
+        const sw = 0.62;
+        const free = (b0, b1) => b0 > 0.25 && b1 < len - 0.25 && ops.every((q) => q === op || b1 < q.c - q.w / 2 - 0.2 || b0 > q.c + q.w / 2 + 0.2);
+        if (free(a0 - 0.06 - sw, a0 - 0.06)) B(a0 - 0.06 - sw, a0 - 0.06, bot - 0.02, top - 0.02, 0.07, 0.01, roof, SH);
+        if (free(a1 + 0.06, a1 + 0.06 + sw)) B(a1 + 0.06, a1 + 0.06 + sw, bot - 0.02, top - 0.02, 0.07, 0.01, roof, SH);
+      } else {
+        B(a0 - 0.14, a0, yb, top, 0.05, 0.02);
+        B(a1, a1 + 0.14, yb, top, 0.05, 0.02);
+      }
+    }
+  }
+  _wall(h, s, x0, x1, z0, z1, len, t, yb, yt, ops, color, vis) {
     ops.sort((a, b) => a.c - b.c);
     let cur = 0;
-    const seg = (a0, a1, y0, y1) => { if (a1 - a0 < 0.05 || y1 - y0 < 0.05) return; const b = this._segBox(s, x0, x1, z0, z1, t, a0, a1, y0, y1); this._box(h, b[0], b[1], b[2], b[3], b[4], b[5], color); };
+    const seg = (a0, a1, y0, y1) => { if (a1 - a0 < 0.05 || y1 - y0 < 0.05) return; const b = this._segBox(s, x0, x1, z0, z1, t, a0, a1, y0, y1); this._box(h, b[0], b[1], b[2], b[3], b[4], b[5], color, vis); };
     for (const o of ops) {
       const o0 = Math.max(cur, o.c - o.w / 2), o1 = Math.min(len, o.c + o.w / 2);
       if (o0 > cur) seg(cur, o0, yb, yt);
@@ -809,7 +866,7 @@ export class World {
     }
     if (cur < len) seg(cur, len, yb, yt);
   }
-  _stairs(h, s, x0, x1, z0, z1, len, base, yFrom, yTo, color) {
+  _stairs(h, s, x0, x1, z0, z1, len, base, yFrom, yTo, color, vis) {
     const n = 8, run = 0.8, rise = (yTo - yFrom) / n, D = 1.3;
     const end = len - 2.5, start = end - n * run;
     const sb = (a0, a1, yt) => {
@@ -820,7 +877,7 @@ export class World {
         case 2: b = [x1 - a1, base - 0.2, z1, x1 - a0, yt, z1 + D]; break;
         default: b = [x0 - D, base - 0.2, z1 - a1, x0, yt, z1 - a0];
       }
-      this._box(h, b[0], b[1], b[2], b[3], b[4], b[5], color);
+      this._box(h, b[0], b[1], b[2], b[3], b[4], b[5], color, vis);
     };
     for (let k = 1; k <= n; k++) sb(start + (k - 1) * run, start + k * run, yFrom + k * rise);
     sb(end, len - 0.4, yTo);
