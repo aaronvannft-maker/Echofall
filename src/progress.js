@@ -1,5 +1,6 @@
 // Progression du joueur (sauvegardée dans le navigateur) : XP, niveaux, défis, maîtrise d'armes, titres, succès.
 import { SKINS, ACH } from './skins.js';
+import { TIERS, blankRanked, tierOf, applyRanked } from './ranked.js';
 
 const KEY = 'echofall.profile.v1';
 const MAX_LVL = 100;
@@ -58,13 +59,14 @@ function pick(pool, n, seed) { const r = rng(seed), a = pool.slice(); for (let i
 const blank = () => ({
   xp: 0, title: 'voyageur', lastDay: '',
   stats: { matches: 0, wins: 0, top3: 0, top10: 0, kills: 0, dmg: 0, head: 0, grapple: 0, pulse: 0, relics: 0, echo: 0, seconds: 0, bestKills: 0, bestPlace: 0 },
-  wk: {}, ch: null, seen: [],
+  wk: {}, ch: null, seen: [], ranked: blankRanked(),
 });
 
 export class Progress {
   constructor() {
     try { this.p = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { this.p = blank(); }
     this.p.stats = Object.assign(blank().stats, this.p.stats);
+    this.p.ranked = Object.assign(blankRanked(), this.p.ranked);
     this.refreshChallenges();
   }
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.p)); } catch (e) { /* ignore */ } }
@@ -74,10 +76,11 @@ export class Progress {
     const s = this.p.stats;
     return { win1: s.wins >= 1, win10: s.wins >= 10, kills50: s.kills >= 50, relics10: s.relics >= 10 }[a] || false;
   }
-  skinUnlocked(sk) { return sk.ach ? this.achieved(sk.ach) : this.level >= (sk.lvl || 1); }
+  skinUnlocked(sk) { return sk.rank ? (this.p.ranked.best || 0) >= sk.rank : sk.ach ? this.achieved(sk.ach) : this.level >= (sk.lvl || 1); }
+  get tier() { return tierOf(this.p.ranked); }
   titleUnlocked(t) { return t.ach ? this.achieved(t.ach) : this.level >= (t.lvl || 1); }
   titleName() { const t = TITLES.find((x) => x.id === this.p.title && this.titleUnlocked(x)) || TITLES[0]; return t.name; }
-  unlockText(o) { return o.ach ? ACH[o.ach] : `Niveau ${o.lvl}`; }
+  unlockText(o) { return o.rank ? `Rang ${TIERS[o.rank].name} en classé` : o.ach ? ACH[o.ach] : `Niveau ${o.lvl}`; }
 
   // Défis du jour (3) et de la semaine (3), tirés au sort selon la date — identiques pour tout le monde le même jour
   refreshChallenges() {
@@ -136,18 +139,21 @@ export class Progress {
       ref.n = Math.min(c.goal, ref.n + (inc[c.stat] || 0));
       if (ref.n >= c.goal) { ref.done = true; done.push(c); add(`Défi : ${c.text}`, c.xp); }
     }
+    // classé : points de classement
+    let ranked = null;
+    if (m.ranked) { ranked = applyRanked(p.ranked, place, n, m.kills); add('Partie classée', 40); }
     const gained = lines.reduce((a, l) => a + l[1], 0);
     p.xp += gained;
     const after = levelInfo(p.xp);
     const newSkins = SKINS.filter((k) => lockedSkins.includes(k.id) && this.skinUnlocked(k));
     const newTitles = TITLES.filter((t) => lockedTitles.includes(t.id) && this.titleUnlocked(t));
     this.save();
-    return { lines, gained, before, after, newSkins, newTitles, done, masteryUp };
+    return { lines, gained, before, after, newSkins, newTitles, done, masteryUp, ranked };
   }
   // prochain déblocage (pour motiver)
   nextUnlock() {
     const L = this.level;
-    const sk = SKINS.filter((k) => !k.ach && (k.lvl || 1) > L).sort((a, b) => a.lvl - b.lvl)[0];
+    const sk = SKINS.filter((k) => !k.ach && !k.rank && (k.lvl || 1) > L).sort((a, b) => a.lvl - b.lvl)[0];
     return sk ? { name: sk.name, lvl: sk.lvl, rar: sk.rar } : null;
   }
 }

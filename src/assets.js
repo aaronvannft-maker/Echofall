@@ -40,6 +40,7 @@ export function loadAssets(onProgress) {
   return readyP;
 }
 export const hasModel = (n) => store.has(n);
+export const getModel = (n) => store.get(n);
 
 // ---------- Matériaux ----------
 const lamCache = new Map();
@@ -187,6 +188,7 @@ export function makeCharAvatar(skinId, color, gliderId = 0) {
   if (!store.has(name)) return null;
   const src = store.get(name);
   const model = cloneSkinned(src.scene);
+  if (skin.look) applyLook(model, skin);
   const mats = [];
   model.traverse((o) => { if (o.isMesh) { o.material = toLambert(o.material, false); mats.push(o.material); o.castShadow = true; } });
   const box = new THREE.Box3().setFromObject(src.scene);
@@ -210,8 +212,8 @@ export function makeCharAvatar(skinId, color, gliderId = 0) {
   const group = new THREE.Group(); group.add(pose, glider);
   const rest = {}; for (const k in bones) rest[k] = bones[k].quaternion.clone();
   // effet de matière du skin (ombre, spectre, or)
-  const FX = { shadow: ['#4a3d6e', 1], ghost: ['#bff8ff', 0.5], gold: ['#ffd98a', 1] }[skin.fx] || ['#ffffff', 1];
-  const applyBase = () => { for (const m of mats) { m.color.set(FX[0]); m.transparent = FX[1] < 1; m.opacity = FX[1]; m.depthWrite = FX[1] >= 1; m.needsUpdate = true; } };
+  const FX = { shadow: ['#4a3d6e', 1], ghost: ['#bff8ff', 0.5], gold: ['#ffd98a', 1], bronze: ['#e3a06a', 1, '#2a1206'], silver: ['#eef3ff', 1, '#1a2030'], diamond: ['#bff6ff', 1, '#0a3a4a'], echomaster: ['#d9a8ff', 1, '#3a0a4a'] }[skin.fx] || ['#ffffff', 1];
+  const applyBase = () => { for (const m of mats) { m.color.set(FX[0]); m.transparent = FX[1] < 1; m.opacity = FX[1]; m.depthWrite = FX[1] >= 1; if (m.emissive) m.emissive.set(FX[2] || '#000000'); m.needsUpdate = true; } };
   applyBase();
   const accTicks = addAccessories(group, model, bones, skin);
   let fallW = 0, glideW = 0, tilt = 0, roll = 0, sway = Math.random() * 6;
@@ -338,10 +340,37 @@ function mesh(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
 }
 function darker(hex, k) { return '#' + new THREE.Color(hex).multiplyScalar(k).getHexString(); }
 
-function buildAccessory(kind, A) {
+function buildAccessory(kind, A, skin = {}) {
   const g = new THREE.Group(); let bone = 'head'; const ticks = [];
-  const glow = accMat(A, 'glow'), dark = accMat('#2a2238'), metal = accMat('#c9cfdc'), gold = accMat('#ffcf4d'), cloth = accMat(darker(A, 0.55));
+  const glow = accMat(A, 'glow'), dark = accMat('#2a2238'), metal = accMat(skin.metal || '#c9cfdc'), gold = accMat('#ffcf4d'), cloth = accMat(darker(A, 0.55));
   switch (kind) {
+    case 'cap': case 'capback': {
+      const z = kind === 'cap' ? -0.5 : 0.5;
+      g.add(mesh(G.sph(0.47, 0, Math.PI * 2, 0, Math.PI / 2), accMat(A), 0, 1.62, 0.01), mesh(G.box(0.5, 0.05, 0.34), accMat(darker(A, 0.7)), 0, 1.64, z), mesh(G.sph(0.06), accMat(darker(A, 0.7)), 0, 2.08, 0.01));
+      break;
+    }
+    case 'shades':
+      g.add(mesh(G.box(0.86, 0.05, 0.04), dark, 0, 1.45, -0.44));
+      for (const sx of [-1, 1]) g.add(mesh(G.box(0.3, 0.16, 0.04), accMat('#1a1428'), sx * 0.2, 1.39, -0.45), mesh(G.box(0.08, 0.04, 0.01), accMat(A, 'glow'), sx * 0.2 - 0.07, 1.43, -0.472));
+      break;
+    case 'beanie':
+      g.add(mesh(G.sph(0.5, 0, Math.PI * 2, 0, Math.PI / 2), accMat(A), 0, 1.6, 0.01), mesh(G.cyl(0.505, 0.505, 0.14, 14), accMat(darker(A, 0.75)), 0, 1.63, 0.01), mesh(G.sph(0.11), accMat('#f4f0ff'), 0, 2.12, 0.01));
+      break;
+    case 'safari':
+      g.add(mesh(G.cyl(0.66, 0.66, 0.04, 16), accMat('#c9b07a'), 0, 1.78, 0.01), mesh(G.cyl(0.34, 0.4, 0.28, 14), accMat('#c9b07a'), 0, 1.92, 0.01), mesh(G.cyl(0.405, 0.405, 0.07, 14), accMat(darker(A, 0.6)), 0, 1.82, 0.01));
+      break;
+    case 'goggles':
+      g.add(mesh(G.tor(0.47, 0.03), dark, 0, 1.58, 0, Math.PI / 2));
+      for (const sx of [-1, 1]) g.add(mesh(G.cyl(0.13, 0.13, 0.08, 12), glow, sx * 0.17, 1.58, -0.44, Math.PI / 2), mesh(G.tor(0.13, 0.03), dark, sx * 0.17, 1.58, -0.47));
+      break;
+    case 'plume': g.add(mesh(G.cone(0.1, 0.62, 6), accMat(A), 0, 2.1, 0.15, -0.5), mesh(G.cone(0.08, 0.5, 6), accMat(darker(A, 0.8)), 0, 2.02, 0.32, -0.9)); break;
+    case 'katana': {
+      bone = 'torso';
+      const k = new THREE.Group(); k.position.set(0, 0.86, 0.3); k.rotation.z = 0.75;
+      k.add(mesh(G.box(0.07, 0.9, 0.04), metal, 0, 0.2, 0), mesh(G.box(0.08, 0.3, 0.06), accMat(A), 0, -0.42, 0), mesh(G.box(0.2, 0.04, 0.1), gold, 0, -0.26, 0));
+      g.add(k);
+      break;
+    }
     case 'visor': g.add(mesh(G.box(0.8, 0.13, 0.06), glow, 0, 1.4, -0.42), mesh(G.box(0.86, 0.17, 0.04), dark, 0, 1.4, -0.4)); break;
     case 'aviator':
       g.add(mesh(G.sph(0.47, 0, Math.PI * 2, 0, Math.PI / 2), accMat('#7a4a2a'), 0, 1.5, 0.02));
@@ -420,13 +449,56 @@ function buildAccessory(kind, A) {
   return { g, bone, ticks };
 }
 
+// Variante de modèle : tête d'un autre personnage (même squelette), cases de palette repeintes, cheveux masqués
+const lookCache = new Map();
+const cellOf = (u, v) => [Math.floor(u * 16), Math.floor(v * 4)];
+function lookGeo(key, geo, remap, hide, legs) {
+  if (lookCache.has(key)) return lookCache.get(key);
+  const g = geo.clone();
+  const uvA = g.attributes.uv, pos = g.attributes.position;
+  const uv = new Float32Array(uvA.count * 2);
+  for (let i = 0; i < uvA.count; i++) { uv[i * 2] = uvA.getX(i); uv[i * 2 + 1] = uvA.getY(i); }
+  const P = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) { P[i * 3] = pos.getX(i); P[i * 3 + 1] = pos.getY(i); P[i * 3 + 2] = pos.getZ(i); }
+  const hidden = [];
+  for (let i = 0; i < uvA.count; i++) {
+    const [cx, cy] = cellOf(uv[i * 2], uv[i * 2 + 1]), k = cx + ',' + cy;
+    if (hide && hide.includes(k)) { hidden.push(i); continue; }
+    // jambes : la peau sous la ceinture devient un pantalon long (jean)
+    const to = legs && legs.from.includes(k) && P[i * 3 + 1] < legs.below ? legs.to : remap && remap[k]; if (!to) continue;
+    const [tx, ty] = to.split(',').map(Number);
+    uv[i * 2] += (tx - cx) / 16; uv[i * 2 + 1] += (ty - cy) / 4;
+  }
+  // cheveux : tous les sommets ramenés en un point caché dans la tête (triangles dégénérés, invisibles)
+  if (hidden.length) {
+    let x = 0, y = 0, z = 0; for (const i of hidden) { x += P[i * 3]; y += P[i * 3 + 1]; z += P[i * 3 + 2]; }
+    x /= hidden.length; y /= hidden.length; z /= hidden.length; y -= 0.25;
+    for (const i of hidden) { P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z; }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.computeBoundingSphere();
+  lookCache.set(key, g);
+  return g;
+}
+function applyLook(model, skin) {
+  const L = skin.look;
+  model.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    const head = /head/i.test(o.name);
+    let geo = o.geometry;
+    if (head && L.head && store.has(L.head)) store.get(L.head).scene.traverse((h) => { if (h.isSkinnedMesh && /head/i.test(h.name)) geo = h.geometry; });
+    o.geometry = lookGeo(skin.id + (head ? 'h' : 'b'), geo, head ? L.face : L.body, head ? L.hide : null, head ? null : L.legs);
+  });
+}
+
 function addAccessories(group, model, bones, skin) {
   const ticks = [];
   if (!skin.acc || !skin.acc.length) return ticks;
   group.updateMatrixWorld(true);
   const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), inv = new THREE.Matrix4();
   for (const kind of skin.acc) {
-    const a = buildAccessory(kind, skin.accent || '#9ff6ff'); if (!a) continue;
+    const a = buildAccessory(kind, skin.accent || '#9ff6ff', skin); if (!a) continue;
     const b = bones[a.bone] || model;
     // passe du repère du personnage (au repos) au repère de l'os
     b.matrixWorld.decompose(p, q, sc);

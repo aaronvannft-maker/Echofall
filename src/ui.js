@@ -286,7 +286,7 @@ export class UI {
     const gearOk = (d) => P.level >= (d.lvl || 1);
     let items, ok, sel, thumb, rarOf;
     if (tab === 'skin') {
-      const order = ['commun', 'rare', 'epique', 'legendaire'];
+      const order = ['commun', 'rare', 'epique', 'legendaire', 'classe'];
       items = SKINS.slice().sort((a, b) => order.indexOf(a.rar) - order.indexOf(b.rar) || (a.lvl || 0) - (b.lvl || 0));
       ok = (k) => P.skinUnlocked(k); thumb = (k) => k.id; rarOf = (k) => RARITIES[k.rar];
     } else {

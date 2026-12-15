@@ -5,7 +5,15 @@ export const RARITIES = {
   rare: { label: 'Rare', color: '#5ec8ff' },
   epique: { label: 'Épique', color: '#c77dff' },
   legendaire: { label: 'Légendaire', color: '#ffc94d' },
+  classe: { label: 'Exclusif classé', color: '#ff5ea8' },
 };
+
+// look : variante de modèle (même style que les autres) — head : tête prise à un autre personnage,
+// body / face : cases de la palette repeintes (« col,ligne » → « col,ligne »), hide : cases masquées (cheveux)
+// Palette (colonne paire = uni, impaire = dégradé) — ligne 2 : 0 crème, 2 vert, 4 jaune, 6 orange, 8 rouge, 10 bleu, 12 bleu clair, 14 violet
+// ligne 3 : 0 anthracite, 2 gris, 4 ardoise, 6 gris bleuté, 8 blanc, 10 sable, 12 brun, 14 peau claire
+const MA = (shirt, pants, extra = {}, noGlasses = false) => ({ body: { '3,2': shirt, '11,2': pants, ...extra }, hide: noGlasses ? ['7,3', '9,3'] : null }); // base 0 (mini_male_a) : t-shirt + short
+const FB = (shirt, pants, extra = {}) => ({ body: { '5,2': shirt, '15,2': pants, ...extra } }); // base 1 (mini_female_b)
 
 // lvl : niveau requis ; ach : succès requis (voir progress.js)
 export const SKINS = [
@@ -48,6 +56,28 @@ export const SKINS = [
   { id: 33, name: 'Dernier Écho', base: 11, acc: ['crown', 'wings'], accent: '#ffc94d', fx: 'gold', rar: 'legendaire', ach: 'win10' },
   { id: 34, name: 'Dévoreur de Vide', base: 6, acc: ['horns', 'wings', 'visor'], accent: '#b14dff', fx: 'shadow', rar: 'legendaire', lvl: 45 },
   { id: 35, name: 'Archonte', base: 5, acc: ['halo', 'shoulders', 'cape'], accent: '#ff7ae0', rar: 'legendaire', lvl: 50 },
+  // Mana Master : homme chauve, t-shirt blanc, jean, baskets
+  { id: 36, name: 'Mana Master', base: 0, rar: 'legendaire', desc: 'Chauve, t-shirt, jean. Le maître du mana.',
+    look: { head: 'mini_male_d', hide: ['11,3'], legs: { from: ['13,3', '12,3'], below: -0.03, to: '11,2' }, body: { '3,2': '9,3', '11,2': '11,2', '13,3': '15,3', '12,3': '14,3', '11,3': '13,3', '5,2': '9,3', '9,3': '3,3' } } },
+  // Tenues du quotidien (même modèle, couleurs et accessoires différents)
+  { id: 37, name: 'Touriste', base: 0, acc: ['cap', 'shades'], accent: '#ff7d8f', rar: 'rare', lvl: 3, look: MA('5,2', '13,3', {}, true) },
+  { id: 38, name: 'Rockeuse', base: 1, acc: ['shades'], accent: '#ff4d6d', rar: 'rare', lvl: 5, look: FB('1,3', '1,3') },
+  { id: 39, name: 'Bûcheron', base: 0, acc: ['beanie'], accent: '#e0483a', rar: 'rare', lvl: 6, look: MA('9,2', '11,2', { '5,2': '13,3' }) },
+  { id: 40, name: 'Skateuse', base: 1, acc: ['capback'], accent: '#7dffb0', rar: 'rare', lvl: 8, look: FB('3,2', '11,2') },
+  { id: 41, name: 'Alpiniste', base: 0, acc: ['beanie', 'pack'], accent: '#ffb347', rar: 'rare', lvl: 10, look: MA('7,2', '5,3') },
+  { id: 42, name: 'Exploratrice', base: 1, acc: ['safari', 'pack'], accent: '#c9a45a', rar: 'rare', lvl: 12, look: FB('11,3', '13,3') },
+  { id: 43, name: 'Plongeur', base: 0, acc: ['goggles'], accent: '#5ef2ff', rar: 'rare', lvl: 14, look: MA('13,2', '1,3', {}, true) },
+  { id: 44, name: 'Ninja des Îles', base: 0, acc: ['mask', 'katana'], accent: '#ff4d6d', rar: 'epique', lvl: 17, look: MA('1,3', '1,3', { '5,2': '1,3', '11,3': '9,2' }, true) },
+  { id: 45, name: 'Pompière du Volcan', base: 1, acc: ['helm'], accent: '#ff6a2a', rar: 'epique', lvl: 20, metal: '#ff5a3a', look: FB('5,2', '7,2') },
+  { id: 46, name: 'Rappeur Néon', base: 0, acc: ['capback', 'phones'], accent: '#b14dff', rar: 'epique', lvl: 23, look: MA('15,2', '1,3', { '5,2': '9,3' }) },
+  { id: 47, name: 'Samouraï du Prisme', base: 6, acc: ['shoulders', 'katana'], accent: '#ff4d6d', rar: 'epique', lvl: 26 },
+  { id: 48, name: 'Agente Secrète', base: 1, acc: ['shades'], accent: '#5ef2ff', rar: 'epique', lvl: 29, look: FB('5,3', '1,3') },
+  { id: 49, name: 'Mage Arcanique', base: 7, acc: ['hood', 'halo'], accent: '#9ff6ff', fx: 'ghost', rar: 'legendaire', lvl: 42 },
+  // Exclusifs classés (débloqués en atteignant le rang)
+  { id: 50, name: 'Chevalier de Bronze', base: 4, acc: ['helm', 'shoulders', 'cape'], accent: '#e08a4a', metal: '#c8803e', fx: 'bronze', rar: 'classe', rank: 1 },
+  { id: 51, name: "Chevalière d'Argent", base: 9, acc: ['helm', 'plume', 'shoulders', 'cape'], accent: '#dfe8ff', metal: '#d6deec', fx: 'silver', rar: 'classe', rank: 2 },
+  { id: 52, name: 'Paladin de Diamant', base: 6, acc: ['helm', 'plume', 'shoulders', 'wings'], accent: '#8ff6ff', metal: '#b8f6ff', fx: 'diamond', rar: 'classe', rank: 3 },
+  { id: 53, name: 'ECHOMASTER', base: 11, acc: ['crown', 'halo', 'wings', 'cape'], accent: '#ff5ea8', metal: '#ffcf4d', fx: 'echomaster', rar: 'classe', rank: 4 },
 ];
 export const skinById = (id) => SKINS[((id | 0) % SKINS.length + SKINS.length) % SKINS.length];
 
