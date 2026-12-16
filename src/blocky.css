@@ -917,3 +917,11 @@ body.touch .screen.on .actions > *, body.touch .screen.on .row3 > * { animation:
 @media (max-height: 460px) and (orientation: landscape) {
   #scr-main .row3.row4 { grid-template-columns: repeat(4, 1fr); }
 }
+
+/* ---- caisses v2 : exclusifs caisse, récompenses de défis, héros dans la roulette ---- */
+.lk-card .price.excl { color: #3b0030; background: linear-gradient(180deg, #ffb0f4, #d04ac0); text-shadow: 0 1px 0 rgba(255,255,255,.45); }
+.lk-card.excl img { filter: saturate(.85) brightness(.85); }
+.lk-tags i.excl { border-color: rgba(255,61,240,.75) !important; color: #ffb0f4; }
+.ch .ch-box { font-weight: 800; white-space: nowrap; }
+.co-card.hero img { aspect-ratio: 5 / 3; object-fit: cover; object-position: 50% 30%; }
+#shop-tabs button { padding-left: 10px; padding-right: 10px; }

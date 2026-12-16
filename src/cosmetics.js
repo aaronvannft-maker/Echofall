@@ -1,5 +1,6 @@
 // Cosmétiques : monnaie (Éclats), finitions d'armes, skins d'armes, couteaux, caisses et boutique.
 // Données pures (aucun rendu ici). Les identifiants sont stables : ne jamais les renuméroter.
+import { SKINS } from './skins.js';
 
 export const CURRENCY = { name: 'Éclats', ico: '◆' };
 // gains de monnaie : uniquement par les défis
@@ -13,6 +14,7 @@ export const COS_RAR = {
   legendaire: { label: 'Légendaire', color: '#ffc94d', n: 3 },
   mythique: { label: 'Mythique', color: '#ff4d6d', n: 4 },
   couteau: { label: '★ Exceptionnel', color: '#ffd27a', n: 5 },
+  ultra: { label: 'Ultra', color: '#ff3df0', n: 6 },
 };
 export const RAR_ORDER = ['commun', 'rare', 'epique', 'legendaire', 'mythique', 'couteau'];
 
@@ -83,30 +85,83 @@ const KN = [
   [20, 'papillon', 'fondu'], [21, 'papillon', 'damas'], [22, 'papillon', 'lave'], [23, 'papillon', 'galaxie'],
   [24, 'griffe', 'holo'], [25, 'griffe', 'foudre'], [26, 'griffe', 'cristal'],
 ];
-export const KNIVES = KN.map(([id, type, f, lvl]) => ({ id, type, f, lvl: lvl || 0, rar: 'couteau' }));
+// prix en boutique selon la finition : Légendaire, Mythique et Ultra ne s'obtiennent que dans les caisses
+const KNIFE_PRICE = { commun: 1500, rare: 2000, epique: 3000 };
+export const KNIVES = KN.map(([id, type, f, lvl]) => {
+  const grade = FINISHES[f].rar;
+  return { id, type, f, lvl: lvl || 0, rar: 'couteau', grade, price: lvl ? 0 : KNIFE_PRICE[grade] || 0 };
+});
 export const knifeById = (id) => KNIVES.find((x) => x.id === id) || null;
 export const knifeName = (k) => `★ ${KNIFE_TYPES[k.type].name}${k.f === 'acier' ? '' : ' | ' + FINISHES[k.f].name}`;
 export const wskinName = (s, weapons) => `${weapons && weapons[s.w] ? weapons[s.w].name : s.w} | ${FINISHES[s.f].name}`;
 
-// Caisses : obtenues à chaque nouvelle division atteinte en classé (Prestige quand on change de rang)
+// Caisses : chaque caisse tire d'abord une catégorie (type d'objet + rareté) selon ses chances, puis un objet
+// de cette catégorie. pools : [objet ('ws' skin d'arme, 'skin' skin de héros, 'knife' couteau), rareté, chance en %]
+// Rareté d'un couteau = celle de sa finition (« base » = Commun à Épique, « * » = n'importe lequel).
 export const CASES = {
-  rang: { name: 'Caisse de rang', color: '#5ec8ff', odds: { commun: 52, rare: 26, epique: 13, legendaire: 6, mythique: 2.2, couteau: 0.8 } },
-  prestige: { name: 'Caisse Prestige', color: '#ffc94d', odds: { commun: 25, rare: 33, epique: 22, legendaire: 12, mythique: 5.5, couteau: 2.5 } },
-  bienvenue: { name: 'Caisse de bienvenue', color: '#c77dff', odds: { commun: 52, rare: 26, epique: 13, legendaire: 6, mythique: 2.2, couteau: 0.8 } },
+  armes: { name: 'Caisse d’Arsenal', color: '#5ec8ff', desc: 'Skins d’armes de toutes raretés, et une infime chance de couteau ★.',
+    pools: [['ws', 'commun', 50], ['ws', 'rare', 27], ['ws', 'epique', 14], ['ws', 'legendaire', 6], ['ws', 'mythique', 2.4], ['knife', '*', 0.6]] },
+  perso: { name: 'Caisse de Héros', color: '#7dffb0', desc: 'Skins de personnage, dont des héros exclusifs aux caisses.',
+    pools: [['skin', 'rare', 52], ['skin', 'epique', 31], ['skin', 'legendaire', 13], ['skin', 'mythique', 4]] },
+  couteaux: { name: 'Caisse de Couteaux', color: '#ffd27a', desc: 'Un couteau ★ garanti, parfois une finition exclusive.',
+    pools: [['knife', 'base', 60], ['knife', 'legendaire', 27], ['knife', 'mythique', 10], ['knife', 'ultra', 3]] },
+  mixte: { name: 'Caisse Légendaire', color: '#ff5ea8', desc: 'La plus rare : héros et couteaux ★, avec de bien meilleures chances.',
+    pools: [['skin', 'rare', 22], ['skin', 'epique', 26], ['skin', 'legendaire', 18], ['skin', 'mythique', 9], ['knife', 'base', 15], ['knife', 'legendaire', 7], ['knife', 'mythique', 2.4], ['knife', 'ultra', 0.6]] },
 };
+// anciennes caisses des profils existants → nouvelles caisses
+export const CASE_RENAME = { rang: 'armes', bienvenue: 'armes', prestige: 'mixte' };
 // un doublon est converti en Éclats
 export const DUPE_REFUND = { commun: 30, rare: 60, epique: 120, legendaire: 250, mythique: 500, couteau: 1000 };
-// contenu possible d'une caisse (pour l'affichage et la roulette)
-export function casePool() {
-  return [...WSKINS.map((s) => ({ kind: 'ws', id: s.id, rar: s.rar })), ...KNIVES.filter((k) => !k.lvl).map((k) => ({ kind: 'knife', id: k.id, rar: 'couteau' }))];
+// skins de héros qu'une caisse peut donner : ceux de la boutique (sauf le cadeau gratuit) et les exclusifs caisse
+const caseSkin = (s) => s.cas || (s.shop && s.price !== 0);
+const knGrade = (k, r) => (r === '*' ? true : r === 'base' ? ['commun', 'rare', 'epique'].includes(k.grade) : k.grade === r);
+function poolItems(t, r) {
+  if (t === 'ws') return WSKINS.filter((w) => w.rar === r).map((w) => ({ kind: 'ws', id: w.id, rar: w.rar }));
+  if (t === 'skin') return SKINS.filter((s) => caseSkin(s) && s.rar === r).map((s) => ({ kind: 'skin', id: s.id, rar: s.rar }));
+  return KNIVES.filter((k) => !k.lvl && knGrade(k, r)).map((k) => ({ kind: 'knife', id: k.id, rar: 'couteau', grade: k.grade }));
 }
-// tirage : d'abord la rareté selon les chances, puis un objet de cette rareté
+// catégories non vides d'une caisse (les chances sont recalculées sur 100 % si l'une est vide)
+function casePools(kind) {
+  const C = CASES[kind] || CASES.armes;
+  const L = C.pools.map(([t, r, p]) => ({ t, r, p, items: poolItems(t, r) })).filter((x) => x.items.length);
+  const tot = L.reduce((a, x) => a + x.p, 0);
+  for (const x of L) x.p = (x.p / tot) * 100;
+  return L;
+}
+// tout ce qu'une caisse peut contenir (affichage, bande déroulante)
+export function casePool(kind) { return casePools(kind).flatMap((x) => x.items); }
+// chances affichées : [libellé, couleur, %]
+export function caseOdds(kind) {
+  return casePools(kind).map(({ t, r, p }) => {
+    const R = COS_RAR[r === 'base' || r === '*' ? 'couteau' : r];
+    const label = t === 'ws' ? `Skin d’arme ${R.label}` : t === 'skin' ? `Héros ${R.label}` : `★ Couteau${r === 'base' || r === '*' ? '' : ' ' + R.label}`;
+    return [label, t === 'knife' && (r === 'base' || r === '*') ? COS_RAR.couteau.color : R.color, Math.round(p * 10) / 10];
+  });
+}
+// tirage : d'abord la catégorie selon les chances, puis un objet de cette catégorie
 export function rollCase(kind, rnd = Math.random) {
-  const C = CASES[kind] || CASES.rang, pool = casePool();
-  let r = rnd() * 100, rar = 'commun';
-  for (const k of RAR_ORDER) { const p = C.odds[k] || 0; if (r < p) { rar = k; break; } r -= p; }
-  const list = pool.filter((x) => x.rar === rar);
-  return list[Math.floor(rnd() * list.length)] || pool[0];
+  const L = casePools(kind);
+  let x = rnd() * 100;
+  for (const P of L) { if (x < P.p) return P.items[Math.floor(rnd() * P.items.length)]; x -= P.p; }
+  const P = L[L.length - 1]; return P.items[Math.floor(rnd() * P.items.length)];
+}
+
+// Caisses gagnées en montant de niveau : une Caisse d'Arsenal à chaque niveau, plus des Héros tous les 5,
+// des Couteaux tous les 10 et une Légendaire tous les 25
+export function levelCaseKinds(L) {
+  const k = ['armes'];
+  if (L % 5 === 0) k.push('perso');
+  if (L % 10 === 0) k.push('couteaux');
+  if (L % 25 === 0) k.push('mixte');
+  return k;
+}
+// Caisses gagnées à chaque nouvelle division en classé (step 1 = Bronze I … 9 = Diamant III, 10 = ECHOMASTER) :
+// 5 au minimum, davantage à chaque rang ; entrer dans un nouveau rang en donne encore plus, dont des Légendaires
+export function rankCaseKinds(step) {
+  const T = step >= 10 ? 4 : Math.floor((step - 1) / 3) + 1, entry = step >= 10 || step % 3 === 1;
+  const n = step >= 10 ? 25 : entry ? [5, 10, 14][T - 1] : 5 + 2 * (T - 1);
+  const mixte = entry ? T : 0, couteaux = Math.floor(n / 5), perso = Math.floor(n / 3), armes = Math.max(0, n - mixte - couteaux - perso);
+  return [...Array(mixte).fill('mixte'), ...Array(couteaux).fill('couteaux'), ...Array(perso).fill('perso'), ...Array(armes).fill('armes')];
 }
 
 // Prix des skins de personnage en boutique, selon la rareté

@@ -90,6 +90,19 @@ export const SKINS = [
   { id: 61, name: 'Paladin Solaire', base: 11, acc: [], armor: 'sun', accent: '#ffd84a', metal: '#ffe7a0', fx: 'gold', rar: 'legendaire', shop: true, desc: 'Or blanc, ailes de cristal, halo de lumière au sol.' },
   { id: 62, name: 'Néant Stellaire', base: 6, acc: [], armor: 'nebula', accent: '#5ef2ff', metal: '#9ff6ff', fx: 'diamond', rar: 'mythique', shop: true, desc: 'Cape cosmique animée, halo runique, cristaux en orbite, nuée d’étoiles.' },
   { id: 63, name: 'Archange Prismatique', base: 1, acc: [], armor: 'rose', accent: '#ff7ae0', metal: '#f4a8c4', fx: 'echomaster', rar: 'mythique', shop: true, desc: 'Or rose, couronne, ailes de cristal, runes et lumière en spirale.' },
+  // Exclusifs caisse (cas) : uniquement dans les Caisses de Héros et les Caisses Légendaires
+  { id: 64, name: 'Saboteur Néon', base: 0, acc: ['goggles', 'mask', 'antenna'], accent: '#5ef2ff', rar: 'rare', cas: true, desc: 'Lunettes de vision, masque et antenne lumineux.' },
+  { id: 65, name: 'Dandy Écarlate', base: 8, acc: ['tophat', 'shades', 'scarf'], accent: '#ff4d6d', rar: 'rare', cas: true, desc: 'Haut-de-forme, lunettes noires et foulard rouge.' },
+  { id: 66, name: 'Faucon Doré', base: 9, acc: ['crown', 'visor', 'wings'], accent: '#ffc94d', fx: 'gold', rar: 'epique', cas: true, desc: 'Corps doré, couronne, visière et ailes.' },
+  { id: 67, name: 'Moine du Vide', base: 5, acc: ['hood', 'halo'], accent: '#b14dff', fx: 'ghost', rar: 'epique', cas: true, desc: 'Capuche, halo violet et corps spectral.' },
+  { id: 68, name: 'Duchesse de Perle', base: 3, acc: [], armor: 'perle', accent: '#ffe6f4', metal: '#f2e8f0', fx: 'silver', rar: 'epique', cas: true, desc: 'Armure nacrée, plumet et tabard brodé d’or.' },
+  { id: 69, name: 'Lame Écarlate', base: 11, acc: [], armor: 'sang', accent: '#ff2a3a', metal: '#a0101c', fx: 'bronze', rar: 'epique', cas: true, desc: 'Armure rouge sang, couronne et cape noire.' },
+  { id: 70, name: 'Valkyrie de Givre', base: 1, acc: [], armor: 'givre', accent: '#9ff6ff', metal: '#cdeefe', fx: 'diamond', rar: 'legendaire', cas: true, desc: 'Heaume ailé, ailes de glace et sceau de givre au sol.' },
+  { id: 71, name: 'Roi des Cendres', base: 4, acc: [], armor: 'cendre', accent: '#ff6a1a', metal: '#3a3634', fx: 'bronze', rar: 'legendaire', cas: true, desc: 'Acier calciné, ailes de braise et pluie d’étincelles.' },
+  { id: 72, name: 'Seigneur Émeraude', base: 6, acc: [], armor: 'emeraude', accent: '#3affa0', metal: '#20c070', fx: 'gold', rar: 'legendaire', cas: true, desc: 'Couronne, halo, ailes de cristal et cape émeraude.' },
+  { id: 73, name: 'Fléau Toxique', base: 0, acc: [], armor: 'toxique', accent: '#9aff2a', metal: '#3a6a10', fx: 'echomaster', rar: 'legendaire', cas: true, desc: 'Cornes, ailes d’énergie acide et runes vénéneuses.' },
+  { id: 74, name: 'Oracle d’Améthyste', base: 7, acc: [], armor: 'amethyste', accent: '#c77dff', metal: '#9a4adf', fx: 'echomaster', rar: 'mythique', cas: true, desc: 'Cape cosmique, cristaux en orbite, halo et runes violettes.' },
+  { id: 75, name: 'Seigneur des Abysses', base: 11, acc: [], armor: 'abysse', accent: '#2affe0', metal: '#0a5a6a', fx: 'diamond', rar: 'mythique', cas: true, desc: 'Armure des grands fonds, ailes d’énergie et cristaux en orbite.' },
 ];
 export const skinById = (id) => SKINS[((id | 0) % SKINS.length + SKINS.length) % SKINS.length];
 

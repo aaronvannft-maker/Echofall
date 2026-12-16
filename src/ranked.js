@@ -2,6 +2,7 @@
 // Stocké dans le navigateur (profil local) : aucun serveur central, c'est un classement « de confiance ».
 // Chaque partie coûte une mise (selon sa cote et celle du salon) et rapporte des points de survie,
 // d'éliminations et de placement (Top 20 / 15 / 10 / 1). Le rang dépend uniquement de la cote ELO.
+import { rankCaseKinds } from './cosmetics.js';
 export const DEBUT = 3;     // premières parties : gains majorés pour trouver vite sa vraie cote
 export const ELO0 = 1000;   // cote de départ
 
@@ -130,10 +131,10 @@ export function applyRanked(r, m) {
   if (m.place === 1) r.wins++;
   const tier = tierOf(r).id;
   r.best = Math.max(r.best || 0, tier);
-  // caisse de rang : une par nouvelle division atteinte dans la saison (caisse Prestige quand on change de rang)
+  // caisses de rang : 5 ou plus par nouvelle division atteinte dans la saison, davantage pour les hauts rangs
   const step = rankStep(r), cases = [];
   if (!Number.isFinite(r.stepMax)) r.stepMax = rankStep({ elo: before.elo });
-  for (let k = r.stepMax + 1; k <= step; k++) cases.push({ kind: k % 3 === 1 ? 'prestige' : 'rang', step: k, label: stepLabel(k) });
+  for (let k = r.stepMax + 1; k <= step; k++) for (const kind of rankCaseKinds(k)) cases.push({ kind, step: k, label: stepLabel(k) });
   r.stepMax = Math.max(r.stepMax, step);
   r.history = [{ d, place: m.place, total: m.total, kills: m.kills | 0, sec: Math.round(m.seconds || 0), top, t: Date.now(), elo: r.elo, avg }, ...(r.history || [])].slice(0, 20);
   return { delta: d, lines, before, avg, expected: E, score: S, after: { elo: r.elo, tier, label: rankLabel(r) }, promoted: tier > before.tier || tier > prevBest, demoted: tier < before.tier, cases };

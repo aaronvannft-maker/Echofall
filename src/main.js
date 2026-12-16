@@ -26,7 +26,7 @@ import { Progress, checkAdminLink } from './progress.js';
 import { Account } from './account.js';
 import { Showcase } from './showcase.js';
 import { skinById } from './skins.js';
-import { wskinById } from './cosmetics.js';
+import { wskinById, knifeById } from './cosmetics.js';
 import { makeAvatar } from './render.js';
 import { PLAYER_COLORS, VERSION, WEAPON_KEYS } from './config.js';
 import { applyFavicon } from './favicon.js';
@@ -330,7 +330,13 @@ class App {
   shopBuy() {
     const ui = this.ui, P = this.progress, tab = ui.shTab || 'skins', id = ui.shSel | 0;
     let err = null;
-    if (tab === 'cases') { ui.openCase(id); return; }
+    if (tab === 'cases') { if (ui.shSel) ui.openCase(ui.shSel); return; }
+    if (tab === 'knives') {
+      const k = knifeById(id); if (!k) return;
+      if (P.knifeUnlocked(k)) P.equipKnife(k.id); else { err = P.buyKnife(k); if (!err) P.equipKnife(k.id); }
+      if (err) { document.getElementById('sh-err').textContent = err; this.audio.play('dry'); return; }
+      this.audio.play('pickup'); ui.renderShop(); this.updateShowcase(); return;
+    }
     if (tab === 'skins') {
       const k = skinById(id);
       if (P.ownsSkin(k.id)) { this.settings.skin = k.id; this.saveSettings(); this.sendLook(); }

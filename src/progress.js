@@ -1,10 +1,11 @@
 // Progression du joueur (sauvegardée dans le navigateur) : XP, niveaux, défis, maîtrise d'armes, titres, succès.
 import { SKINS, ACH } from './skins.js';
 import { TIERS, blankRanked, tierOf, applyRanked, rollSeason, migrateRanked, rpToElo, stepLabel } from './ranked.js';
-import { COINS, CASES, DUPE_REFUND, SKIN_PRICE, wskinById, knifeById, rollCase } from './cosmetics.js';
+import { COINS, CASES, CASE_RENAME, DUPE_REFUND, SKIN_PRICE, wskinById, knifeById, rollCase, levelCaseKinds } from './cosmetics.js';
 
 const KEY = 'echofall.profile.v1';
 const MAX_LVL = 100;
+const MAX_CASES = 300;
 
 // XP pour passer du niveau L au niveau L+1
 export const xpToNext = (L) => 300 + 75 * (L - 1);
@@ -50,6 +51,12 @@ const CH = [
 ];
 const WEEK_EXTRA = [['win', 'Gagne N manche(s)', 'wins', 0, 1]];
 const XP_DAILY = 250, XP_WEEKLY = 700;
+// Défis qui rapportent une caisse (🎁) : le 3e défi du jour (Arsenal, ou Héros un jour sur trois),
+// les défis de la semaine (Héros, Couteaux) et « Gagne une manche » de la semaine (Légendaire)
+function chCase(weekly, i, id, key) {
+  if (!weekly) return i === 2 ? (hash('c' + key) % 3 === 0 ? 'perso' : 'armes') : null;
+  return id === 'win' ? 'mixte' : i === 0 ? 'perso' : 'couteaux';
+}
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 function hash(str) { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
@@ -102,12 +109,15 @@ export class Progress {
     P.coins = Math.max(0, Math.floor(+P.coins || 0));
     P.owned = Object.assign(b.owned, P.owned && typeof P.owned === 'object' ? P.owned : {});
     for (const k of ['skins', 'ws', 'knives']) P.owned[k] = Array.isArray(P.owned[k]) ? P.owned[k].filter((x) => Number.isInteger(x)) : [];
-    P.cases = Array.isArray(P.cases) ? P.cases.filter((c) => c && CASES[c.kind]).slice(0, 60) : [];
+    P.cases = Array.isArray(P.cases) ? P.cases.filter((c) => c && typeof c === 'object') : [];
+    for (const c of P.cases) if (CASE_RENAME[c.kind]) c.kind = CASE_RENAME[c.kind]; // anciennes caisses (rang, prestige, bienvenue)
+    P.cases = P.cases.filter((c) => CASES[c.kind]).slice(-MAX_CASES);
     for (const c of P.cases) if (Number.isInteger(c.step)) c.label = stepLabel(c.step); // libellé recalculé (divisions désormais croissantes)
     P.equip = Object.assign(b.equip, P.equip && typeof P.equip === 'object' ? P.equip : {});
     if (!P.equip.ws || typeof P.equip.ws !== 'object') P.equip.ws = {};
     if (adminDevice()) P.all = true; // appareil du créateur : le mode reste actif même si une copie du compte arrive
-    if (!P.welcome) { P.welcome = true; P.cases.unshift({ kind: 'bienvenue', label: 'Cadeau de bienvenue' }); }
+    if (!P.welcome) { P.welcome = true; P.cv2 = true; P.cases.unshift({ kind: 'armes', label: 'Cadeau de bienvenue' }, { kind: 'perso', label: 'Cadeau de bienvenue' }); }
+    if (!P.cv2) { P.cv2 = true; P.cases.push({ kind: 'perso', label: 'Cadeau : nouvelles caisses' }, { kind: 'couteaux', label: 'Cadeau : nouvelles caisses' }); }
     this.seasonDone = rollSeason(this.p.ranked); if (this.seasonDone && !this.seasonDone.played) this.seasonDone = null;
     this.save();
     this.refreshChallenges();
@@ -128,13 +138,13 @@ export class Progress {
   // mode « tout débloqué » (compte du créateur du jeu, activé par le lien admin) : tout le casier est ouvert
   get all() { return !!this.p.all; }
   gearUnlocked(d) { return this.all || this.level >= ((d && d.lvl) || 1); }
-  skinUnlocked(sk) { if (this.all) return true; return sk.shop ? this.ownsSkin(sk.id) : sk.rank ? (this.p.ranked.best || 0) >= sk.rank : sk.ach ? this.achieved(sk.ach) : this.level >= (sk.lvl || 1); }
+  skinUnlocked(sk) { if (this.all) return true; return sk.shop || sk.cas ? this.ownsSkin(sk.id) : sk.rank ? (this.p.ranked.best || 0) >= sk.rank : sk.ach ? this.achieved(sk.ach) : this.level >= (sk.lvl || 1); }
   get tier() { return tierOf(this.p.ranked); }
   // ratio éliminations / morts (K/D) de carrière
   get kd() { const s = this.p.stats; return s.kills / Math.max(1, s.deaths || 0); }
   titleUnlocked(t) { if (this.all) return true; return t.ach ? this.achieved(t.ach) : this.level >= (t.lvl || 1); }
   titleName() { const t = TITLES.find((x) => x.id === this.p.title && this.titleUnlocked(x)) || TITLES[0]; return t.name; }
-  unlockText(o) { return o.shop ? 'En boutique' : o.rank ? `Rang ${TIERS[o.rank].name} en classé` : o.ach ? ACH[o.ach] : `Niveau ${o.lvl}`; }
+  unlockText(o) { return o.cas ? 'Exclusif caisse (Héros, Légendaire)' : o.shop ? 'En boutique' : o.rank ? `Rang ${TIERS[o.rank].name} en classé` : o.ach ? ACH[o.ach] : `Niveau ${o.lvl}`; }
 
   // Défis du jour (3) et de la semaine (3), tirés au sort selon la date — identiques pour tout le monde le même jour
   refreshChallenges() {
@@ -147,7 +157,7 @@ export class Progress {
   challenges() {
     this.refreshChallenges();
     const all = [...CH, ...WEEK_EXTRA];
-    const fmt = (list, weekly) => list.map((c) => { const def = all.find((x) => x[0] === c.id); const goal = weekly ? def[4] : def[3]; return { ...c, text: def[1].replace('N', goal), goal, stat: def[2], xp: weekly ? XP_WEEKLY : XP_DAILY, coins: weekly ? COINS.weekly : COINS.daily, weekly }; });
+    const fmt = (list, weekly) => list.map((c, i) => { const def = all.find((x) => x[0] === c.id); const goal = weekly ? def[4] : def[3]; return { ...c, text: def[1].replace('N', goal), goal, stat: def[2], xp: weekly ? XP_WEEKLY : XP_DAILY, coins: weekly ? COINS.weekly : COINS.daily, weekly, box: chCase(weekly, i, c.id, weekly ? this.p.ch.week : this.p.ch.day) }; });
     return [...fmt(this.p.ch.daily, false), ...fmt(this.p.ch.weekly, true)];
   }
   // temps restant avant le renouvellement des défis du jour (minuit, heure locale)
@@ -190,26 +200,27 @@ export class Progress {
     }
     // défis
     const inc = { kills: m.kills, dmg: Math.round(m.dmg), top10: br && place <= 10 ? 1 : 0, top3: br && place <= 3 ? 1 : 0, relics: m.relics, grapple: m.grapple, pulse: m.pulse, echo: m.echo, minutes: m.seconds / 60, head: m.head, matches: 1, wins: br && place === 1 ? 1 : 0 };
-    const done = [];
+    const done = [], newCases = [];
     let coins = 0;
     const dailyLeft0 = p.ch.daily.filter((x) => !x.done).length;
     for (const c of this.challenges()) {
       const ref = (c.weekly ? p.ch.weekly : p.ch.daily).find((x) => x.id === c.id);
       if (!ref || ref.done) continue;
       ref.n = Math.min(c.goal, ref.n + (inc[c.stat] || 0));
-      if (ref.n >= c.goal) { ref.done = true; done.push(c); add(`Défi : ${c.text}`, c.xp); coins += c.coins; }
+      if (ref.n >= c.goal) { ref.done = true; done.push(c); add(`Défi : ${c.text}`, c.xp); coins += c.coins; if (c.box) newCases.push({ kind: c.box, label: 'Défi : ' + c.text }); }
     }
     if (dailyLeft0 > 0 && p.ch.daily.every((x) => x.done)) coins += COINS.allDaily; // bonus : tous les défis du jour
     p.coins += coins;
     // classé : points de classement
     let ranked = null;
     if (m.ranked) { rollSeason(p.ranked); ranked = applyRanked(p.ranked, { place, total: n, teamSize: m.teamSize || 1, kills: m.kills, seconds: m.seconds, field: m.field }); add('Partie classée', 40); }
-    const newCases = ranked && ranked.cases ? ranked.cases : [];
-    for (const c of newCases) p.cases.push(c);
-    if (p.cases.length > 60) p.cases.splice(0, p.cases.length - 60);
+    if (ranked && ranked.cases) newCases.push(...ranked.cases);
     const gained = lines.reduce((a, l) => a + l[1], 0);
     p.xp += gained;
     const after = levelInfo(p.xp);
+    // caisses de niveau : une à chaque niveau gagné (et plus aux paliers 5, 10, 25)
+    for (let L = before.level + 1; L <= after.level; L++) for (const kind of levelCaseKinds(L)) newCases.push({ kind, label: 'Niveau ' + L });
+    this.addCases(newCases, false);
     const newSkins = SKINS.filter((k) => lockedSkins.includes(k.id) && this.skinUnlocked(k));
     const newTitles = TITLES.filter((t) => lockedTitles.includes(t.id) && this.titleUnlocked(t));
     this.save();
@@ -221,6 +232,21 @@ export class Progress {
   ownsSkin(id) { return this.all || this.p.owned.skins.includes(id); }
   ownsWs(id) { return this.all || this.p.owned.ws.includes(id); }
   knifeUnlocked(k) { return !!k && (this.all || (k.lvl ? this.level >= k.lvl : this.p.owned.knives.includes(k.id))); }
+  // ajoute des caisses à l'inventaire (les plus anciennes sautent au-delà de MAX_CASES)
+  addCases(list, save = true) {
+    for (const c of list) this.p.cases.push(c);
+    if (this.p.cases.length > MAX_CASES) this.p.cases.splice(0, this.p.cases.length - MAX_CASES);
+    if (save) this.save();
+  }
+  // nombre de caisses par type
+  caseCounts() { const n = {}; for (const c of this.p.cases) n[c.kind] = (n[c.kind] || 0) + 1; return n; }
+  buyKnife(k) {
+    if (!k || k.lvl) return 'Objet introuvable.';
+    if (!k.price) return 'Ce couteau ne s’obtient que dans les caisses.';
+    if (this.knifeUnlocked(k)) return 'Tu possèdes déjà ce couteau.';
+    if (this.coins < k.price) return 'Pas assez d’Éclats.';
+    this.p.coins -= k.price; this.p.owned.knives.push(k.id); this.save(); return null;
+  }
   skinPrice(sk) { return sk.shop ? (sk.price != null ? sk.price : SKIN_PRICE[sk.rar] || 0) : null; }
   // achat : renvoie un message d'erreur, ou null si c'est fait
   buySkin(sk) {
@@ -244,7 +270,7 @@ export class Progress {
   openCase(i, rnd = Math.random) {
     const c = this.p.cases[i]; if (!c) return null;
     const item = rollCase(c.kind, rnd);
-    const list = item.kind === 'ws' ? this.p.owned.ws : this.p.owned.knives;
+    const list = item.kind === 'ws' ? this.p.owned.ws : item.kind === 'skin' ? this.p.owned.skins : this.p.owned.knives;
     const dupe = list.includes(item.id), refund = dupe ? DUPE_REFUND[item.rar] || 0 : 0;
     if (dupe) this.p.coins += refund; else list.push(item.id);
     this.p.cases.splice(i, 1); this.save();
@@ -254,7 +280,7 @@ export class Progress {
   nextUnlock() {
     if (this.all) return null;
     const L = this.level;
-    const sk = SKINS.filter((k) => !k.ach && !k.rank && !k.shop && (k.lvl || 1) > L).sort((a, b) => a.lvl - b.lvl)[0];
+    const sk = SKINS.filter((k) => !k.ach && !k.rank && !k.shop && !k.cas && (k.lvl || 1) > L).sort((a, b) => a.lvl - b.lvl)[0];
     return sk ? { name: sk.name, lvl: sk.lvl, rar: sk.rar } : null;
   }
 }

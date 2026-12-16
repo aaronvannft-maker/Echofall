@@ -9,7 +9,7 @@ import { shipPos } from './world.js';
 import { esc, fmtTime, clamp } from './util.js';
 import { EMOTES, EMOTE_KEYS } from './assets.js';
 import { ARMOR_THEMES } from './armor.js';
-import { CURRENCY, COS_RAR, FINISHES, WSKINS, KNIVES, KNIFE_TYPES, KNIFE_KEYS, CASES, casePool, wskinById, knifeById, knifeName, wskinName } from './cosmetics.js';
+import { CURRENCY, COS_RAR, FINISHES, WSKINS, KNIVES, KNIFE_TYPES, KNIFE_KEYS, CASES, caseOdds, rollCase, wskinById, knifeById, knifeName, wskinName } from './cosmetics.js';
 import { TIERS, tierOf, tierProgress, rankLabel, seasonNow, ELO_GAIN, eloFee } from './ranked.js';
 import { BIND_LABELS, DEFAULT_BINDS, DEFAULT_PAD, PAD_GROUPS, padClash, DEFAULTS, BIND_GROUPS, bindsClash, PALETTES, isTouch, IS_MOBILE } from './settings.js';
 
@@ -244,7 +244,7 @@ export class UI {
     <section id="scr-shop" class="screen sc">
       <div class="panel lk-panel shop-panel">
         <div class="lk-head"><h2>Boutique</h2><span class="coins" id="shop-coins"></span></div>
-        <div class="tabs lk-tabs" id="shop-tabs"><button data-sht="skins">Skins</button><button data-sht="ws">Skins d'armes</button><button data-sht="cases">Caisses</button></div>
+        <div class="tabs lk-tabs" id="shop-tabs"><button data-sht="skins">Skins</button><button data-sht="ws">Armes</button><button data-sht="knives">Couteaux</button><button data-sht="cases">Caisses</button></div>
         <p class="muted small shop-hint" id="shop-hint"></p>
         <div class="lk-grid" id="shop-grid"></div>
       </div>
@@ -475,9 +475,9 @@ export class UI {
     nameOf = (k) => k.name; lockTxt = (k) => 'Niveau ' + k.lvl;
     if (tab === 'skin') {
       const order = ['commun', 'rare', 'epique', 'legendaire', 'mythique', 'classe'];
-      items = SKINS.slice().sort((a, b) => (a.shop ? 1 : 0) - (b.shop ? 1 : 0) || order.indexOf(a.rar) - order.indexOf(b.rar) || (a.lvl || 0) - (b.lvl || 0));
+      items = SKINS.slice().sort((a, b) => (a.shop ? 1 : a.cas ? 2 : 0) - (b.shop ? 1 : b.cas ? 2 : 0) || order.indexOf(a.rar) - order.indexOf(b.rar) || (a.lvl || 0) - (b.lvl || 0));
       ok = (k) => P.skinUnlocked(k); thumb = (k) => k.id; rarOf = (k) => RARITIES[k.rar];
-      lockTxt = (k) => (k.shop ? (P.skinPrice(k) ? `◆ ${P.skinPrice(k)} en boutique` : 'Gratuit en boutique') : P.unlockText(k));
+      lockTxt = (k) => (k.cas ? 'Exclusif caisse' : k.shop ? (P.skinPrice(k) ? `◆ ${P.skinPrice(k)} en boutique` : 'Gratuit en boutique') : P.unlockText(k));
     } else if (tab === 'ws') {
       const W = WEAPONS[this.lkWeapon];
       items = [{ id: 0, w: this.lkWeapon, f: null, rar: 'commun', base: true }, ...WSKINS.filter((w) => w.w === this.lkWeapon).sort((a, b) => COS_RAR[a.rar].n - COS_RAR[b.rar].n)];
@@ -488,7 +488,7 @@ export class UI {
       items = [{ id: 0, base: true, rar: 'commun' }, ...KNIVES.slice().sort((a, b) => KNIFE_KEYS.indexOf(a.type) - KNIFE_KEYS.indexOf(b.type) || (b.lvl ? 1 : 0) - (a.lvl ? 1 : 0))];
       ok = (k) => k.base || P.knifeUnlocked(k); thumb = (k) => (k.base ? 'h' + (s.gloves | 0) : 'k' + k.id); rarOf = (k) => COS_RAR[k.rar];
       nameOf = (k) => (k.base ? 'Poings' : knifeName(k));
-      lockTxt = (k) => (k.lvl ? `Niveau ${k.lvl}` : 'Dans les caisses');
+      lockTxt = (k) => (k.lvl ? `Niveau ${k.lvl}` : k.price ? `◆ ${k.price} en boutique` : 'Exclusif caisse');
     } else {
       items = tab === 'glider' ? GLIDERS : GLOVES;
       ok = gearOk; thumb = (k) => (tab === 'glider' ? 'g' : 'h') + k.id;
@@ -526,7 +526,8 @@ export class UI {
     }
     if (this.current === 'shop') {
       if (this.shTab === 'ws' && this.shSel) { const w = wskinById(this.shSel); return w ? { kind: 'ws', w: w.w, f: w.f } : null; }
-      if (this.shTab === 'cases') { const c = this.app.progress.p.cases[this.shSel | 0]; return { kind: 'case', color: c ? CASES[c.kind].color : '#5ec8ff' }; }
+      if (this.shTab === 'knives' && this.shSel) return { kind: 'knife', id: this.shSel | 0 };
+      if (this.shTab === 'cases') { const C = CASES[this.shSel]; return { kind: 'case', color: C ? C.color : '#5ec8ff' }; }
     }
     return null;
   }
@@ -554,22 +555,30 @@ export class UI {
       const order = ['rare', 'epique', 'legendaire', 'mythique'];
       items = SKINS.filter((k) => k.shop).sort((a, b) => (P.skinPrice(a) ? 1 : 0) - (P.skinPrice(b) ? 1 : 0) || order.indexOf(a.rar) - order.indexOf(b.rar));
       if (this.shSel == null) this.shSel = items[0].id;
-      $('#shop-hint').textContent = 'Les Éclats se gagnent en terminant les défis du jour et de la semaine.';
+      $('#shop-hint').textContent = 'Les Éclats se gagnent en terminant les défis du jour et de la semaine. Certains héros sont exclusifs aux caisses.';
       html = items.map((k) => `<button class="lk-card shop ${k.id === this.shSel ? 'sel' : ''}" data-id="${k.id}" style="--r:${RARITIES[k.rar].color}"><img alt="" data-thumb="${k.id}" src="${this.cosThumb(k.id)}"><span>${esc(k.name)}</span>${price(P.skinPrice(k), P.ownsSkin(k.id))}</button>`).join('');
     } else if (tab === 'ws') {
       items = WSKINS.filter((w) => w.price).sort((a, b) => COS_RAR[a.rar].n - COS_RAR[b.rar].n || a.w.localeCompare(b.w));
       if (this.shSel == null) this.shSel = items[0].id;
-      $('#shop-hint').textContent = 'Skins Commun à Épique. Les Légendaires, Mythiques et les couteaux à finition ne s’obtiennent que dans les caisses.';
+      $('#shop-hint').textContent = 'Skins Commun à Épique. Les Légendaires et Mythiques ne s’obtiennent que dans les caisses.';
       html = items.map((w) => `<button class="lk-card shop ${w.id === this.shSel ? 'sel' : ''}" data-id="${w.id}" style="--r:${COS_RAR[w.rar].color}"><img alt="" data-thumb="w${w.w}:${w.f}" src="${this.cosThumb('w' + w.w + ':' + w.f)}"><span>${esc(wskinName(w, WEAPONS))}</span>${price(w.price, P.ownsWs(w.id))}</button>`).join('');
+    } else if (tab === 'knives') {
+      // couteaux à finition : ceux en vente d'abord, puis les exclusifs caisse (pour donner envie)
+      items = KNIVES.filter((k) => !k.lvl).sort((a, b) => (a.price ? 0 : 1) - (b.price ? 0 : 1) || a.price - b.price || KNIFE_KEYS.indexOf(a.type) - KNIFE_KEYS.indexOf(b.type));
+      if (this.shSel == null || !items.some((k) => k.id === this.shSel)) this.shSel = items[0].id;
+      $('#shop-hint').textContent = 'Couteaux Commun à Épique en vente. Les finitions Légendaires, Mythiques et Ultra sont exclusives aux caisses.';
+      html = items.map((k) => { const own = P.knifeUnlocked(k), G = COS_RAR[k.grade] || COS_RAR.couteau; return `<button class="lk-card shop ${k.id === this.shSel ? 'sel' : ''} ${!own && !k.price ? 'excl' : ''}" data-id="${k.id}" style="--r:${G.color}"><img alt="" data-thumb="k${k.id}" src="${this.cosThumb('k' + k.id)}"><span>${esc(knifeName(k))}</span>${own ? price(0, true) : k.price ? price(k.price, false) : '<b class="price excl">🎁 Caisse</b>'}</button>`; }).join('');
     } else {
-      items = P.p.cases;
-      if (this.shSel == null || this.shSel >= items.length) this.shSel = 0;
-      $('#shop-hint').textContent = 'Une caisse à chaque nouvelle division atteinte en classé (Prestige quand tu changes de rang). Les doublons sont rendus en Éclats.';
-      html = items.length ? items.map((c, i) => { const C = CASES[c.kind]; return `<button class="lk-card case ${i === this.shSel ? 'sel' : ''}" data-id="${i}" style="--r:${C.color}"><div class="case-ico" style="--c:${C.color}"><i></i></div><span>${esc(C.name)}</span><em class="case-sub">${esc(c.label || '')}</em></button>`; }).join('')
-        : '<div class="shop-empty"><b>Aucune caisse pour l’instant</b><p>Joue en classé : chaque nouvelle division atteinte (Bronze II, Bronze III, Argent I…) te donne une caisse, et une Caisse Prestige à chaque nouveau rang.</p></div>';
+      // caisses regroupées par type, avec leur nombre
+      const n = P.caseCounts(), kinds = Object.keys(CASES).filter((k) => n[k]);
+      items = kinds;
+      if (!kinds.includes(this.shSel)) this.shSel = kinds[0] || null;
+      $('#shop-hint').textContent = 'Gagne des caisses en montant de niveau, en terminant les défis marqués 🎁 et en montant en classé (5 caisses ou plus par division). Les doublons sont rendus en Éclats.';
+      html = kinds.length ? kinds.map((k) => { const C = CASES[k]; return `<button class="lk-card case ${k === this.shSel ? 'sel' : ''}" data-id="${k}" style="--r:${C.color}"><div class="case-ico" style="--c:${C.color}"><i></i></div><span>${esc(C.name)}</span><em class="case-sub">× ${n[k]}</em></button>`; }).join('')
+        : '<div class="shop-empty"><b>Aucune caisse pour l’instant</b><p>Une Caisse d’Arsenal à chaque niveau (Héros tous les 5 niveaux, Couteaux tous les 10), des caisses avec les défis marqués 🎁, et au moins 5 caisses à chaque nouvelle division en classé — encore plus aux rangs élevés.</p></div>';
     }
-    const grid = $('#shop-grid'); grid.className = 'lk-grid' + (tab === 'ws' ? ' wide' : tab === 'cases' ? ' cases' : ''); grid.innerHTML = html;
-    grid.querySelectorAll('[data-id]').forEach((b) => b.addEventListener('click', () => { this.shSel = +b.dataset.id; this.click(); this.renderShop(); this.app.updateShowcase(); }));
+    const grid = $('#shop-grid'); grid.className = 'lk-grid' + (tab === 'ws' || tab === 'knives' ? ' wide' : tab === 'cases' ? ' cases' : ''); grid.innerHTML = html;
+    grid.querySelectorAll('[data-id]').forEach((b) => b.addEventListener('click', () => { const v = b.dataset.id; this.shSel = tab === 'cases' ? v : +v; this.click(); this.renderShop(); this.app.updateShowcase(); }));
     // panneau de droite
     const buy = $('#sh-buy'), odds = $('#sh-odds');
     odds.classList.toggle('hidden', tab !== 'cases' || !items.length);
@@ -588,27 +597,38 @@ export class UI {
       $('#sh-tags').innerHTML = this.finTags(w.f);
       buy.disabled = own && eq;
       buy.innerHTML = own ? (eq ? 'Équipé ✓' : 'Équiper') : `Acheter · ${this.coinsHtml(w.price)}`;
+    } else if (tab === 'knives') {
+      const k = knifeById(this.shSel), own = P.knifeUnlocked(k), eq = (P.p.equip.knife | 0) === k.id, G = COS_RAR[k.grade] || COS_RAR.couteau;
+      $('#sh-rar').textContent = 'Arme de mêlée · finition ' + G.label; $('#sh-rar').style.color = G.color;
+      $('#sh-name').textContent = knifeName(k); $('#sh-desc').textContent = `${KNIFE_TYPES[k.type].name} — ${KNIFE_TYPES[k.type].desc}`;
+      $('#sh-tags').innerHTML = this.finTags(k.f) + '<i>Animation de sortie</i>' + (k.price ? '' : '<i class="excl">Exclusif caisse</i>');
+      buy.disabled = (own && eq) || (!own && !k.price);
+      buy.innerHTML = own ? (eq ? 'Équipé ✓' : 'Équiper') : k.price ? `Acheter · ${this.coinsHtml(k.price)}` : '🎁 Caisses uniquement';
     } else {
-      const c = items[this.shSel];
-      if (!c) { $('#sh-rar').textContent = ''; $('#sh-name').textContent = 'Caisses'; $('#sh-desc').textContent = ''; buy.disabled = true; buy.textContent = 'Ouvrir'; return; }
-      const C = CASES[c.kind];
-      $('#sh-rar').textContent = 'Caisse'; $('#sh-rar').style.color = C.color;
-      $('#sh-name').textContent = C.name; $('#sh-desc').textContent = c.label ? 'Obtenue : ' + c.label : '';
-      odds.innerHTML = '<h4>Chances</h4>' + Object.entries(C.odds).map(([r, v]) => `<div class="od"><span style="color:${COS_RAR[r].color}">${COS_RAR[r].label}</span><b>${String(v).replace('.', ',')} %</b></div>`).join('');
-      buy.disabled = false; buy.textContent = 'Ouvrir la caisse';
+      const C = CASES[this.shSel];
+      if (!C) { $('#sh-rar').textContent = ''; $('#sh-name').textContent = 'Caisses'; $('#sh-desc').textContent = ''; buy.disabled = true; buy.textContent = 'Ouvrir'; return; }
+      const n = P.caseCounts()[this.shSel] || 0, last = [...P.p.cases].reverse().find((c) => c.kind === this.shSel);
+      $('#sh-rar').textContent = `Caisse · ${n} en stock`; $('#sh-rar').style.color = C.color;
+      $('#sh-name').textContent = C.name; $('#sh-desc').textContent = C.desc + (last && last.label ? ` Dernière obtenue : ${last.label}.` : '');
+      odds.innerHTML = '<h4>Chances</h4>' + caseOdds(this.shSel).map(([l, c, v]) => `<div class="od"><span style="color:${c}">${esc(l)}</span><b>${String(v).replace('.', ',')} %</b></div>`).join('');
+      buy.disabled = false; buy.textContent = n > 1 ? `Ouvrir (${n})` : 'Ouvrir la caisse';
     }
   }
   // Ouverture d'une caisse : bande déroulante qui ralentit et s'arrête sur l'objet gagné
-  openCase(i) {
-    const P = this.app.progress, c = P.p.cases[i]; if (!c || this.caseBusy) return;
+  openCase(kind) {
+    const P = this.app.progress, i = P.p.cases.findIndex((c) => c.kind === kind); if (i < 0 || this.caseBusy) return;
     const res = P.openCase(i); if (!res) return;
     this.caseBusy = true;
-    const C = CASES[res.caseKind], pool = casePool();
+    const C = CASES[res.caseKind];
     const N = 46, WIN = 40, strip = [];
-    for (let k = 0; k < N; k++) strip.push(k === WIN ? res : (() => { const x = this.rollVisual(res.caseKind, pool); return x; })());
-    const card = (it) => {
-      const R = COS_RAR[it.rar];
-      if (it.kind === 'knife') return `<div class="co-card knife" style="--r:${R.color}"><div class="co-star">★</div><span>Objet exceptionnel</span></div>`;
+    for (let k = 0; k < N; k++) strip.push(k === WIN ? res : rollCase(res.caseKind));
+    // dans une caisse d'Arsenal, un couteau reste une surprise (★) ; dans les autres, on le voit défiler
+    const hideKnife = res.caseKind === 'armes';
+    const card = (it, k) => {
+      const R = it.kind === 'knife' ? COS_RAR[it.grade] || COS_RAR.couteau : (it.kind === 'skin' ? RARITIES[it.rar] : COS_RAR[it.rar]);
+      if (it.kind === 'knife' && (hideKnife || k === WIN)) return `<div class="co-card knife" style="--r:${COS_RAR.couteau.color}"><div class="co-star">★</div><span>Objet exceptionnel</span></div>`;
+      if (it.kind === 'knife') { const kn = knifeById(it.id); return `<div class="co-card" style="--r:${R.color}"><img alt="" data-thumb="k${kn.id}" src="${this.cosThumb('k' + kn.id)}"><span>${esc(knifeName(kn))}</span></div>`; }
+      if (it.kind === 'skin') { const sk = skinById(it.id); return `<div class="co-card hero" style="--r:${R.color}"><img alt="" data-thumb="${sk.id}" src="${this.cosThumb(sk.id)}"><span>${esc(sk.name)}</span></div>`; }
       const w = wskinById(it.id);
       return `<div class="co-card" style="--r:${R.color}"><img alt="" src="${this.app.gunIcon(w.w, w.f) || ''}"><span>${esc(wskinName(w, WEAPONS))}</span></div>`;
     };
@@ -616,6 +636,9 @@ export class UI {
     if (!ov) { ov = document.createElement('div'); ov.id = 'case-open'; document.getElementById('ui').appendChild(ov); }
     ov.className = 'case-open on';
     ov.innerHTML = `<div class="co-box"><h2 style="color:${C.color}">${esc(C.name)}</h2><div class="co-win"><div class="co-strip">${strip.map(card).join('')}</div><i class="co-mark"></i></div><div class="co-res"></div></div>`;
+    // les vignettes de héros se calculent pendant que la bande défile
+    const fill = () => { if (!ov.classList.contains('on')) return; this.app.processThumbs(true); let miss = 0; ov.querySelectorAll('img[data-thumb]').forEach((im) => { if (!im.getAttribute('src')) { const t = im.dataset.thumb, u = this.app.skinThumb(/^\d+$/.test(t) ? +t : t); if (u) im.src = u; else miss++; } }); if (miss) setTimeout(fill, 120); };
+    fill();
     const el = ov.querySelector('.co-strip'), win = ov.querySelector('.co-win');
     const cw = el.children[0].getBoundingClientRect().width + 8;
     const target = WIN * cw + cw / 2 - win.clientWidth / 2 + (Math.random() - 0.5) * cw * 0.7;
@@ -631,7 +654,8 @@ export class UI {
     };
     requestAnimationFrame(tick);
     setTimeout(() => {
-      const R = COS_RAR[res.rar], name = res.kind === 'knife' ? knifeName(knifeById(res.id)) : wskinName(wskinById(res.id), WEAPONS);
+      const R = res.kind === 'skin' ? { ...RARITIES[res.rar], n: COS_RAR[res.rar] ? COS_RAR[res.rar].n : 2 } : COS_RAR[res.rar];
+      const name = res.kind === 'knife' ? knifeName(knifeById(res.id)) : res.kind === 'skin' ? skinById(res.id).name : wskinName(wskinById(res.id), WEAPONS);
       el.children[WIN].classList.add('won');
       if (res.kind === 'knife') { const kn = knifeById(res.id); el.children[WIN].innerHTML = `<img alt="" src="${this.app.knifeIcon(kn.id) || ''}"><span>${esc(knifeName(kn))}</span>`; }
       ov.querySelector('.co-res').innerHTML = `<small style="color:${R.color}">${R.label}</small><b>${esc(name)}</b>${res.dupe ? `<p>Déjà possédé : converti en <b class="coin">${CURRENCY.ico}</b> ${res.refund} Éclats</p>` : '<p>Ajouté à ton casier !</p>'}
@@ -640,24 +664,23 @@ export class UI {
       this.app.audio.play(R.n >= 3 ? 'win' : R.n >= 2 ? 'fusion' : 'pickup');
       if (R.n >= 3) this.vibrate(this.settings, [60, 40, 120]);
       ov.querySelectorAll('[data-co]').forEach((b) => b.addEventListener('click', () => {
-        if (b.dataset.co === 'equip') { if (res.kind === 'knife') P.equipKnife(res.id); else { const w = wskinById(res.id); P.equipWs(w.w, w.id); } this.app.gunIcons && this.app.gunIcons.delete('h' + (this.settings.gloves | 0)); }
+        if (b.dataset.co === 'equip') {
+          if (res.kind === 'knife') P.equipKnife(res.id);
+          else if (res.kind === 'skin') { this.settings.skin = res.id; this.app.saveSettings(); this.app.sendLook(); }
+          else { const w = wskinById(res.id); P.equipWs(w.w, w.id); }
+          this.app.gunIcons && this.app.gunIcons.delete('h' + (this.settings.gloves | 0));
+        }
         ov.classList.remove('on'); this.caseBusy = false; this.click(); this.renderShop(); this.renderCoins(); this.app.updateShowcase();
       }));
       this.caseBusy = 'done';
     }, dur * 1000 + 150);
-  }
-  rollVisual(kind, pool) {
-    // bande décorative : beaucoup d'objets courants, quelques rares, de temps en temps une carte ★
-    const r = Math.random() * 100;
-    const rar = r < 50 ? 'commun' : r < 76 ? 'rare' : r < 90 ? 'epique' : r < 96 ? 'legendaire' : r < 99 ? 'mythique' : 'couteau';
-    const l = pool.filter((x) => x.rar === rar); return l[Math.floor(Math.random() * l.length)];
   }
   refreshThumbs() { this.menus.querySelectorAll('img[data-thumb]').forEach((im) => { if (!im.getAttribute('src')) { const t = im.dataset.thumb, u = this.app.skinThumb(/^\d+$/.test(t) ? +t : t); if (u) im.src = u; } }); }
   // ===== Profil : niveau, défis, stats, maîtrise, titres =====
   renderProfile() {
     const P = this.app.progress, p = P.p, st = p.stats, i = P.info(), nx = P.nextUnlock();
     const ch = P.challenges();
-    const chRow = (c) => `<div class="ch ${c.done ? 'done' : ''}"><div><b>${esc(c.text)}</b><i class="xpbar"><i style="width:${Math.min(100, (c.n / c.goal) * 100)}%"></i></i></div><span>${c.done ? '✓' : `${Math.floor(c.n)}/${c.goal}`}<small>+${c.xp} XP · <b class="coin">${CURRENCY.ico}</b>${c.coins}</small></span></div>`;
+    const chRow = (c) => `<div class="ch ${c.done ? 'done' : ''}"><div><b>${esc(c.text)}</b><i class="xpbar"><i style="width:${Math.min(100, (c.n / c.goal) * 100)}%"></i></i></div><span>${c.done ? '✓' : `${Math.floor(c.n)}/${c.goal}`}<small>+${c.xp} XP · <b class="coin">${CURRENCY.ico}</b>${c.coins}${c.box ? ` · <b class="ch-box" style="color:${CASES[c.box].color}" title="${esc(CASES[c.box].name)}">🎁 ${esc(CASES[c.box].name.replace('Caisse ', '').replace(/^(d’|de |d')/, ''))}</b>` : ''}</small></span></div>`;
     const h = Math.floor(st.seconds / 3600), mn = Math.floor((st.seconds % 3600) / 60);
     const stat = (v, l) => `<div><b>${v}</b><small>${l}</small></div>`;
     const kd = P.kd.toFixed(2);
@@ -682,8 +705,13 @@ export class UI {
       ${r.newSkins.length ? `<p class="aw-new">Nouveau${r.newSkins.length > 1 ? 'x' : ''} skin${r.newSkins.length > 1 ? 's' : ''} : ${r.newSkins.map((k) => `<b style="color:${RARITIES[k.rar].color}">${esc(k.name)}</b>`).join(', ')} — à équiper dans le Casier</p>` : ''}
       ${r.newTitles.length ? `<p class="aw-new">Nouveau titre : ${r.newTitles.map((t) => `<b>${esc(t.name)}</b>`).join(', ')}</p>` : ''}
       ${r.coins ? `<p class="aw-new aw-coins">Défis terminés : <b class="coin">${CURRENCY.ico}</b> <b>+${r.coins} Éclats</b> — à dépenser dans la Boutique</p>` : ''}
-      ${r.newCases && r.newCases.length ? `<p class="aw-new aw-case">🎁 Caisse obtenue : ${r.newCases.map((c) => `<b style="color:${CASES[c.kind].color}">${esc(CASES[c.kind].name)}</b> <small>(${esc(c.label)})</small>`).join(', ')} — à ouvrir dans la Boutique</p>` : ''}
+      ${r.newCases && r.newCases.length ? `<p class="aw-new aw-case">🎁 ${r.newCases.length} caisse${r.newCases.length > 1 ? 's' : ''} obtenue${r.newCases.length > 1 ? 's' : ''} : ${this.caseSummary(r.newCases)} — à ouvrir dans la Boutique</p>` : ''}
       ${r.masteryUp.length ? `<p class="aw-new">Maîtrise : ${r.masteryUp.map(([k, t]) => `${WEAPONS[k] ? WEAPONS[k].name : k} <b style="color:${t[2]}">${t[1]}</b>`).join(', ')}</p>` : ''}${this.rankedHtml(r.ranked)}</div>`;
+  }
+  // « 3× Caisse d'Arsenal, 1× Caisse de Couteaux »
+  caseSummary(list) {
+    const n = {}; for (const c of list) n[c.kind] = (n[c.kind] || 0) + 1;
+    return Object.keys(CASES).filter((k) => n[k]).map((k) => `<b style="color:${CASES[k].color}">${n[k]}× ${esc(CASES[k].name)}</b>`).join(', ');
   }
   rankedHtml(k) {
     if (!k) return '';

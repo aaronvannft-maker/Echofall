@@ -81,6 +81,56 @@ export const ARMOR_THEMES = {
     fx: [{ mode: 1, n: 80, size: 0.11, c1: '#ffffff', c2: '#ff9ae8', flare: true }, { mode: 4, n: 12, size: 0.17, c1: '#ffd27a', c2: '#ff7ad8' }],
     aura: 'radiant', auraC: '#ffb0ec',
   },
+  // ---- héros exclusifs aux caisses
+  perle: {
+    mc: 'pearl', dk: 'silver', tr: 'gold', inlay: '#ffffff', glow: '#ffe6f4', glow2: '#ffffff', gem: '#c8b8ff',
+    cloth: { a: '#f6f0ea', b: '#b8a8a0', t: '#d4a020', e: '#ffffff' }, emblem: 'star',
+    helm: 'circlet', tabard: true, plume: true, parts: { pauldron: 'rosette' },
+    fx: [{ mode: 1, n: 45, size: 0.09, c1: '#ffffff', c2: '#ffd6f0', flare: true }],
+  },
+  sang: {
+    mc: 'blood', dk: 'void', tr: 'silver', inlay: '#ffd0d0', glow: '#ff2a3a', glow2: '#ff9a9a', gem: '#ff0a2a',
+    cloth: { a: '#5a0610', b: '#120104', t: '#d8dde8', e: '#ffb0b0' }, emblem: 'eye',
+    helm: 'crown', cape: 'cloth', parts: { pauldron: 'spike' },
+    fx: [{ mode: 0, n: 60, size: 0.08, c1: '#ff9a9a', c2: '#8a0010' }],
+  },
+  givre: {
+    mc: 'ice', dk: 'silver', tr: 'crystal', inlay: '#e8ffff', glow: '#8ff6ff', glow2: '#ffffff', gem: '#5ff4ff',
+    cloth: { a: '#e8f6ff', b: '#6a9ac8', t: '#9ff6ff', e: '#ffffff' }, emblem: 'diamond',
+    helm: 'winged', cape: 'cloth', plume: true, wings: 'crystal', parts: { pauldron: 'crystal' },
+    fx: [{ mode: 2, n: 90, size: 0.08, c1: '#e8ffff', flare: true }, { mode: 1, n: 40, size: 0.09, c1: '#ffffff', c2: '#9ff6ff', flare: true }],
+    aura: 'frost', auraC: '#9ff6ff',
+  },
+  cendre: {
+    mc: 'ash', dk: 'void', tr: 'copper', inlay: '#ffb070', glow: '#ff6a1a', glow2: '#ffd27a', gem: '#ff4a0a',
+    cloth: { a: '#2a2422', b: '#0a0806', t: '#ff8a3a', e: '#ffd27a' }, emblem: 'anvil',
+    helm: 'crown', cape: 'cloth', wings: 'energy', wingC: '#ff6a2a', parts: { pauldron: 'horns' },
+    fx: [{ mode: 0, n: 150, size: 0.12, c1: '#ffe0a0', c2: '#ff3a00' }], aura: 'forge', auraC: '#ff6a1a',
+  },
+  emeraude: {
+    mc: 'emerald', dk: 'steel', tr: 'gold', inlay: '#fff2b0', glow: '#3affa0', glow2: '#e0ffe8', gem: '#10ff8a',
+    cloth: { a: '#0a5a34', b: '#02200f', t: '#ffd27a', e: '#ffffff' }, emblem: 'star',
+    helm: 'crown', cape: 'cloth', tabard: true, wings: 'crystal', halo: true, parts: { pauldron: 'rosette' },
+    fx: [{ mode: 1, n: 80, size: 0.1, c1: '#ffffff', c2: '#6affb8', flare: true }], aura: 'radiant', auraC: '#8affc8',
+  },
+  toxique: {
+    mc: 'toxic', dk: 'void', tr: 'jade', inlay: '#c8ff5a', glow: '#9aff2a', glow2: '#e8ffb0', gem: '#7aff00',
+    cloth: { a: '#1e3a08', b: '#050c02', t: '#9aff2a', e: '#e8ffb0' }, emblem: 'eye',
+    helm: 'great', cape: 'cloth', wings: 'energy', wingC: '#9aff2a', parts: { pauldron: 'horns' },
+    fx: [{ mode: 0, n: 120, size: 0.11, c1: '#e8ffb0', c2: '#4aff00' }], aura: 'runes', auraC: '#9aff2a',
+  },
+  amethyste: {
+    mc: 'amethyst', dk: 'void', tr: 'crystal', inlay: '#f0d8ff', glow: '#c77dff', glow2: '#ffffff', gem: '#b04dff',
+    emblem: 'eye', helm: 'crystal', cape: 'cosmic', wings: 'crystal', halo: true, orbit: true, backplate: true, parts: { pauldron: 'crystal' },
+    fx: [{ mode: 3, n: 140, size: 0.12, c1: '#f0d8ff', c2: '#c77dff', c3: '#4a1aaa' }, { mode: 4, n: 12, size: 0.17, c1: '#ffd6ff', c2: '#b07aff' }],
+    aura: 'runes', auraC: '#d8a8ff',
+  },
+  abysse: {
+    mc: 'abyss', dk: 'void', tr: 'crystal', inlay: '#9ffff0', glow: '#2affe0', glow2: '#c8fff8', gem: '#00ffd0',
+    cloth: { a: '#06323a', b: '#000a0e', t: '#2affe0', e: '#c8fff8' }, emblem: 'diamond', helm: 'great', cape: 'cosmic', wings: 'energy', wingC: '#2affe0', halo: true, orbit: true, parts: { pauldron: 'crystal' },
+    fx: [{ mode: 3, n: 140, size: 0.12, c1: '#c8fff8', c2: '#2affe0', c3: '#0a3aff' }, { mode: 2, n: 80, size: 0.08, c1: '#9ffff0', flare: true }],
+    aura: 'frost', auraC: '#2affe0',
+  },
 };
 
 // ---------------------------------------------------------------- matcaps (métaux polis)
@@ -101,6 +151,13 @@ const MC = {
   sapphire: { sky: '#e0f0ff', hor: '#3a7aff', gh: '#0a2470', gnd: '#020a24', spec: '#ffffff', rim: '#9fd0ff', rk: 0.9 },
   sun: { sky: '#ffffff', hor: '#ffe7a0', gh: '#c08a20', gnd: '#4a3008', spec: '#ffffff', rim: '#fff0b0', rk: 0.9 },
   rose: { sky: '#fff0f6', hor: '#f4a8c4', gh: '#8a3a5a', gnd: '#2a0c18', spec: '#ffffff', rim: '#ffd0e8', rk: 0.8 },
+  pearl: { sky: '#ffffff', hor: '#f2e8f0', gh: '#a898b8', gnd: '#3a3048', spec: '#ffffff', rim: '#ffe0f4', rk: 1.0 },
+  blood: { sky: '#ff9a9a', hor: '#a0101c', gh: '#3a0206', gnd: '#0c0002', spec: '#ffe0e0', rim: '#ff3a4a', rk: 0.9, sk: 1.2 },
+  ash: { sky: '#8a8480', hor: '#3a3634', gh: '#141210', gnd: '#060504', spec: '#ffd0a0', rim: '#ff6a1a', rk: 1.1, sk: 0.9 },
+  emerald: { sky: '#e8fff0', hor: '#20c070', gh: '#03501e', gnd: '#011a08', spec: '#ffffff', rim: '#7affb8', rk: 0.9 },
+  toxic: { sky: '#c8ff7a', hor: '#3a6a10', gh: '#0e1e04', gnd: '#030800', spec: '#f0ffc0', rim: '#9aff2a', rk: 1.2, sk: 1.1 },
+  amethyst: { sky: '#f4e0ff', hor: '#9a4adf', gh: '#3a0a6a', gnd: '#10021e', spec: '#ffffff', rim: '#d8a8ff', rk: 1.0 },
+  abyss: { sky: '#7affe8', hor: '#0a5a6a', gh: '#021a24', gnd: '#00060a', spec: '#d0fff8', rim: '#2affe0', rk: 1.2, sk: 1.3 },
 };
 function matcap(k) {
   return once('mc:' + k, () => {
