@@ -4,17 +4,24 @@
 import * as THREE from 'three';
 import { finishOf } from './cosmetics.js';
 
-const PAT = { anodise: 0, camo: 1, digital: 2, carbone: 3, tigre: 4, marbre: 5, sakura: 6, degrade: 7, damas: 8, neon: 9, holo: 10, lave: 11, or: 12, doppler: 13, galaxie: 14, foudre: 15, cristal: 16 };
+const PAT = { anodise: 0, camo: 1, digital: 2, carbone: 3, tigre: 4, marbre: 5, sakura: 6, degrade: 7, damas: 8, neon: 9, holo: 10, lave: 11, or: 12, doppler: 13, galaxie: 14, foudre: 15, cristal: 16,
+  surcharge: 17, phenix: 18, corruption: 19, abysse: 20, aurore: 21, runes: 22, plasma: 23, hyper: 24 };
 export const TIME = { value: 0 };
 const tick = () => { TIME.value = (performance.now() / 1000) % 3600; };
 
-const VERT_HEAD = 'uniform mat4 uM;\nvarying vec3 vFP;\nvarying vec3 vFN;\n';
-const VERT_BODY = '#include <begin_vertex>\nvFP = (uM * vec4(position, 1.0)).xyz;\nvFN = normalize(mat3(uM) * objectNormal);';
+const VERT_HEAD = 'uniform mat4 uM;\nvarying vec3 vFP;\nvarying vec3 vFN;\n#ifdef BLADE\nattribute vec3 aBl;\nvarying vec3 vBl;\n#endif\n';
+const VERT_BODY = '#include <begin_vertex>\nvFP = (uM * vec4(position, 1.0)).xyz;\nvFN = normalize(mat3(uM) * objectNormal);\n#ifdef BLADE\nvBl = aBl;\n#endif';
 
 const FRAG_HEAD = /* glsl */`
 uniform float uTime, uMetal, uGlow, uK;
 uniform vec3 uC0, uC1, uC2, uC3, uBmin, uBmax;
 varying vec3 vFP; varying vec3 vFN;
+#ifdef BLADE
+varying vec3 vBl;
+#endif
+// repère de la lame : x = de la base à la pointe, y = du dos au tranchant, z = facette (0 dos, 1 plat, 2 émouture,
+// 3 fil, 4 gouttière ; -1 hors lame). Les motifs « motion design » s'en servent pour couler le long de la lame.
+vec3 BL;
 float fh(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 vec3 fh3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
 float fn(vec3 p) {
@@ -154,6 +161,93 @@ vec3 finishColor(vec3 p, vec3 n, vec3 pn, float lum, float ndv, inout vec3 nrm, 
   c = mix(c * 1.15, uC2, edge * 0.5);
   nrm = normalize(nrm + (fh3(vec3(v.z * 31.0, 2.0, 5.0)) - 0.5) * 0.7);
   glow += (uC2 * edge * 0.9 + tint * 0.12 + hue(ir) * pow(1.0 - ndv, 3.0) * 0.4) * uGlow;
+#elif PAT == 17
+  // Surcharge : circuits gravés, impulsions d'énergie qui filent vers la pointe
+  vec2 q = vec2(BL.x * 9.0, BL.y * 3.5), id = floor(q), f = fract(q);
+  float h = fh(vec3(id, 5.0));
+  float hl = 1.0 - smoothstep(0.06, 0.1, abs(f.y - 0.5)), vl = 1.0 - smoothstep(0.06, 0.1, abs(f.x - 0.5));
+  float tr = h < 0.45 ? hl : h < 0.7 ? max(hl * step(0.5, f.x), vl * step(f.y, 0.5)) : h < 0.85 ? vl : 0.0;
+  float node = (1.0 - smoothstep(0.1, 0.16, length(f - 0.5))) * step(0.55, fh(vec3(id, 9.0)));
+  float pulse = pow(fract(BL.x * 2.5 - uTime * 0.9 + h * 0.25), 14.0) + pow(fract(BL.x * 1.3 - uTime * 0.55 + 0.5), 20.0);
+  vec3 ec = mix(uC1, uC2, 0.5 + 0.5 * sin(uTime * 1.7 + id.x * 0.7));
+  c = uC0 * (0.7 + lum * 0.4) * (0.85 + 0.15 * fn(p * 200.0));
+  c = mix(c, ec * 0.35, tr * 0.8);
+  glow += ec * (tr * (0.2 + 2.4 * pulse) + node * (0.7 + 0.6 * sin(uTime * 4.0 + h * 30.0))) * uGlow;
+  glow += uC1 * step(2.5, BL.z) * step(BL.z, 3.5) * (0.6 + 1.4 * pulse) * uGlow;
+#elif PAT == 18
+  // Phénix : flammes qui remontent la lame, plumes gravées près du dos
+  vec3 q = vec3(BL.x * 5.0 - uTime * 1.6, BL.y * 2.5, uTime * 0.4);
+  float fl = fbm(q + vec3(fbm(q * 1.7 + uTime * 0.3) * 1.2, 0.0, 0.0));
+  float h = clamp(fl * 1.4 - 0.3 + BL.y * 0.55 - (1.0 - BL.x) * 0.1, 0.0, 1.0);
+  vec3 fire = h < 0.33 ? mix(vec3(0.06, 0.0, 0.0), uC1, h * 3.0) : h < 0.66 ? mix(uC1, uC2, h * 3.0 - 1.0) : mix(uC2, uC3, h * 3.0 - 2.0);
+  c = mix(uC0 * (0.6 + lum * 0.5), fire * 0.6, smoothstep(0.25, 0.6, h));
+  float fe = abs(sin(BL.x * 24.0 - abs(BL.y - 0.3) * 9.0));
+  c = mix(c, uC2 * 0.5, (1.0 - smoothstep(0.0, 0.1, fe)) * (1.0 - smoothstep(0.2, 0.55, BL.y)) * 0.7);
+  glow += fire * smoothstep(0.3, 1.0, h) * 1.7 * uGlow;
+#elif PAT == 19
+  // Corruption : blocs qui glitchent, décalages RVB, balayage et flashs
+  float tq = floor(uTime * 9.0), band = floor(BL.x * 26.0);
+  float sh = (fh(vec3(band, tq, 1.0)) - 0.5) * step(0.72, fh(vec3(band, tq, 2.0))) * 0.35;
+  vec2 q = vec2(BL.x + sh * 0.2, BL.y + sh);
+  vec2 bid = floor(q * vec2(14.0, 5.0)); float bh = fh(vec3(bid, floor(uTime * 3.0)));
+  c = uC0 * (0.8 + lum * 0.4) * (0.92 + 0.08 * step(0.5, fract(q.x * 60.0 + q.y * 3.0)));
+  float blk = step(0.8, bh); vec3 gc = bh > 0.93 ? uC1 : bh > 0.86 ? uC2 : uC3;
+  c = mix(c, gc * 0.5, blk);
+  float scan = pow(0.5 + 0.5 * sin(BL.y * 80.0 + uTime * 12.0), 8.0) * 0.25;
+  float flash = step(0.96, fh(vec3(tq, 3.0, 4.0)));
+  float rgb = 1.0 - smoothstep(0.0, 0.02, abs(fract(BL.x * 3.0 - uTime * 0.7) - 0.5));
+  glow += (gc * blk * (0.6 + 0.7 * step(0.5, fract(uTime * 7.0 + bh * 5.0))) + uC1 * scan + vec3(1.0) * flash * 0.35 + (uC2 + uC3) * rgb * 0.6) * uGlow;
+#elif PAT == 20
+  // Abysse : encre des profondeurs, filaments vivants, points bioluminescents, caustiques
+  vec3 q = vec3(BL.x * 3.0, BL.y * 1.6, uTime * 0.07);
+  vec3 w = vec3(fbm(q + vec3(0.0, uTime * 0.12, 0.0)), fbm(q + vec3(5.2, 1.3, 0.0)), 0.0);
+  float sw = fbm(q * 2.0 + w * 2.2), ten = 1.0 - smoothstep(0.0, 0.05, abs(sw - 0.5));
+  c = mix(uC0, uC1 * 0.5, smoothstep(0.35, 0.75, sw)) * (0.7 + lum * 0.5);
+  vec2 dq = vec2(BL.x * 40.0, BL.y * 12.0); float hs = fh(vec3(floor(dq), 1.0));
+  float dt = step(0.88, hs) * (1.0 - smoothstep(0.1, 0.35, length(fract(dq) - 0.5))) * (0.5 + 0.5 * sin(uTime * (1.5 + hs * 3.0) + hs * 40.0));
+  float ca = pow(abs(sin(fbm(vec3(BL.x * 8.0, BL.y * 4.0, uTime * 0.4)) * 12.0)), 12.0);
+  glow += (uC2 * ten * (0.6 + 0.6 * sin(uTime * 2.0 + BL.x * 10.0)) + uC3 * dt * 2.0 + uC1 * ca * 0.3) * uGlow;
+#elif PAT == 21
+  // Aurore : rideaux de lumière qui ondulent, étoiles
+  float b1 = sin(BL.x * 6.0 + fbm(vec3(BL.x * 2.0, BL.y * 2.0, uTime * 0.15)) * 5.0 - uTime * 0.8);
+  float b2 = sin(BL.x * 9.0 - BL.y * 4.0 + fbm(vec3(BL.x * 3.0, BL.y, uTime * 0.2 + 4.0)) * 6.0 + uTime * 0.6);
+  vec3 au = uC1 * pow(0.5 + 0.5 * b1, 3.0) + uC2 * pow(0.5 + 0.5 * b2, 4.0);
+  c = mix(uC0, uC0 * 1.8, BL.y) * (0.7 + lum * 0.4) + au * 0.35;
+  float ray = pow(0.5 + 0.5 * sin(BL.x * 120.0 + fn(vec3(BL.x * 20.0, BL.y, uTime)) * 6.0), 6.0) * 0.5;
+  float hs = fh(floor(vec3(BL.x * 90.0, BL.y * 30.0, 2.0)));
+  glow += (au * (0.8 + ray) + uC3 * step(0.985, hs) * (0.5 + 0.5 * sin(uTime * 3.0 + hs * 50.0)) * 1.5) * uGlow;
+#elif PAT == 22
+  // Néant runique : obsidienne, runes qui s'allument en vague, faisceau qui balaie la lame
+  vec2 q = vec2(BL.x * 11.0, BL.y * 3.0), id = floor(q), f = fract(q) - 0.5;
+  float h = fh(vec3(id, 7.0)), g = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec3 r = fh3(vec3(id, float(i) * 3.1 + 1.0));
+    vec2 a = (floor(r.xy * 3.0) - 1.0) * 0.28, b = (floor(r.yz * 3.0) - 1.0) * 0.28;
+    vec2 pa = f - a, ba = b - a; float t = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+    g = max(g, 1.0 - smoothstep(0.035, 0.07, length(pa - ba * t)));
+  }
+  g = max(g, (1.0 - smoothstep(0.02, 0.05, abs(length(f) - 0.42))) * 0.6);
+  float wave = smoothstep(0.0, 0.15, sin(BL.x * 3.0 - uTime * 1.4 + h * 2.0));
+  float beam = pow(max(0.0, 1.0 - abs(fract(uTime * 0.35) * 1.4 - 0.2 - BL.x) * 8.0), 2.0);
+  c = uC0 * (0.6 + lum * 0.5) * (0.9 + 0.1 * fn(p * 120.0));
+  c = mix(c, uC1 * 0.3, g * 0.5);
+  glow += (mix(uC1, uC2, h) * g * (0.15 + 1.5 * wave) + uC3 * beam * 0.9) * uGlow;
+#elif PAT == 23
+  // Plasma : veines électriques qui serpentent, cœur qui pulse
+  vec3 q = vec3(BL.x * 4.0, BL.y * 2.0, uTime * 0.5);
+  float r1 = 1.0 - abs(fbm(q) * 2.0 - 1.0), r2 = 1.0 - abs(fbm(q * 1.9 + vec3(3.0, 1.0, uTime * 0.3)) * 2.0 - 1.0);
+  float v = pow(r1, 10.0) + pow(r2, 14.0) * 0.8;
+  c = mix(uC0, uC1 * 0.4, r1 * 0.5) * (0.7 + lum * 0.4);
+  glow += (mix(uC1, uC2, r2) * v * 1.5 + uC3 * 0.12 * (0.5 + 0.5 * sin(uTime * 3.0 + BL.x * 8.0))) * uGlow;
+#elif PAT == 24
+  // Hyperpropulsion : traînées d'étoiles qui filent vers la pointe, anneaux de vitesse
+  vec2 q = vec2(BL.x * 3.0 - uTime * 1.8, BL.y * 28.0);
+  float hs = fh(vec3(floor(q.y), 4.0, 2.0)), x = fract(q.x * (0.6 + hs) + hs * 7.0);
+  float streak = smoothstep(0.0, 0.5, x) * (1.0 - smoothstep(0.5, 0.56, x)) * step(0.5, hs) * (1.0 - smoothstep(0.25, 0.5, abs(fract(q.y) - 0.5)));
+  vec3 grad = mix(uC1, uC2, BL.x);
+  c = mix(uC0, grad * 0.35, 0.3 + 0.3 * BL.y) * (0.7 + lum * 0.4);
+  float ring = pow(0.5 + 0.5 * sin(BL.x * 30.0 - uTime * 6.0), 16.0);
+  glow += (grad * streak * 1.8 + uC3 * ring * 0.35) * uGlow;
 #endif
   return c;
 }
@@ -165,7 +259,22 @@ const FRAG_BODY = /* glsl */`#include <emissivemap_fragment>
   vec3 glow = vec3(0.0); float met = uMetal;
   vec3 pk = vFP * uK, pn = clamp((vFP - uBmin) / max(uBmax - uBmin, vec3(1e-3)), 0.0, 1.0);
   float ndv = max(dot(normal, vdir), 0.0);
+  vec3 ext = uBmax - uBmin;
+#ifdef BLADE
+  BL = vBl;
+#else
+  BL = ext.y > ext.z ? vec3(pn.y, pn.z, -1.0) : vec3(1.0 - pn.z, pn.y, -1.0);
+#endif
   vec3 col = finishColor(pk, normalize(vFN), pn, lum, ndv, normal, glow, met);
+#ifdef BLADE
+  // facettes : fil affûté brillant, émouture polie, gouttière et dos plus sombres ; reflet qui balaie la lame
+  if (vBl.z > 2.5 && vBl.z < 3.5) { col = mix(col, vec3(1.0), 0.32); met = max(met, 0.9); }
+  else if (vBl.z > 1.5 && vBl.z < 2.5) { met = min(1.0, met + 0.15); col *= 1.06; }
+  else if (vBl.z > 3.5) col *= 0.8;
+  else if (vBl.z < 0.5) col *= 0.86;
+  float swp = pow(max(0.0, 1.0 - abs(fract(uTime * 0.22) * 1.6 - 0.3 - vBl.x) * 6.0), 3.0);
+  glow += vec3(swp) * 0.3 * max(met, 0.3);
+#endif
   diffuseColor.rgb = col;
   // reflet d'environnement simulé (ciel clair en haut, sol sombre en bas, deux sources ponctuelles)
   vec3 rv = reflect(-vdir, normal);
@@ -191,11 +300,11 @@ export function finishMaterial(fkey, base, opt = {}) {
   m.userData.U = U;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
-    sh.defines = Object.assign(sh.defines || {}, { PAT: PAT[F.pat] ?? 0 });
+    sh.defines = Object.assign(sh.defines || {}, { PAT: PAT[F.pat] ?? 0 }, opt.blade ? { BLADE: 1 } : {});
     sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <begin_vertex>', VERT_BODY);
     sh.fragmentShader = FRAG_HEAD + sh.fragmentShader.replace('#include <emissivemap_fragment>', FRAG_BODY);
   };
-  m.customProgramCacheKey = () => 'finish:' + F.pat;
+  m.customProgramCacheKey = () => 'finish:' + F.pat + (opt.blade ? ':b' : '');
   return m;
 }
 
@@ -210,7 +319,7 @@ export function applyFinish(root, fkey, opt = {}) {
   for (const o of meshes) {
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     const nm = mats.map((b) => {
-      const m = finishMaterial(fkey, b, opt);
+      const m = finishMaterial(fkey, b, o.geometry.attributes.aBl ? { ...opt, blade: true } : opt);
       m.userData.U.uM.value.multiplyMatrices(_inv, o.matrixWorld);
       m.userData.U.uBmin.value.copy(box.min); m.userData.U.uBmax.value.copy(box.max);
       return m;

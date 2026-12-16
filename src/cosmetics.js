@@ -43,6 +43,15 @@ export const FINISHES = {
   galaxie: { name: 'Galaxie', pat: 'galaxie', cols: ['#08041a', '#6a2cff', '#ff4fb0', '#7ff6ff'], metal: 0.6, glow: 1.3, anim: true, fx: 'star', rar: 'mythique' },
   foudre: { name: 'Foudre', pat: 'foudre', cols: ['#0a0c18', '#7ff6ff', '#b48aff'], metal: 0.6, glow: 1.6, anim: true, fx: 'spark', rar: 'mythique' },
   cristal: { name: 'Cristal du Vide', pat: 'cristal', cols: ['#9ff6ff', '#3a6aff', '#ffffff', '#ff7ae0'], metal: 1, glow: 0.9, anim: true, fx: 'glint', rar: 'mythique' },
+  // Ultra : finitions « motion design » qui coulent le long de la lame (couteaux exclusifs caisse)
+  surcharge: { name: 'Surcharge', pat: 'surcharge', cols: ['#0b0f16', '#22f0ff', '#ff2fd0'], metal: 0.8, glow: 1.4, anim: true, fx: 'spark', rar: 'ultra' },
+  phenix: { name: 'Phénix', pat: 'phenix', cols: ['#140504', '#ff2a00', '#ffae00', '#fff3b0'], metal: 0.5, glow: 1.5, anim: true, fx: 'ember', rar: 'ultra' },
+  corruption: { name: 'Corruption', pat: 'corruption', cols: ['#07080a', '#39ff7a', '#ff2bd6', '#2be0ff'], metal: 0.6, glow: 1.3, anim: true, fx: 'spark', rar: 'ultra' },
+  abysse: { name: 'Abysse vivant', pat: 'abysse', cols: ['#02060e', '#0a3a6a', '#2affd5', '#9a7aff'], metal: 0.7, glow: 1.4, anim: true, fx: 'glint', rar: 'ultra' },
+  aurore: { name: 'Aurore boréale', pat: 'aurore', cols: ['#040a1a', '#2affa0', '#b04aff', '#ffffff'], metal: 0.7, glow: 1.2, anim: true, fx: 'star', rar: 'ultra' },
+  runes: { name: 'Néant runique', pat: 'runes', cols: ['#08060c', '#b26bff', '#ffcf6a', '#ffffff'], metal: 0.6, glow: 1.5, anim: true, fx: 'star', rar: 'ultra' },
+  plasma: { name: 'Plasma', pat: 'plasma', cols: ['#0a0418', '#b23cff', '#7fd8ff', '#4a7aff'], metal: 0.6, glow: 1.1, anim: true, fx: 'spark', rar: 'ultra' },
+  hyper: { name: 'Hyperpropulsion', pat: 'hyper', cols: ['#05030f', '#3ad0ff', '#ff3db8', '#ffffff'], metal: 0.7, glow: 1.4, anim: true, fx: 'star', rar: 'ultra' },
 };
 export const finishOf = (k) => FINISHES[k] || FINISHES.acier;
 
@@ -84,6 +93,16 @@ const KN = [
   [16, 'karambit', 'fondu'], [17, 'karambit', 'doppler'], [18, 'karambit', 'galaxie'], [19, 'karambit', 'cristal'],
   [20, 'papillon', 'fondu'], [21, 'papillon', 'damas'], [22, 'papillon', 'lave'], [23, 'papillon', 'galaxie'],
   [24, 'griffe', 'holo'], [25, 'griffe', 'foudre'], [26, 'griffe', 'cristal'],
+  // finitions Ultra (motion design)
+  [27, 'karambit', 'surcharge'], [28, 'papillon', 'surcharge'], [29, 'chasse', 'phenix'], [30, 'karambit', 'phenix'],
+  [31, 'griffe', 'corruption'], [32, 'pliant', 'corruption'], [33, 'baionnette', 'abysse'], [34, 'karambit', 'abysse'],
+  [35, 'papillon', 'aurore'], [36, 'griffe', 'aurore'], [37, 'chasse', 'runes'], [38, 'baionnette', 'runes'],
+  [39, 'karambit', 'plasma'], [40, 'griffe', 'plasma'], [41, 'papillon', 'hyper'], [42, 'pliant', 'hyper'],
+  // nouvelles combinaisons
+  [43, 'karambit', 'lave'], [44, 'karambit', 'royal'], [45, 'pliant', 'galaxie'], [46, 'chasse', 'cristal'],
+  [47, 'baionnette', 'holo'], [48, 'papillon', 'foudre'], [49, 'griffe', 'lave'], [50, 'pliant', 'carbone'],
+  [51, 'karambit', 'tigre'], [52, 'baionnette', 'sakura'], [53, 'papillon', 'neon'], [54, 'chasse', 'onyx'],
+  [55, 'griffe', 'neon'], [56, 'karambit', 'marbre'], [57, 'pliant', 'doppler'], [58, 'chasse', 'doppler'],
 ];
 // prix en boutique selon la finition : Légendaire, Mythique et Ultra ne s'obtiennent que dans les caisses
 const KNIFE_PRICE = { commun: 1500, rare: 2000, epique: 3000 };
