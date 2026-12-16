@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { makeGliderModel } from './gear.js';
 import { skinById } from './skins.js';
+import { addArmor } from './armor.js';
 import { addOutfit } from './outfits.js';
 import { applyFinish } from './finish.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -239,6 +240,7 @@ export function makeCharAvatar(skinId, color, gliderId = 0) {
   const applyBase = () => { for (const m of mats) { m.color.set(FX[0]); m.transparent = FX[1] < 1; m.opacity = FX[1]; m.depthWrite = FX[1] >= 1; if (m.emissive) m.emissive.set(FX[2] || '#000000'); m.needsUpdate = true; } };
   applyBase();
   const accTicks = addAccessories(group, model, bones, skin);
+  if (skin.armor) accTicks.push(...addArmor(group, model, bones, skin));
   if (skin.outfit) accTicks.push(...addOutfit(group, model, bones, skin));
   let fallW = 0, glideW = 0, tilt = 0, roll = 0, sway = Math.random() * 6;
   const mixer = new THREE.AnimationMixer(model);

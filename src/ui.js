@@ -8,6 +8,7 @@ import { fmtMs } from './build.js';
 import { shipPos } from './world.js';
 import { esc, fmtTime, clamp } from './util.js';
 import { EMOTES, EMOTE_KEYS } from './assets.js';
+import { ARMOR_THEMES } from './armor.js';
 import { OUTFITS } from './outfits.js';
 import { CURRENCY, COS_RAR, FINISHES, WSKINS, KNIVES, KNIFE_TYPES, KNIFE_KEYS, CASES, caseOdds, rollCase, wskinById, knifeById, knifeName, wskinName } from './cosmetics.js';
 import { TIERS, tierOf, tierProgress, rankLabel, seasonNow, ELO_GAIN, eloFee } from './ranked.js';
@@ -107,6 +108,7 @@ const HOWTO = `
 <p>Crée un salon et partage le <b>code à 5 lettres</b> ou le lien. Jusqu'à 24 joueurs ; les places libres sont complétées par des bots. Modes Solo, Duo, Trio. L'hôte fait tourner la partie : il doit garder le jeu au premier plan.</p>
 `;
 
+const ARMOR_EXTRA = (k) => { const T = ARMOR_THEMES[k.armor] || {}; const t = []; if (T.cape) t.push(T.cape === 'cosmic' ? 'Cape cosmique animée' : 'Cape'); if (T.wings) t.push('Ailes'); if (T.halo) t.push('Halo'); if (T.orbit) t.push('Cristaux en orbite'); if (T.aura) t.push('Aura au sol'); if (T.fx && T.fx.length) t.push(T.fx.length > 1 ? 'Double particules' : 'Particules'); return t.map((x) => `<i>${x}</i>`).join(''); };
 const OUTFIT_TAGS = { scarf: 'Écharpe au vent', tails: 'Bandeau au vent', cloak: 'Cape animée', mane: 'Crinière animée', wings: 'Ailes', halo: 'Halo runique', holo: 'Halo technologique', drone: 'Drone compagnon', orbit: 'Cristaux en orbite', blades: 'Lames en orbite', flames: 'Couronne de feu' };
 const OUTFIT_EXTRA = (k) => { const T = OUTFITS[k.outfit] || { x: [], fx: [] }; const t = T.x.map((x) => OUTFIT_TAGS[x]).filter(Boolean); if (T.head === 'mono') t.push('Œil de mécha animé'); if (T.head === 'screen') t.push('Visage-écran animé'); if (T.back === 'jet') t.push('Réacteur enflammé'); if (T.back === 'tentacles') t.push('Tentacules'); if (T.aura) t.push('Aura au sol'); if (T.fx.length) t.push(T.fx.length > 1 ? 'Double particules' : 'Particules'); return t.map((x) => `<i>${x}</i>`).join(''); };
 export class UI {
@@ -588,7 +590,7 @@ export class UI {
       const k = skinById(this.shSel), pr = P.skinPrice(k), own = P.ownsSkin(k.id);
       $('#sh-rar').textContent = 'Skin · ' + RARITIES[k.rar].label; $('#sh-rar').style.color = RARITIES[k.rar].color;
       $('#sh-name').textContent = k.name; $('#sh-desc').textContent = k.desc || '';
-      $('#sh-tags').innerHTML = k.outfit ? `<i>Tenue détaillée</i>${OUTFIT_EXTRA(k)}` : '<i>Accessoires</i>';
+      $('#sh-tags').innerHTML = k.armor ? `<i>Armure détaillée</i>${ARMOR_EXTRA(k)}` : k.outfit ? `<i>Tenue détaillée</i>${OUTFIT_EXTRA(k)}` : '<i>Accessoires</i>';
       buy.disabled = own && (this.settings.skin | 0) === k.id;
       buy.innerHTML = own ? ((this.settings.skin | 0) === k.id ? 'Équipé ✓' : 'Équiper') : pr ? `Acheter · ${this.coinsHtml(pr)}` : 'Obtenir gratuitement';
     } else if (tab === 'ws') {
@@ -845,13 +847,13 @@ export class UI {
   }
   // Cérémonie de promotion : l'emblème se forge, puis le skin exclusif apparaît (à équiper tout de suite)
   showPromotion(tierId) {
-    const t = TIERS[tierId], skin = SKINS.find((x) => x.rank === tierId);
+    const t = TIERS[tierId], rs = SKINS.filter((x) => x.rank === tierId), skin = rs[0];
     const old = document.getElementById('promo'); if (old) old.remove();
     const el = document.createElement('div'); el.id = 'promo'; el.style.setProperty('--tc', t.color); el.style.setProperty('--tg', t.glow);
     const sparks = Array.from({ length: 18 }, (_, i) => `<i style="--a:${i * 20}deg;--d:${60 + (i * 37) % 70}px"></i>`).join('');
     el.innerHTML = `<div class="pr-rays"></div><div class="pr-box"><div class="pr-emb">${this.emblemSvg(t)}<div class="pr-sparks">${sparks}</div></div>
       <p class="pr-kick">PROMOTION</p><h2 class="pr-name">${esc(t.name)}</h2><p class="pr-sub">Saison ${seasonNow().n} · Nouveau rang atteint</p>
-      ${skin ? `<div class="pr-skin"><img alt="" data-thumb="${skin.id}" src="${this.app.skinThumb(skin.id) || ''}"><div><small>Skin exclusif débloqué</small><b>${esc(skin.name)}</b></div></div>` : ''}
+      ${skin ? `<div class="pr-skin"><img alt="" data-thumb="${skin.id}" src="${this.app.skinThumb(skin.id) || ''}"><div><small>${rs.length > 1 ? 'Skins exclusifs débloqués' : 'Skin exclusif débloqué'}</small><b>${esc(rs.map((x) => x.name).join(' + '))}</b></div></div>` : ''}
       <div class="row">${skin ? '<button class="btn primary" data-p="equip">Équiper</button>' : ''}<button class="btn" data-p="ok">Continuer</button></div></div>`;
     this.menus.appendChild(el);
     this.app.audio.play('forge'); setTimeout(() => this.app.audio.play('fusion'), 1250);
