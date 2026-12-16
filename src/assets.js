@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { makeGliderModel } from './gear.js';
 import { skinById } from './skins.js';
-import { addArmor } from './armor.js';
+import { addOutfit } from './outfits.js';
 import { applyFinish } from './finish.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -235,11 +235,11 @@ export function makeCharAvatar(skinId, color, gliderId = 0) {
   const group = new THREE.Group(); group.add(pose, glider);
   const rest = {}; for (const k in bones) rest[k] = bones[k].quaternion.clone();
   // effet de matière du skin (ombre, spectre, or)
-  const FX = { shadow: ['#4a3d6e', 1], ghost: ['#bff8ff', 0.5], gold: ['#ffd98a', 1], bronze: ['#e3a06a', 1, '#2a1206'], silver: ['#eef3ff', 1, '#1a2030'], diamond: ['#bff6ff', 1, '#0a3a4a'], echomaster: ['#d9a8ff', 1, '#3a0a4a'] }[skin.fx] || ['#ffffff', 1];
+  const FX = { shadow: ['#4a3d6e', 1], ghost: ['#bff8ff', 0.5], gold: ['#ffd98a', 1], bronze: ['#e3a06a', 1, '#2a1206'], silver: ['#eef3ff', 1, '#1a2030'], diamond: ['#bff6ff', 1, '#0a3a4a'], echomaster: ['#d9a8ff', 1, '#3a0a4a'], carbon: ['#6a6c78', 1], night: ['#4a4a5a', 1], sand: ['#cdb894', 1], ivory: ['#f2ece2', 1], hazmat: ['#f0dc70', 1, '#141000'], chromeT: ['#d0d8e8', 1, '#0c1018'] }[skin.fx] || ['#ffffff', 1];
   const applyBase = () => { for (const m of mats) { m.color.set(FX[0]); m.transparent = FX[1] < 1; m.opacity = FX[1]; m.depthWrite = FX[1] >= 1; if (m.emissive) m.emissive.set(FX[2] || '#000000'); m.needsUpdate = true; } };
   applyBase();
   const accTicks = addAccessories(group, model, bones, skin);
-  if (skin.armor) accTicks.push(...addArmor(group, model, bones, skin));
+  if (skin.outfit) accTicks.push(...addOutfit(group, model, bones, skin));
   let fallW = 0, glideW = 0, tilt = 0, roll = 0, sway = Math.random() * 6;
   const mixer = new THREE.AnimationMixer(model);
   const clips = charClips(name);

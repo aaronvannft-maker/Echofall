@@ -8,7 +8,7 @@ import { fmtMs } from './build.js';
 import { shipPos } from './world.js';
 import { esc, fmtTime, clamp } from './util.js';
 import { EMOTES, EMOTE_KEYS } from './assets.js';
-import { ARMOR_THEMES } from './armor.js';
+import { OUTFITS } from './outfits.js';
 import { CURRENCY, COS_RAR, FINISHES, WSKINS, KNIVES, KNIFE_TYPES, KNIFE_KEYS, CASES, caseOdds, rollCase, wskinById, knifeById, knifeName, wskinName } from './cosmetics.js';
 import { TIERS, tierOf, tierProgress, rankLabel, seasonNow, ELO_GAIN, eloFee } from './ranked.js';
 import { BIND_LABELS, DEFAULT_BINDS, DEFAULT_PAD, PAD_GROUPS, padClash, DEFAULTS, BIND_GROUPS, bindsClash, PALETTES, isTouch, IS_MOBILE } from './settings.js';
@@ -107,7 +107,8 @@ const HOWTO = `
 <p>Crée un salon et partage le <b>code à 5 lettres</b> ou le lien. Jusqu'à 24 joueurs ; les places libres sont complétées par des bots. Modes Solo, Duo, Trio. L'hôte fait tourner la partie : il doit garder le jeu au premier plan.</p>
 `;
 
-const ARMOR_EXTRA = (k) => { const T = ARMOR_THEMES[k.armor] || {}; const t = []; if (T.cape) t.push(T.cape === 'cosmic' ? 'Cape cosmique animée' : 'Cape'); if (T.wings) t.push('Ailes'); if (T.halo) t.push('Halo'); if (T.orbit) t.push('Cristaux en orbite'); if (T.aura) t.push('Aura au sol'); if (T.fx && T.fx.length) t.push(T.fx.length > 1 ? 'Double particules' : 'Particules'); return t.map((x) => `<i>${x}</i>`).join(''); };
+const OUTFIT_TAGS = { scarf: 'Écharpe au vent', tails: 'Bandeau au vent', cloak: 'Cape animée', mane: 'Crinière animée', wings: 'Ailes', halo: 'Halo runique', holo: 'Halo technologique', drone: 'Drone compagnon', orbit: 'Cristaux en orbite', blades: 'Lames en orbite', flames: 'Couronne de feu' };
+const OUTFIT_EXTRA = (k) => { const T = OUTFITS[k.outfit] || { x: [], fx: [] }; const t = T.x.map((x) => OUTFIT_TAGS[x]).filter(Boolean); if (T.head === 'mono') t.push('Œil de mécha animé'); if (T.head === 'screen') t.push('Visage-écran animé'); if (T.back === 'jet') t.push('Réacteur enflammé'); if (T.back === 'tentacles') t.push('Tentacules'); if (T.aura) t.push('Aura au sol'); if (T.fx.length) t.push(T.fx.length > 1 ? 'Double particules' : 'Particules'); return t.map((x) => `<i>${x}</i>`).join(''); };
 export class UI {
   constructor(app) {
     this.app = app; this.settings = app.settings;
@@ -587,7 +588,7 @@ export class UI {
       const k = skinById(this.shSel), pr = P.skinPrice(k), own = P.ownsSkin(k.id);
       $('#sh-rar').textContent = 'Skin · ' + RARITIES[k.rar].label; $('#sh-rar').style.color = RARITIES[k.rar].color;
       $('#sh-name').textContent = k.name; $('#sh-desc').textContent = k.desc || '';
-      $('#sh-tags').innerHTML = k.armor ? `<i>Armure détaillée</i>${ARMOR_EXTRA(k)}` : '<i>Accessoires</i>';
+      $('#sh-tags').innerHTML = k.outfit ? `<i>Tenue détaillée</i>${OUTFIT_EXTRA(k)}` : '<i>Accessoires</i>';
       buy.disabled = own && (this.settings.skin | 0) === k.id;
       buy.innerHTML = own ? ((this.settings.skin | 0) === k.id ? 'Équipé ✓' : 'Équiper') : pr ? `Acheter · ${this.coinsHtml(pr)}` : 'Obtenir gratuitement';
     } else if (tab === 'ws') {
