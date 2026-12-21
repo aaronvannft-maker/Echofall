@@ -120,7 +120,7 @@ export const wskinName = (s, weapons) => `${weapons && weapons[s.w] ? weapons[s.
 // Rareté d'un couteau = celle de sa finition (« base » = Commun à Épique, « * » = n'importe lequel).
 export const CASES = {
   armes: { name: 'Caisse d’Arsenal', color: '#5ec8ff', desc: 'Skins d’armes de toutes raretés, et une infime chance de couteau ★.',
-    pools: [['ws', 'commun', 50], ['ws', 'rare', 27], ['ws', 'epique', 14], ['ws', 'legendaire', 6], ['ws', 'mythique', 2.4], ['knife', '*', 0.6]] },
+    pools: [['ws', 'commun', 52], ['ws', 'rare', 27], ['ws', 'epique', 13.5], ['ws', 'legendaire', 5.5], ['ws', 'mythique', 1.75], ['knife', '*', 0.25]] },
   perso: { name: 'Caisse de Héros', color: '#7dffb0', desc: 'Skins de personnage, dont des héros exclusifs aux caisses.',
     pools: [['skin', 'rare', 52], ['skin', 'epique', 31], ['skin', 'legendaire', 13], ['skin', 'mythique', 4]] },
   couteaux: { name: 'Caisse de Couteaux', color: '#ffd27a', desc: 'Un couteau ★ garanti, parfois une finition exclusive.',
@@ -166,22 +166,23 @@ export function rollCase(kind, rnd = Math.random) {
   const P = L[L.length - 1]; return P.items[Math.floor(rnd() * P.items.length)];
 }
 
-// Caisses gagnées en montant de niveau : une Caisse d'Arsenal à chaque niveau, plus des Héros tous les 5,
-// des Couteaux tous les 10 et une Légendaire tous les 25
+// Caisses gagnées en montant de niveau (rares) : une Caisse d'Arsenal tous les 4 niveaux, des Héros tous les 10,
+// des Couteaux tous les 30 et une Légendaire tous les 50
 export function levelCaseKinds(L) {
-  const k = ['armes'];
-  if (L % 5 === 0) k.push('perso');
-  if (L % 10 === 0) k.push('couteaux');
-  if (L % 25 === 0) k.push('mixte');
+  const k = [];
+  if (L % 4 === 0) k.push('armes');
+  if (L % 10 === 0) k.push('perso');
+  if (L % 30 === 0) k.push('couteaux');
+  if (L % 50 === 0) k.push('mixte');
   return k;
 }
 // Caisses gagnées à chaque nouvelle division en classé (step 1 = Bronze I … 9 = Diamant III, 10 = ECHOMASTER) :
-// 5 au minimum, davantage à chaque rang ; entrer dans un nouveau rang en donne encore plus, dont des Légendaires
+// une Caisse d'Arsenal par division ; entrer dans un nouveau rang ajoute des Héros, le plus haut rang des Couteaux,
+// et ECHOMASTER donne aussi une Légendaire
 export function rankCaseKinds(step) {
-  const T = step >= 10 ? 4 : Math.floor((step - 1) / 3) + 1, entry = step >= 10 || step % 3 === 1;
-  const n = step >= 10 ? 25 : entry ? [5, 10, 14][T - 1] : 5 + 2 * (T - 1);
-  const mixte = entry ? T : 0, couteaux = Math.floor(n / 5), perso = Math.floor(n / 3), armes = Math.max(0, n - mixte - couteaux - perso);
-  return [...Array(mixte).fill('mixte'), ...Array(couteaux).fill('couteaux'), ...Array(perso).fill('perso'), ...Array(armes).fill('armes')];
+  if (step >= 10) return ['mixte', 'couteaux', 'perso', 'armes', 'armes'];
+  const T = Math.floor((step - 1) / 3) + 1, entry = step % 3 === 1;
+  return [...(entry && T >= 3 ? ['couteaux'] : []), ...(entry && T >= 2 ? ['perso'] : []), 'armes'];
 }
 
 // Prix des skins de personnage en boutique, selon la rareté

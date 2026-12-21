@@ -576,9 +576,9 @@ export class UI {
       const n = P.caseCounts(), kinds = Object.keys(CASES).filter((k) => n[k]);
       items = kinds;
       if (!kinds.includes(this.shSel)) this.shSel = kinds[0] || null;
-      $('#shop-hint').textContent = 'Gagne des caisses en montant de niveau, en terminant les défis marqués 🎁 et en montant en classé (5 caisses ou plus par division). Les doublons sont rendus en Éclats.';
+      $('#shop-hint').textContent = 'Gagne des caisses en montant de niveau, en terminant les défis marqués 🎁 et en montant en classé (une par division). Elles sont rares : garde-les pour les bons moments. Les doublons sont rendus en Éclats.';
       html = kinds.length ? kinds.map((k) => { const C = CASES[k]; return `<button class="lk-card case ${k === this.shSel ? 'sel' : ''}" data-id="${k}" style="--r:${C.color}"><div class="case-ico" style="--c:${C.color}"><i></i></div><span>${esc(C.name)}</span><em class="case-sub">× ${n[k]}</em></button>`; }).join('')
-        : '<div class="shop-empty"><b>Aucune caisse pour l’instant</b><p>Une Caisse d’Arsenal à chaque niveau (Héros tous les 5 niveaux, Couteaux tous les 10), des caisses avec les défis marqués 🎁, et au moins 5 caisses à chaque nouvelle division en classé — encore plus aux rangs élevés.</p></div>';
+        : '<div class="shop-empty"><b>Aucune caisse pour l’instant</b><p>Une Caisse d’Arsenal tous les 4 niveaux (Héros tous les 10, Couteaux tous les 30, Légendaire tous les 50), parfois une caisse avec les défis marqués 🎁, et une caisse à chaque nouvelle division en classé — Héros et Couteaux aux rangs élevés.</p></div>';
     }
     const grid = $('#shop-grid'); grid.className = 'lk-grid' + (tab === 'ws' || tab === 'knives' ? ' wide' : tab === 'cases' ? ' cases' : ''); grid.innerHTML = html;
     grid.querySelectorAll('[data-id]').forEach((b) => b.addEventListener('click', () => { const v = b.dataset.id; this.shSel = tab === 'cases' ? v : +v; this.click(); this.renderShop(); this.app.updateShowcase(); }));

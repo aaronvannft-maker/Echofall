@@ -131,7 +131,7 @@ export function applyRanked(r, m) {
   if (m.place === 1) r.wins++;
   const tier = tierOf(r).id;
   r.best = Math.max(r.best || 0, tier);
-  // caisses de rang : 5 ou plus par nouvelle division atteinte dans la saison, davantage pour les hauts rangs
+  // caisses de rang : une par nouvelle division atteinte dans la saison, plus aux entrées de rang (voir rankCaseKinds)
   const step = rankStep(r), cases = [];
   if (!Number.isFinite(r.stepMax)) r.stepMax = rankStep({ elo: before.elo });
   for (let k = r.stepMax + 1; k <= step; k++) for (const kind of rankCaseKinds(k)) cases.push({ kind, step: k, label: stepLabel(k) });

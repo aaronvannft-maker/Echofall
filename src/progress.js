@@ -51,11 +51,12 @@ export const CH = [
 ];
 export const WEEK_EXTRA = [['win', 'Gagne N manche(s)', 'wins', 0, 1]];
 export const XP_DAILY = 250, XP_WEEKLY = 700;
-// Défis qui rapportent une caisse (🎁) : le 3e défi du jour (Arsenal, ou Héros un jour sur trois),
-// les défis de la semaine (Héros, Couteaux) et « Gagne une manche » de la semaine (Légendaire)
+// Défis qui rapportent une caisse (🎁), rares : le 3e défi du jour un jour sur deux (Arsenal, Héros un jour sur six),
+// le 1er défi de la semaine (Arsenal) et « Gagne une manche » de la semaine (Héros, Couteaux une semaine sur quatre)
 function chCase(weekly, i, id, key) {
-  if (!weekly) return i === 2 ? (hash('c' + key) % 3 === 0 ? 'perso' : 'armes') : null;
-  return id === 'win' ? 'mixte' : i === 0 ? 'perso' : 'couteaux';
+  if (!weekly) { const h = hash('c' + key) % 6; return i === 2 && h < 3 ? (h === 0 ? 'perso' : 'armes') : null; }
+  if (id === 'win') return hash('w' + key) % 4 === 0 ? 'couteaux' : 'perso';
+  return i === 0 ? 'armes' : null;
 }
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -218,7 +219,7 @@ export class Progress {
     const gained = lines.reduce((a, l) => a + l[1], 0);
     p.xp += gained;
     const after = levelInfo(p.xp);
-    // caisses de niveau : une à chaque niveau gagné (et plus aux paliers 5, 10, 25)
+    // caisses de niveau : paliers 4, 10, 30 et 50 (voir levelCaseKinds)
     for (let L = before.level + 1; L <= after.level; L++) for (const kind of levelCaseKinds(L)) newCases.push({ kind, label: 'Niveau ' + L });
     this.addCases(newCases, false);
     const newSkins = SKINS.filter((k) => lockedSkins.includes(k.id) && this.skinUnlocked(k));
