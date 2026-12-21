@@ -118,6 +118,8 @@ function Bots.fill(world, n: number, newTeam: () -> number, start: number)
 		local a = Actors.new(name, newTeam(), true, nil)
 		a.cos = Cosmetic.random(rnd)
 		local m = Rig.make(name, rnd)
+		Cosmetic.dress(m, a.cos.skin)
+		Cosmetic.aura(m, a.cos)
 		Actors.attach(a, m)
 		m.Parent = workspace
 		Drop.board(a)

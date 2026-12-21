@@ -89,6 +89,7 @@ local function enlist(p: Player)
 	end
 	if a.cos then
 		Cosmetic.dress(char, a.cos.skin)
+		Cosmetic.aura(char, a.cos)
 	end
 	Actors.attach(a, char)
 	Drop.board(a)

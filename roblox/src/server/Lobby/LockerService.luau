@@ -124,7 +124,8 @@ function LockerService.init(onSkin: ((Player) -> ())?)
 		if ok and action ~= "get" then
 			task.spawn(ProfileService.save, p)
 		end
-		if ok and action == "equip" and select(1, ...) == "skin" and onSkin then
+		local kind = select(1, ...)
+		if ok and action == "equip" and (kind == "skin" or kind == "knife") and onSkin then
 			task.spawn(onSkin, p)
 		end
 		return { ok = ok, err = err, result = result, profile = ProfileService.snapshot(p) }

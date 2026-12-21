@@ -34,6 +34,7 @@ function Lobby.init()
 		local prof = ProfileService.wait(p, 8)
 		if prof then
 			Cosmetic.dress(char, prof.p.equip.skin)
+			Cosmetic.aura(char, Cosmetic.of(prof))
 		end
 		local hum = char:FindFirstChildOfClass("Humanoid")
 		if hum then
@@ -73,6 +74,7 @@ function Lobby.init()
 		local prof = ProfileService.wait(p, 8)
 		if prof then
 			Cosmetic.dress(char, prof.p.equip.skin)
+			Cosmetic.aura(char, Cosmetic.of(prof))
 		end
 			end
 		end

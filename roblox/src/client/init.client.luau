@@ -9,6 +9,8 @@ while role == nil do
 	role = ReplicatedStorage:GetAttribute("Role")
 end
 print(string.format("[ECHOFALL] client v%s prêt (%s)", Config.VERSION, tostring(role)))
+local Aura = require(script.Aura) :: any
+task.spawn(Aura.init) -- auras des héros (salon et partie)
 if role == "match" then
 	require(script.HexFx).init()
 	require(script.Match).init()

@@ -19,6 +19,7 @@ des données exportées (`tools/export-data.mjs`).
 | Couteaux ultra-rares + cinématiques 3D | Paliers 1/500 → 1/1 000 000 : mille échos, foudre dans le rocher, tempête de glace, forge du Vide, éruption, abysse, météore et son cratère ; skins avec éléments qui tournent autour du modèle |
 | Auras et effets de skins | D'après la vidéo d'exemple (21/12) : faisceau vers le ciel, anneaux holographiques en orbite, soleils et flammes, anneaux à pointes qui tournent, onde au sol en spirale, ailes lumineuses, éclats sombres et éclairs, trou noir. Créations originales, intensité selon la rareté, visibles par tous, qualité réglable sur téléphone |
 | Passe de combat | Ligne gratuite en haut, ligne payante en bas, skins exclusifs ; prix et durée de saison à confirmer |
+| Auras | fait (22/12) : 5 paliers selon la rareté du héros (rare → mythique) et palier 5 pour les couteaux ultra ; halo + traînée + étincelles, spirale + éclats en orbite, anneaux gyroscopiques + faisceau, ailes (ou éclats noirs du Vide) + éclairs + onde de choc, colonne jusqu'au ciel + soleil (ou trou noir) + hexagones ; dessinées par chaque client pour tous, qualité réduite sur téléphone, masquées en vue 1re personne sauf au sol ; bots parfois en héros ; vérifié dans le moteur (construction et animation, pas le rendu) |
 | Armes | Modèles détaillés et vrais noms (pistolet lourd, fusil d'assaut, carabine spéciale, bullpup…), viseur jamais masqué en visée |
 | Cosmétiques des autres | Voir les skins d'armes et couteaux des autres joueurs, animations comprises |
 
