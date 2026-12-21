@@ -303,6 +303,50 @@
   "tree_pine_tall_snow": {
    "id": 112687329145272,
    "hash": "54b7dfd42b61"
+  },
+  "gun_aiguille": {
+   "id": 123840457198543,
+   "hash": "870b219c6b56"
+  },
+  "gun_bullpup": {
+   "id": 83004174888585,
+   "hash": "5b52d8ed4900"
+  },
+  "gun_eventail": {
+   "id": 79871092171368,
+   "hash": "a000b21e6b58"
+  },
+  "gun_faucheuse": {
+   "id": 135535120087596,
+   "hash": "45d6594bdcdf"
+  },
+  "gun_lancier": {
+   "id": 108945848996246,
+   "hash": "fd39ea9d7f73"
+  },
+  "gun_orage": {
+   "id": 111908986312700,
+   "hash": "95558d7c8e22"
+  },
+  "gun_refracteur": {
+   "id": 112216992127259,
+   "hash": "6f0494137690"
+  },
+  "gun_ruche": {
+   "id": 121559201290672,
+   "hash": "35b9b4f2a38d"
+  },
+  "gun_strate": {
+   "id": 125910836515839,
+   "hash": "0bf234b4120a"
+  },
+  "gun_tonnerre": {
+   "id": 105607331499357,
+   "hash": "6b52bf53d896"
+  },
+  "gun_vigie": {
+   "id": 96144043295463,
+   "hash": "f70c419a2874"
   }
  },
  "images": {}

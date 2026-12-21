@@ -71,6 +71,14 @@ local EN: { [string]: string } = {
 	["err_?"] = "Can't do that.",
 }
 
+local Match = require("./LangMatch")
+for k, v in Match.FR do
+	FR[k] = v
+end
+for k, v in Match.EN do
+	EN[k] = v
+end
+
 local Lang = {}
 
 local function pick(): { [string]: string }
@@ -87,6 +95,26 @@ end
 
 function Lang.has(key: string): boolean
 	return current[key] ~= nil
+end
+
+-- noms affichés : arme, rareté, objet ramassable
+function Lang.weapon(key: string): string
+	return Lang.t("w_" .. key)
+end
+
+function Lang.rarity(r: number): string
+	return Lang.t("r" .. tostring(r))
+end
+
+function Lang.item(k: string, key: string, rar: number, n: number): string
+	if k == "w" then
+		return Lang.weapon(key) .. " · " .. Lang.rarity(rar)
+	elseif k == "a" then
+		return Lang.t("a_" .. key) .. " ×" .. tostring(n)
+	elseif k == "r" then
+		return Lang.t("plate", Lang.rarity(rar))
+	end
+	return Lang.t("i_" .. key) .. (if n > 1 then " ×" .. tostring(n) else "")
 end
 
 return Lang

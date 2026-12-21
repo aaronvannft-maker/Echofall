@@ -22,6 +22,15 @@ des données exportées (`tools/export-data.mjs`).
 | Armes | Modèles détaillés et vrais noms (pistolet lourd, fusil d'assaut, carabine spéciale, bullpup…), viseur jamais masqué en visée |
 | Cosmétiques des autres | Voir les skins d'armes et couteaux des autres joueurs, animations comprises |
 
+### Décisions du 21/12 au soir (avant la nuit de travail autonome)
+
+- Ordre : jouabilité d'abord (combat, butin, HUD, bots, matchmaking), puis caisses, skins et auras, cinématiques, passe de combat.
+- Mise en ligne : chaque étape vérifiée est publiée **en ligne** (`publish.sh published`) sur l'expérience, qui reste privée.
+- Prix validés : Éclats 80 / 200 / 450 / 1000 R$ (500 / 1 400 / 3 400 / 8 000), Pass VIP 299 R$ (XP et Éclats +25 %),
+  passe de combat 399 R$ par saison de 8 semaines (50 paliers), skins directs 150 / 300 / 500 / 800 R$ (rare → mythique),
+  caisses 50 (Arsenal) / 100 (Héros) / 150 (Légendaire) / 250 R$ (Couteaux).
+- JOUER : matchmaking entre groupes (attente courte, ~20 s), puis bots pour compléter, comme sur le web.
+
 ### Salon et parties (architecture)
 
 - Un seul lieu, deux rôles : serveur **public = salon** (groupes, casier, boutique), serveur **réservé = partie**

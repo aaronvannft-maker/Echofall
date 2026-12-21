@@ -206,6 +206,38 @@ function procedural() {
   return out;
 }
 
+// ---------- Armes du web (src/guns.js), construites telles quelles ----------
+// Une partie par matière (acier, polymère, sombre…) ; « glow » = liseré de rareté (couleur donnée par le jeu),
+// « glass » = vitre (transparente), « red » / « cell » = lumineuses. Origine sur la poignée, canon vers -Z.
+const { buildGun, GUN_LEN } = await import(join(root, 'src', 'guns.js'));
+const GLOWS = new Set(['glow', 'red', 'cell']);
+function gunGroups(key) {
+  const g = buildGun(key, '#ffffff');
+  g.updateMatrixWorld(true);
+  const groups = new Map();
+  g.traverse((o) => {
+    if (!o.isMesh) return;
+    const part = o.userData.part || 'mat';
+    const name = part.replace('#', 'c_');
+    const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    geo.applyMatrix4(o.matrixWorld);
+    geo.computeVertexNormals();
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    const col = part === 'glow' ? [1, 1, 1] : [m.color.r, m.color.g, m.color.b];
+    if (!groups.has(name)) groups.set(name, { color: col, tex: null, glow: GLOWS.has(part), double: part === 'glass', pos: [], nor: [], uv: [] });
+    const G = groups.get(name), P = geo.attributes.position, N = geo.attributes.normal;
+    for (let i = 0; i < P.count; i++) { G.pos.push(P.getX(i), P.getY(i), P.getZ(i)); G.nor.push(N.getX(i), N.getY(i), N.getZ(i)); }
+  });
+  // une MeshPart Roblox accepte au plus 20 000 triangles : les grosses matières sont coupées en morceaux
+  const out = new Map();
+  const LIM = 18000 * 9;
+  for (const [name, G] of groups) {
+    if (G.pos.length <= LIM) { out.set(name, G); continue; }
+    for (let i = 0, k = 1; i < G.pos.length; i += LIM, k++) out.set(`${name}_${k}`, { ...G, pos: G.pos.slice(i, i + LIM), nor: G.nor.slice(i, i + LIM) });
+  }
+  return out;
+}
+
 const only = process.argv.slice(2);
 const names = readdirSync(SRC).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)).filter((n) => !SKIP.test(n) && (!only.length || only.includes(n)));
 const lib = {};
@@ -219,6 +251,11 @@ for (const [name, [geos, tint]] of Object.entries(procedural())) {
   // la partie « tint » des formes à couleur variable est blanche : le jeu lui donne la couleur de la carte
   const groups = groupsOf(geos, tint);
   lib[name] = await writeModel(name, groups, 'render.js', true);
+}
+for (const key of Object.keys(GUN_LEN)) {
+  const name = 'gun_' + key;
+  if (only.length && !only.includes(name)) continue;
+  lib[name] = await writeModel(name, gunGroups(key), 'guns.js', true);
 }
 // table Luau : taille du modèle (mètres) et, pour chaque partie, son centre, sa taille et sa couleur d'origine
 const lua = (v) => Array.isArray(v) ? '{ ' + v.map(lua).join(', ') + ' }' : typeof v === 'string' ? JSON.stringify(v) : typeof v === 'boolean' ? String(v) : String(v);

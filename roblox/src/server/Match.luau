@@ -1,10 +1,10 @@
 --!nonstrict
--- Partie (serveur réservé, lancé par un chef de groupe depuis le salon) :
--- carte et graine au hasard → construction → apparition des joueurs sur le secteur final →
--- effondrement des secteurs selon le calendrier du web (alerte puis chute) → chaque groupe repart
--- ensemble vers un salon, où il se reforme avec son code.
--- Les clients reçoivent la carte et la graine (attributs de ReplicatedStorage) : ils peuvent
--- regénérer exactement le même monde (génération déterministe).
+-- Partie (serveur réservé, lancé par un chef de groupe depuis le salon), déroulé du web :
+-- carte et graine au hasard → construction → butin et coffres → vaisseau et largage →
+-- combat pendant que les secteurs s'effondrent (alerte puis chute) → Vide (dégâts continus) →
+-- dernière équipe debout = victoire → chaque groupe repart ensemble vers un salon, où il se reforme.
+-- Les amis venus ensemble font équipe. Les clients reçoivent la carte et la graine (attributs de
+-- ReplicatedStorage) et regénèrent le même monde (génération déterministe).
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,51 +17,132 @@ local WarnFx = require(script.Parent.World.WarnFx)
 local Builder = require(script.Parent.World.Builder)
 local Role = require(script.Parent.Role)
 local Teleport = require(script.Parent.Teleport)
+local Drop = require(script.Parent.Drop)
+local Remotes = require(script.Parent.Remotes)
+local CombatService = require(script.Parent.Combat.CombatService)
+local Actors = require(script.Parent.Combat.Actors)
+local Damage = require(script.Parent.Combat.Damage)
+local LootService = require(script.Parent.Combat.LootService)
 
 local S = Scale.S
 local VOID_Y = -120 -- en dessous (mètres), on est tombé dans le vide
+local COUNTDOWN = 5 -- secondes entre la fin de la construction et le départ du vaisseau
 local Match = {}
 
 local current = nil
 local partyOf = {} -- UserId → groupe d'origine (code, chef, membres), reçu avec la téléportation
+local teamOf = {} -- code de groupe → numéro d'équipe
+local nextTeam = 1
 
 local function setPhase(phase: string)
 	ReplicatedStorage:SetAttribute("Phase", phase)
 end
 
--- point d'apparition : près du centre du secteur final (le dernier à tomber)
-local function spawnPoint(m)
-	local w = m.world
-	local h = w.hexes[m.schedule.final + 1]
-	local rnd = Random.new()
-	for _ = 1, 30 do
-		local x = h.cx + rnd:NextNumber(-20, 20)
-		local z = h.cz + rnd:NextNumber(-20, 20)
-		local hx = w:hexAt(x, z)
-		if hx and hx.state ~= "fall" and hx.state ~= "gone" and w:waterDepth(x, z, w:terrainH(x, z)) == 0 then
-			return CFrame.new(x * S, (w:groundAt(x, z) + 2) * S, z * S)
-		end
+local function readParty(p: Player)
+	local td = Role.joinOf(p).teleport
+	if type(td) == "table" and type(td.party) == "table" and type(td.party.code) == "string" then
+		partyOf[p.UserId] = td.party
 	end
-	return CFrame.new(h.cx * S, (w:terrainH(h.cx, h.cz) + 4) * S, h.cz * S)
 end
 
-local function spawn(player: Player)
+-- équipe d'un joueur : celle de son groupe d'amis, sinon une équipe à lui seul
+local function teamFor(p: Player): number
+	local party = partyOf[p.UserId]
+	if party and party.code then
+		if not teamOf[party.code] then
+			teamOf[party.code] = nextTeam
+			nextTeam += 1
+		end
+		return teamOf[party.code]
+	end
+	nextTeam += 1
+	return nextTeam - 1
+end
+
+function Match.newTeam(): number
+	nextTeam += 1
+	return nextTeam - 1
+end
+
+-- Fait entrer un joueur dans la partie : personnage, combattant, embarquement dans le vaisseau
+local function enlist(p: Player)
 	local m = current
-	if not m or not m.ready or not player.Parent then
+	if not m or not m.ready or Actors.ofPlayer(p) or not p.Parent then
 		return
 	end
-	player:LoadCharacterAsync()
-	local char = player.Character
+	if workspace:GetServerTimeNow() > m.start + Drop.duration() - 3 then
+		return -- trop tard : le vaisseau est passé, on regarde la partie
+	end
+	local a = Actors.new(p.DisplayName, teamFor(p), false, p)
+	p:LoadCharacterAsync()
+	local char = p.Character
 	if not char then
 		return
 	end
-	char:PivotTo(spawnPoint(m))
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum.Died:Once(function()
-			task.delay(4, spawn, player)
-		end)
+	Actors.attach(a, char)
+	Drop.board(a)
+	Actors.sync(a)
+end
+
+local function results(winTeam: number)
+	local res = Remotes.event("Result")
+	for _, a in Actors.all() do
+		if a.player and a.player.Parent then
+			res:FireClient(a.player, { place = a.place, kills = a.kills, dmg = math.floor(a.dmg), win = a.team == winTeam, n = current and current.total or 0 })
+		end
 	end
+end
+
+-- Secteurs : alerte puis chute selon le calendrier (le butin du secteur tombe avec lui)
+local function updateHexes(m, t: number)
+	local world = m.world
+	world:updateHexes(t)
+	for _, h in world.hexes do
+		local model = m.builder.hexModels[h.i]
+		if h.state == "warn" and not m.warned[h.i] then
+			m.warned[h.i] = true
+			if model then
+				model:SetAttribute("warnAt", m.start + h.warnAt)
+				model:SetAttribute("fallAt", m.start + h.fallAt)
+				model:SetAttribute("cx", h.cx)
+				model:SetAttribute("cz", h.cz)
+				WarnFx.build(world, h, model)
+				model:SetAttribute("warn", true)
+			end
+		elseif (h.state == "fall" or h.state == "gone") and not m.dropped[h.i] then
+			m.dropped[h.i] = true
+			LootService.dropHex(h.i)
+			task.spawn(m.builder.dropHex, m.builder, h.i)
+		end
+	end
+end
+
+-- Chute dans le vide, puis Vide : dégâts toutes les secondes, de plus en plus forts
+local function hazards(m, t: number)
+	for _, a in Actors.all() do
+		if a.st ~= "alive" or not a.root or not a.hum then
+			continue
+		end
+		if a.root.Position.Y < VOID_Y * S and a.drop == nil then
+			a.lastWeapon = "void"
+			Actors.die(a)
+		end
+	end
+	if t >= m.schedule.voidStart and t - m.stormT >= 1 then
+		m.stormT = t
+		local dmg = 2 + math.floor((t - m.schedule.voidStart) / 8) * 2
+		for _, a in Actors.all() do
+			if a.st == "alive" then
+				Damage.apply(a, dmg, nil, "storm")
+			end
+		end
+	end
+end
+
+-- Remplissage par des bots (branché par le module des bots) : fill(monde, nombre)
+local fillWithBots: ((any, number) -> ())? = nil
+function Match.onFill(fn: (any, number) -> ())
+	fillWithBots = fn
 end
 
 function Match.start()
@@ -74,7 +155,7 @@ function Match.start()
 	local t0 = os.clock()
 	local world = lualib.__TS__New(W.World, seed, { map = mapKey })
 	local tGen = os.clock() - t0
-	local m = { world = world, map = mapKey, seed = seed, ready = false, dropped = {}, warned = {} }
+	local m = { world = world, map = mapKey, seed = seed, ready = false, dropped = {}, warned = {}, stormT = 0, total = 0 }
 	current = m
 	m.builder = Builder.build(world, mapKey, {
 		onProgress = function(step, f)
@@ -85,61 +166,51 @@ function Match.start()
 	print(string.format("[ECHOFALL] carte %s (graine %d) : génération %.2f s, construction %.2f s", mapKey, seed, tGen, os.clock() - t0 - tGen))
 	m.schedule = W.makeSchedule(world, seed, 1)
 	world:applySchedule(m.schedule)
-	m.start = workspace:GetServerTimeNow()
+	CombatService.init(world, m.builder, seed, false)
+	LootService.populate(false)
+	m.start = workspace:GetServerTimeNow() + COUNTDOWN
 	ReplicatedStorage:SetAttribute("MatchStart", m.start)
+	Drop.start(seed, m.start)
 	m.ready = true
-	setPhase("playing")
+	setPhase("countdown")
 	for _, p in Players:GetPlayers() do
-		task.spawn(spawn, p)
+		task.spawn(enlist, p)
 	end
-
+	task.wait(COUNTDOWN)
+	if fillWithBots then
+		fillWithBots(world, math.max(0, 30 - #Actors.alive()))
+	end
+	m.total = #Actors.alive()
+	ReplicatedStorage:SetAttribute("Total", m.total)
+	setPhase("playing")
+	Damage.arm() -- seul dans la partie : pas de victoire automatique
 	m.conn = RunService.Heartbeat:Connect(function()
 		local t = workspace:GetServerTimeNow() - m.start
-		world:updateHexes(t)
-		for _, h in world.hexes do
-			local model = m.builder.hexModels[h.i]
-			if h.state == "warn" and not m.warned[h.i] then
-				m.warned[h.i] = true
-				if model then
-					model:SetAttribute("warnAt", m.start + h.warnAt)
-					model:SetAttribute("fallAt", m.start + h.fallAt)
-					model:SetAttribute("cx", h.cx)
-					model:SetAttribute("cz", h.cz)
-					WarnFx.build(world, h, model)
-					model:SetAttribute("warn", true)
-				end
-			elseif (h.state == "fall" or h.state == "gone") and not m.dropped[h.i] then
-				m.dropped[h.i] = true
-				task.spawn(m.builder.dropHex, m.builder, h.i)
-			end
-		end
-		-- chute dans le vide
-		for _, p in Players:GetPlayers() do
-			local char = p.Character
-			local root = char and char:FindFirstChild("HumanoidRootPart")
-			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			if root and hum and hum.Health > 0 and root.Position.Y < VOID_Y * S then
-				hum.Health = 0
-			end
-		end
-		if t > m.schedule.voidStart + 20 and not m.ending then
-			m.ending = true
-			task.spawn(Match.finish)
+		updateHexes(m, t)
+		Drop.update(Actors.alive())
+		hazards(m, t)
+		ReplicatedStorage:SetAttribute("Alive", Damage.aliveCount())
+		if not m.ending and (Damage.aliveCount() == 0 or t > m.schedule.voidStart + 120) then
+			task.spawn(Match.finish, 0)
 		end
 	end)
 end
 
--- Fin de partie : chaque groupe repart ensemble vers un salon (les joueurs venus seuls, chacun de son côté).
-function Match.finish()
+-- Fin de partie : résultats, puis chaque groupe repart ensemble vers un salon.
+function Match.finish(winTeam: number)
 	local m = current
-	if m then
-		m.ready = false
-		if m.conn then
-			m.conn:Disconnect()
-		end
+	if not m or m.ending then
+		return
 	end
+	m.ending = true
+	m.ready = false
+	if m.conn then
+		m.conn:Disconnect()
+	end
+	ReplicatedStorage:SetAttribute("WinTeam", winTeam)
 	setPhase("ending")
-	task.wait(8)
+	results(winTeam)
+	task.wait(12)
 	local groups = {}
 	for _, p in Players:GetPlayers() do
 		local party = partyOf[p.UserId]
@@ -153,15 +224,25 @@ function Match.finish()
 end
 
 function Match.init()
-	Players.PlayerAdded:Connect(function(p)
-		local td = Role.joinOf(p).teleport
-		if type(td) == "table" and type(td.party) == "table" and type(td.party.code) == "string" then
-			partyOf[p.UserId] = td.party
+	Damage.onWin(Match.finish)
+	Remotes.event("Drop").OnServerEvent:Connect(function(p, what)
+		local a = Actors.ofPlayer(p)
+		if not a or a.st ~= "alive" then
+			return
 		end
-		if current and current.ready then
-			spawn(p)
+		if what == "jump" then
+			Drop.jump(a)
+		elseif what == "glide" or what == "land" then
+			Drop.state(a, what)
 		end
 	end)
+	Players.PlayerAdded:Connect(function(p)
+		readParty(p)
+		enlist(p)
+	end)
+	for _, p in Players:GetPlayers() do
+		readParty(p)
+	end
 	task.spawn(Match.start)
 end
 
