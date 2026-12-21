@@ -1,7 +1,8 @@
 --!nonstrict
--- Boucle de partie (version 1, pour les premiers tests dans Roblox) :
+-- Partie (serveur réservé, lancé par un chef de groupe depuis le salon) :
 -- carte et graine au hasard → construction → apparition des joueurs sur le secteur final →
--- effondrement des secteurs selon le calendrier du web (alerte puis chute) → nouvelle carte.
+-- effondrement des secteurs selon le calendrier du web (alerte puis chute) → chaque groupe repart
+-- ensemble vers un salon, où il se reforme avec son code.
 -- Les clients reçoivent la carte et la graine (attributs de ReplicatedStorage) : ils peuvent
 -- regénérer exactement le même monde (génération déterministe).
 local Players = game:GetService("Players")
@@ -14,12 +15,15 @@ local Config = require(Shared.Gen.config)
 local Scale = require(Shared.World.Scale)
 local WarnFx = require(script.Parent.World.WarnFx)
 local Builder = require(script.Parent.World.Builder)
+local Role = require(script.Parent.Role)
+local Teleport = require(script.Parent.Teleport)
 
 local S = Scale.S
 local VOID_Y = -120 -- en dessous (mètres), on est tombé dans le vide
 local Match = {}
 
 local current = nil
+local partyOf = {} -- UserId → groupe d'origine (code, chef, membres), reçu avec la téléportation
 
 local function setPhase(phase: string)
 	ReplicatedStorage:SetAttribute("Phase", phase)
@@ -120,32 +124,40 @@ function Match.start()
 		end
 		if t > m.schedule.voidStart + 20 and not m.ending then
 			m.ending = true
-			task.spawn(Match.restart)
+			task.spawn(Match.finish)
 		end
 	end)
 end
 
-function Match.restart()
+-- Fin de partie : chaque groupe repart ensemble vers un salon (les joueurs venus seuls, chacun de son côté).
+function Match.finish()
 	local m = current
 	if m then
 		m.ready = false
 		if m.conn then
 			m.conn:Disconnect()
 		end
-		setPhase("ending")
-		task.wait(8)
-		for _, p in Players:GetPlayers() do
-			if p.Character then
-				p.Character:Destroy()
-			end
-		end
-		m.builder:destroy()
 	end
-	Match.start()
+	setPhase("ending")
+	task.wait(8)
+	local groups = {}
+	for _, p in Players:GetPlayers() do
+		local party = partyOf[p.UserId]
+		local key = if party then party.code else "solo" .. p.UserId
+		groups[key] = groups[key] or { players = {}, data = { party = party } }
+		table.insert(groups[key].players, p)
+	end
+	for _, g in groups do
+		task.spawn(Teleport.toLobby, g.players, g.data)
+	end
 end
 
 function Match.init()
 	Players.PlayerAdded:Connect(function(p)
+		local td = Role.joinOf(p).teleport
+		if type(td) == "table" and type(td.party) == "table" and type(td.party.code) == "string" then
+			partyOf[p.UserId] = td.party
+		end
 		if current and current.ready then
 			spawn(p)
 		end

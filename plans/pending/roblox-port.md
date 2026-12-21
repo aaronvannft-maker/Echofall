@@ -4,6 +4,33 @@ Demande : « on va adapter le jeu pour le sortir sur Roblox » / « je veux que 
 Objectif : une expérience Roblox qui contient **tout le contenu actuel du jeu web (v2.6)**, publiée
 par Claude via Open Cloud, puis testée et améliorée par l'utilisateur.
 
+## Règle de base (utilisateur, 21/12/2026)
+
+« Ce que je veux à la fin, c'est vraiment un jeu Roblox identique à mon web plus ce que je t'ai demandé de rajouter. »
+Le web n'est qu'un prototype : **tout le nouveau travail se fait dans Roblox**. Le JS reste seulement la source
+des données exportées (`tools/export-data.mjs`).
+
+### Ajouts demandés en plus du web (à faire dans Roblox)
+
+| Ajout | Détail |
+| --- | --- |
+| Groupe d'amis automatique | Pas de bouton « Créer » : chacun arrive chef de son groupe, code à 5 caractères, bouton Inviter (fenêtre d'invitation Roblox), rejoindre par code, le chef expulse, le groupe part en partie ensemble |
+| Révélation des caisses | Plus c'est rare, plus c'est fou, avec « 1 chance sur X caisses » (référence : `src/caseReveal.js` du web) |
+| Couteaux ultra-rares + cinématiques 3D | Paliers 1/500 → 1/1 000 000 : mille échos, foudre dans le rocher, tempête de glace, forge du Vide, éruption, abysse, météore et son cratère ; skins avec éléments qui tournent autour du modèle |
+| Passe de combat | Ligne gratuite en haut, ligne payante en bas, skins exclusifs ; prix et durée de saison à confirmer |
+| Armes | Modèles détaillés et vrais noms (pistolet lourd, fusil d'assaut, carabine spéciale, bullpup…), viseur jamais masqué en visée |
+| Cosmétiques des autres | Voir les skins d'armes et couteaux des autres joueurs, animations comprises |
+
+### Salon et parties (architecture)
+
+- Un seul lieu, deux rôles : serveur **public = salon** (groupes, casier, boutique), serveur **réservé = partie**
+  (`game.PrivateServerId ~= ""` et `PrivateServerOwnerId == 0`).
+- Le chef lance : `ReserveServer` puis `TeleportAsync` de tout le groupe, avec les données du groupe ; en fin de partie,
+  chaque groupe repart ensemble vers un salon et s'y reforme avec le même code.
+- Codes partagés entre serveurs par MemoryStore (code → serveur) : rejoindre un code d'un autre serveur téléporte le joueur
+  vers ce serveur. Invitation Roblox : le code passe dans `LaunchData` ; « Rejoindre » sur le profil d'un ami
+  (`FollowUserId`) fait entrer dans son groupe.
+
 ## Décisions (validées par l'utilisateur le 21/12/2026)
 
 | Décision | Choix | Pourquoi |
@@ -94,10 +121,11 @@ Icône, vignettes, description FR/EN, publication privée finale ; l'utilisateur
 | Phase | État |
 | --- | --- |
 | 0 outils | fait (Rojo, Luau, Lune, luau-lsp, `scripts/check.sh`) |
-| 1 publication | attend l'expérience + la clé (scripts `publish.sh` et `engine.mjs` prêts) |
+| 1 publication | fait : versions enregistrées par `publish.sh saved`, tests dans le moteur par `engine.mjs` |
 | 2 données + logique | fait : données exportées, caisses / ELO / niveaux / défis portés à la main (299 tests) ; génération du monde, physique et véhicules **traduites automatiquement** du JS (`tools/js2luau.mjs`), 4 cartes de référence identiques au web (48 tests) |
 | 4 monde | code écrit, à valider dans le moteur : terrain voxel (`shared/World/TerrainGrid`, testé), constructeur serveur (`server/World/Builder` + `Decor`), chute des secteurs (serveur efface terrain + collisions, client anime) |
 | 5 boucle BR | première version (`server/Match`) : carte au hasard, apparition sur le secteur final, calendrier d'effondrement du web, mort dans le vide, nouvelle carte |
+| Salon + groupe | fait (21/12) : île du salon, groupe automatique avec code, invitation Roblox, rejoindre par code (même entre serveurs), expulsion, départ en partie et retour ensemble ; vérifié dans le moteur (terrain, décor, MemoryStore) ; téléportations à tester sur Roblox (impossibles dans Studio et en session d'exécution) |
 | 3, 6–12 | à faire |
 
 ### Traduction automatique JS → Luau (`roblox/tools/js2luau.mjs`)

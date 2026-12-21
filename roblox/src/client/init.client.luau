@@ -1,8 +1,16 @@
 --!strict
--- ECHOFALL (Roblox) : point d'entrée du client.
+-- ECHOFALL (Roblox) : point d'entrée du client. Salon : panneau du groupe ; partie : effets des secteurs.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Data.Config) :: any
-local HexFx = require(script.HexFx)
 
-print(string.format("[ECHOFALL] client v%s prêt", Config.VERSION))
-HexFx.init()
+local role = ReplicatedStorage:GetAttribute("Role")
+while role == nil do
+	ReplicatedStorage:GetAttributeChangedSignal("Role"):Wait()
+	role = ReplicatedStorage:GetAttribute("Role")
+end
+print(string.format("[ECHOFALL] client v%s prêt (%s)", Config.VERSION, tostring(role)))
+if role == "match" then
+	require(script.HexFx).init()
+else
+	require(script.Lobby.PartyGui).init()
+end

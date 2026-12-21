@@ -21,17 +21,25 @@ local function norm(s: string): string
 	return (string.gsub(string.lower(s), "[^%w]", ""))
 end
 
--- Charge tous les modèles (en parallèle). Sans effet si c'est déjà fait.
-function Models.load(timeout: number?)
+-- Charge les modèles en parallèle : tous, ou seulement ceux de la liste only (le salon n'en utilise que quelques-uns).
+-- Sans effet si tout est déjà chargé.
+function Models.load(timeout: number?, only: { string }?)
 	if Models.ready then
 		return
+	end
+	local wanted: { [string]: boolean }? = nil
+	if only then
+		wanted = {}
+		for _, name in only do
+			(wanted :: any)[name] = true
+		end
 	end
 	local folder = ServerStorage:FindFirstChild("ModelLib") or Instance.new("Folder")
 	folder.Name = "ModelLib"
 	folder.Parent = ServerStorage
 	local pending = 0
 	for name, id in Ids.models do
-		if not Lib.models[name] then
+		if not Lib.models[name] or templates[name] or (wanted and not wanted[name]) then
 			continue
 		end
 		pending += 1
@@ -61,7 +69,7 @@ function Models.load(timeout: number?)
 	while pending > 0 and os.clock() - t0 < (timeout or 90) do
 		task.wait(0.05)
 	end
-	Models.ready = true
+	Models.ready = wanted == nil
 	for name, err in Models.failed do
 		warn("[ECHOFALL] modèle non chargé :", name, err)
 	end
