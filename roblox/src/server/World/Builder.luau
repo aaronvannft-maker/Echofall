@@ -10,6 +10,8 @@ local Scale = require(Shared.World.Scale)
 local TerrainGrid = require(Shared.World.TerrainGrid)
 local Config = require(Shared.Gen.config)
 local Decor = require(script.Parent.Decor)
+local Models = require(script.Parent.Models)
+local DecorPlan = require(Shared.World.DecorPlan)
 
 local S, V = Scale.S, Scale.VOXEL
 local CHUNK = 32 -- colonnes par bloc écrit d'un coup
@@ -200,18 +202,19 @@ function Builder.build(world, mapKey: string, opts)
 			task.wait()
 		end
 	end
+	-- modèles 3D du web (chargés une fois par serveur)
+	Models.load()
 	for idx, h in world.hexes do
 		local ctx = { snowy = B[h.biome] and B[h.biome].snowy, unknown = unknown }
 		local parts = world.parts[h.i + 1]
 		for _, p in parts.solid do
 			if p.t == "box" then
 				Decor.box(decorOf[h.i], p, merged[h.i .. ":" .. boxKey(p.a)] == true)
-			else
-				Decor.solid(decorOf[h.i], p, ctx)
 			end
 		end
-		for _, p in parts.glow do
-			Decor.glow(decorOf[h.i], p, ctx)
+		-- le décor comme sur le web : même plan, mêmes modèles, mêmes couleurs
+		for _, e in DecorPlan.hex(world, h) do
+			Decor.entry(decorOf[h.i], e, ctx)
 		end
 		self.hexModels[h.i].Parent = root
 		progress("décor", idx / #world.hexes)

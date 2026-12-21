@@ -37,6 +37,20 @@ local ok, err = pcall(function()
 		end
 	end
 	out.parts, out.collidable = parts, cols
+	local Models = require(SSS.Server.World.Models)
+	local meshes = 0
+	for _, d in workspace.Map:GetDescendants() do
+		if d:IsA("MeshPart") then
+			meshes += 1
+		end
+	end
+	out.meshParts = meshes
+	out.modelsFailed = Models.failed
+	local miss = {}
+	for k in Models.missingParts do
+		table.insert(miss, k)
+	end
+	out.missingParts = miss
 	-- le terrain est-il là ? rayon vertical au centre de chaque secteur
 	local hits, near = 0, 0
 	for _, h in w.hexes do

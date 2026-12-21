@@ -103,5 +103,34 @@ for (const [seed, opts] of [[12345, { map: 'archipel' }], [987654321, { map: CF.
     fx.cracks.push({ h, points: gv.length / 2, gSum: r3(gv.reduce((s, g) => s + g, 0) / 2), pts: hh.crackPts.map(([x, z]) => [r3(x), r3(z)]) });
   }
 }
+// décor secondaire (addDecor de src/render.js) exécuté tel quel avec des modèles factices
+{
+  const src = readFileSync(join(root, 'src/render.js'), 'utf8');
+  const fnSrc = src.slice(src.indexOf('function addDecor('), src.indexOf('\n}\n', src.indexOf('function addDecor(')) + 3);
+  const grabConst = (name) => { const a = src.indexOf(`const ${name} = `); const b = src.indexOf(';\n', a); return new Function(`return ${src.slice(a + name.length + 9, b)};`)(); };
+  const WM = await import(join(root, 'src/world.js'));
+  const make = new Function('RNG', 'HEX_R', 'hexNorm', 'DECOR', 'FLOWER_COLS', 'hasModel', 'staticGeo', 'snowify', 'placed', 'crystalGeo', '_tc', fnSrc + '\nreturn addDecor;');
+  const rec = (geo, x, y, z, ry, sx, sy = sx, sz = sx, n) => ({ m: geo.m + (geo.snow ? '_snow' : ''), x: r3(x), y: r3(y), z: r3(z), ry: r3(ry), sx: r3(sx), sy: r3(sy), sz: r3(sz), n: !!n });
+  const addDecor = make(U.RNG, CF.HEX_R, WM.hexNorm, grabConst('DECOR'), grabConst('FLOWER_COLS'), () => true,
+    (m) => ({ m }), (g) => ({ ...g, snow: true }), rec, () => ({ m: 'crystal' }), null);
+  fx.decor = [];
+  for (const [seed, map] of [[12345, 'archipel'], [987654321, 'givre'], [424242, 'dunes']]) {
+    const w = new WM.World(seed, { map });
+    for (const h of w.hexes) {
+      const solid = [], glow = [];
+      addDecor(w, h, CF.BIOMES[h.biome], solid, glow, 'ultra');
+      fx.decor.push({ seed, map, hex: h.i, list: [...solid, ...glow] });
+    }
+  }
+}
+// couleurs : lerp et multiplyScalar de THREE.Color (espace linéaire), résultat en hexadécimal sRGB
+{
+  const THREE = await import(join(root, 'node_modules', 'three', 'build', 'three.module.js'));
+  const cases = [['#a4553c', '#ffffff', 0.6], ['#62c9a0', '#7a5a52', 0.55], ['#3faa5a', '#f4f8ff', 0.88], ['#102030', '#ff00ff', 0.1]];
+  fx.tint = {
+    lerp: cases.map(([a, b, t]) => [a, b, t, '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString()]),
+    mul: [['#8b80ad', 0.92], ['#62c9a0', 0.85], ['#ffffff', 0.8], ['#4e9152', 1]].map(([a, k]) => [a, k, '#' + new THREE.Color(a).multiplyScalar(k).getHexString()]),
+  };
+}
 writeFileSync(join(root, 'roblox', 'tests', 'fixtures.json'), JSON.stringify(fx));
 console.log('fixtures :', Object.keys(fx).join(', '));

@@ -6,6 +6,7 @@ T=.tools
 node tools/export-data.mjs
 [ -d tools/node_modules ] || (cd tools && npm ci --silent)
 node tools/js2luau.mjs
+node tools/export-models.mjs > /dev/null
 "$T/rojo" sourcemap default.project.json -o sourcemap.json
 "$T/luau-lsp" analyze --definitions="$T/globalTypes.d.luau" --sourcemap=sourcemap.json src
 "$T/lune" run tests/run

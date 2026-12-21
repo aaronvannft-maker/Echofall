@@ -247,8 +247,9 @@ catch (e) { log = (e.stdout || '').toString() + (e.stderr || '').toString(); }
 const errs = log.split('\n').filter((l) => /error TSTL/.test(l) && !/RegularExpression/.test(l));
 if (errs.length) { console.error('erreurs de traduction :\n' + errs.join('\n')); process.exit(1); }
 
-rmSync(out, { recursive: true, force: true });
+// on ne remplace que les fichiers traduits : d'autres outils écrivent aussi dans Gen (models, assetIds)
 mkdirSync(out, { recursive: true });
+for (const f of readdirSync(out)) if (f.endsWith('.luau') && !['models.luau', 'assetIds.luau'].includes(f)) rmSync(join(out, f));
 const head = '--!nocheck\n--!nolint\n--!native\n-- Généré par roblox/tools/js2luau.mjs depuis src/%s.js : ne pas modifier à la main.\n';
 for (const file of readdirSync(join(tmp, 'out'))) {
   let lua = readFileSync(join(tmp, 'out', file), 'utf8');
