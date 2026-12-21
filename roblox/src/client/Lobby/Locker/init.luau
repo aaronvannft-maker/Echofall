@@ -12,6 +12,7 @@ local Style = require(script.Parent.Parent.Ui.Style)
 local Showcase = require(script.Parent.Parent.Ui.Showcase)
 local Catalog = require(script.Catalog)
 local Reveal = require(script.Reveal)
+local Pass = require(script.Pass)
 
 local Locker = {}
 local TABS = { { "cases", "tab_cases" }, { "heroes", "tab_heroes" }, { "weapons", "tab_ws" }, { "knives", "tab_knives" }, { "shop", "tab_shop" } }
@@ -45,6 +46,7 @@ function Locker.init()
 	local tab = "cases"
 	local selected: string? = nil -- clé de l'objet choisi
 	local redraw: () -> () = function() end
+	local pass = nil
 
 	local function call(action: string, ...): any?
 		local ok, resp = pcall(fn.InvokeServer, fn, action, ...)
@@ -66,7 +68,7 @@ function Locker.init()
 	local chip = Instance.new("Frame")
 	chip.BackgroundColor3 = Style.C.p3
 	chip.Position = UDim2.fromOffset(16, 16)
-	chip.Size = UDim2.fromOffset(300, 92)
+	chip.Size = UDim2.fromOffset(300, 142)
 	Style.corner(chip, 14)
 	Style.stroke(chip, Style.C.ink, 3)
 	chip.Parent = gui
@@ -89,6 +91,8 @@ function Locker.init()
 	fill.Parent = bar
 	local openBtn, openHolder = Style.button(chip, Lang.t("locker"), "primary", UDim2.fromOffset(276, 42), 20)
 	openHolder.Position = UDim2.fromOffset(12, 46)
+	local passBtn, passHolder = Style.button(chip, Lang.t("bp_button"), "blue", UDim2.fromOffset(276, 42), 18)
+	passHolder.Position = UDim2.fromOffset(12, 94)
 
 	-- ---------- fenêtre ----------
 	local win = Instance.new("Frame")
@@ -285,6 +289,9 @@ function Locker.init()
 			coins.Text = Lang.t("coins", sep(prof:coins()))
 			fill.Size = UDim2.fromScale(math.clamp(info.into / math.max(1, info.need), 0, 1), 1)
 		end
+		if pass then
+			pass.redraw()
+		end
 		for key, b in tabButtons do
 			b.TextColor3 = if key == tab then Style.C.gold else Color3.new(1, 1, 1)
 		end
@@ -333,6 +340,14 @@ function Locker.init()
 		showDetail(current)
 	end
 
+	pass = Pass.new(gui, call, function()
+		return prof
+	end)
+	passBtn.Activated:Connect(function()
+		win.Visible = false
+		pass.open()
+		call("get")
+	end)
 	openBtn.Activated:Connect(function()
 		win.Visible = not win.Visible
 		call("get")

@@ -57,7 +57,10 @@ function emit(name, mod, pick, src = name.toLowerCase()) {
 }
 
 const config = await import(join(root, 'src/config.js'));
-const skins = await import(join(root, 'src/skins.js'));
+const webSkins = await import(join(root, 'src/skins.js'));
+const robloxSkins = await import(join(root, 'roblox/data/roblox-skins.mjs'));
+// skins du web puis skins propres à Roblox (passe de combat, VIP), IDs à partir de 1000
+const skins = { ...webSkins, SKINS: [...webSkins.SKINS, ...robloxSkins.SKINS] };
 const cosmetics = await import(join(root, 'src/cosmetics.js'));
 const ranked = await import(join(root, 'src/ranked.js'));
 const world = await import(join(root, 'src/world.js'));

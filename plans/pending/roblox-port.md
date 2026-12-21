@@ -145,6 +145,7 @@ Icône, vignettes, description FR/EN, publication privée finale ; l'utilisateur
 | Profils et casier | fait (22/12) : profils sauvegardés (DataStore, créateur tout débloqué), récompenses de fin de partie (XP, Éclats, défis, caisses), casier du salon (Caisses / Héros / Armes / Couteaux), achats en Éclats, équiper, ouverture de caisse animée par palier avec « 1 chance sur X caisses », aperçu 3D (armes peintes, couteaux en pièces, mannequin héros) ; vérifié dans le moteur (côté serveur) |
 | Robux | fait (22/12) : 13 produits + Pass VIP créés via Open Cloud aux prix validés (scripts/products.mjs → Data/Products.luau) ; reçus traités une seule fois, profil sauvegardé avant confirmation ; onglet « Boutique R$ » du casier, achat direct des skins de héros en Robux ; VIP +25 % XP/Éclats ; vérifié dans le moteur (attributions + prix côté Roblox) |
 | Cosmétiques en partie | fait (22/12) : skins d'armes peints sur l'arme en main (vus par tous, et dans la vue 1re personne), couteau équipé à la place des poings, tenue du héros sur l'avatar (salon et partie, rechargée quand on change de héros), bots avec skins au hasard ; vérifié dans le moteur |
+| Passe de combat | fait (22/12) : saison 1 « Premier Écho », 50 paliers (800 XP chacun, XP des parties), ligne gratuite en haut, ligne payante en bas (R$ 399), 6 skins exclusifs + tenue VIP (IDs 1000+, roblox/data/roblox-skins.mjs), réclamation palier par palier ; testé (Lune + moteur) |
 | 3, 6–12 | à faire |
 
 ### Traduction automatique JS → Luau (`roblox/tools/js2luau.mjs`)

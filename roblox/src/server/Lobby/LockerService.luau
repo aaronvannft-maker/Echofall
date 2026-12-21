@@ -4,6 +4,7 @@
 -- Locker:InvokeServer(action, ...) → { ok, err?, result?, profile }
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Cases = require(ReplicatedStorage.Shared.Logic.Cases)
+local BattlePass = require(ReplicatedStorage.Shared.Logic.BattlePass)
 local Remotes = require(script.Parent.Parent.Remotes)
 local ProfileService = require(script.Parent.Parent.ProfileService)
 
@@ -53,6 +54,25 @@ function ACTIONS.buy(prof, kind, id)
 	end
 	local err = if kind == "skin" then prof:buySkin(o) elseif kind == "ws" then prof:buyWs(o) else prof:buyKnife(o)
 	return err == nil, err
+end
+
+-- réclame un palier du passe de combat (track "f" gratuit / "p" payant)
+function ACTIONS.claim(prof, track, tier)
+	if (track ~= "f" and track ~= "p") or type(tier) ~= "number" then
+		return false, "?"
+	end
+	local r, why = BattlePass.claim(prof.p, track, math.floor(tier))
+	if not r then
+		return false, why
+	end
+	if r.coins then
+		prof.p.coins += r.coins
+	elseif r.case then
+		prof:addCases({ { kind = r.case } })
+	elseif r.skin then
+		prof:grant("skin", r.skin)
+	end
+	return true, nil, r
 end
 
 function ACTIONS.equip(prof, kind, id, weapon)

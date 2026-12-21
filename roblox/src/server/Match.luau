@@ -27,6 +27,7 @@ local Bots = require(script.Parent.Bots)
 local Echo = require(script.Parent.Combat.Echo)
 local ProfileService = require(script.Parent.ProfileService)
 local Cosmetic = require(script.Parent.Combat.Cosmetic)
+local BattlePass = require(ReplicatedStorage.Shared.Logic.BattlePass)
 
 local S = Scale.S
 local VOID_Y = -120 -- en dessous (mètres), on est tombé dans le vide
@@ -115,6 +116,7 @@ local function award(a, seconds: number): any?
 		warn("[ECHOFALL] récompenses : " .. tostring(r))
 		return nil
 	end
+	BattlePass.addXp(prof.p, r.gained or 0)
 	task.spawn(ProfileService.save, a.player)
 	return { gained = r.gained, coins = r.coins, cases = #(r.newCases or {}), level = r.after and r.after.level, lines = r.lines }
 end

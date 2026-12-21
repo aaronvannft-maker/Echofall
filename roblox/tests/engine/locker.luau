@@ -29,6 +29,12 @@ local ok, err = pcall(function()
 	out.equip = { ok = ok3, equipped = prof.p.equip.ws[ws.w] == ws.id }
 	local ok4, e4 = LockerService.handle(prof, "equip", "skin", 9999)
 	out.badSkin = { ok = ok4, err = e4 }
+	-- passe de combat : 12 paliers, skin gratuit réclamé ; ligne payante refusée tant qu'elle n'est pas achetée
+	local BattlePass = require(RS.Shared.Logic.BattlePass)
+	BattlePass.addXp(prof.p, BattlePass.XP_PER_TIER * 12)
+	local okC, eC, rC = LockerService.handle(prof, "claim", "f", 12)
+	local okP, eP = LockerService.handle(prof, "claim", "p", 1)
+	out.pass = { claim = okC, err = eC, skin = rC and rC.skin, owns = prof:ownsSkin(1000), paidRefused = eP, paidOk = okP }
 	-- couteaux en 3D
 	out.knives = {}
 	for _, t in { "pliant", "chasse", "baionnette", "karambit", "papillon", "griffe" } do

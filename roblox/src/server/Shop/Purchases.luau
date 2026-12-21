@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Products = require(ReplicatedStorage.Shared.Data.Products)
 local SkinsData = require(ReplicatedStorage.Shared.Data.Skins)
 local Cases = require(ReplicatedStorage.Shared.Logic.Cases)
+local BattlePass = require(ReplicatedStorage.Shared.Logic.BattlePass)
 local Remotes = require(script.Parent.Parent.Remotes)
 local ProfileService = require(script.Parent.Parent.ProfileService)
 
@@ -54,10 +55,7 @@ function Purchases.grant(prof, pr, wanted: number?): string
 		p.coins += pr.price * 5 -- tous les skins de cette rareté déjà possédés : remboursé en Éclats
 		return "coins"
 	elseif pr.pass then
-		p.bp = p.bp or {}
-		local s = tostring(pr.pass)
-		p.bp[s] = p.bp[s] or { xp = 0, got = {} }
-		p.bp[s].paid = true
+		BattlePass.state(p).paid = true
 		return "pass"
 	end
 	return "?"

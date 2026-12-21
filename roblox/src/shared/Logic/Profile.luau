@@ -175,7 +175,9 @@ function Profile:skinUnlocked(sk: any): boolean
 	if self.all then
 		return true
 	end
-	if sk.shop or sk.cas then
+	if sk.vip then
+		return self.p.vip == true or self:ownsSkin(sk.id)
+	elseif sk.shop or sk.cas or sk.pass then
 		return self:ownsSkin(sk.id)
 	elseif sk.rank then
 		return (self.p.ranked.best or 0) >= sk.rank
@@ -221,7 +223,11 @@ function Profile:tier(): any
 	return Ranked.tierOf(self.p.ranked)
 end
 function Profile:unlockText(o: any): string
-	if o.cas then
+	if o.pass then
+		return "Passe de combat, saison " .. tostring(o.pass)
+	elseif o.vip then
+		return "Pass VIP"
+	elseif o.cas then
 		return "Exclusif caisse (Héros, Légendaire)"
 	elseif o.shop then
 		return "En boutique"
