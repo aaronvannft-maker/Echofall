@@ -7,6 +7,7 @@
 -- ReplicatedStorage) et regénèrent le même monde (génération déterministe).
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local lualib = require(Shared.Gen.lualib_bundle)
@@ -207,6 +208,12 @@ function Match.start()
 	LootService.populate(false)
 	m.start = workspace:GetServerTimeNow() + COUNTDOWN
 	ReplicatedStorage:SetAttribute("MatchStart", m.start)
+	-- calendrier de la chute pour le minuteur du HUD (secondes depuis le départ)
+	local phases = {}
+	for _, p in m.schedule.phases do
+		table.insert(phases, { warn = p.warn, fall = p.fall })
+	end
+	ReplicatedStorage:SetAttribute("Schedule", HttpService:JSONEncode({ phases = phases, voidStart = m.schedule.voidStart }))
 	Echo.init(world, m.start, if late then late.warn else math.huge)
 	Drop.start(seed, m.start)
 	m.ready = true
