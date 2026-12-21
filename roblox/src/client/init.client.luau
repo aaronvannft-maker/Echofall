@@ -11,6 +11,7 @@ end
 print(string.format("[ECHOFALL] client v%s prêt (%s)", Config.VERSION, tostring(role)))
 if role == "match" then
 	require(script.HexFx).init()
+	require(script.Match).init()
 else
 	require(script.Lobby.PartyGui).init()
 end

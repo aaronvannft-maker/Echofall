@@ -41,7 +41,12 @@ function State.notify()
 	changedEvent:Fire()
 end
 
-Net.event("Inv").OnClientEvent:Connect(function(snap: any)
+-- branche la réception de l'inventaire (appelé une fois, au début de la partie)
+function State.init()
+	Net.event("Inv").OnClientEvent:Connect(State.receive)
+end
+
+function State.receive(snap: any)
 	if type(snap) ~= "table" then
 		return
 	end
@@ -51,6 +56,6 @@ Net.event("Inv").OnClientEvent:Connect(function(snap: any)
 	snap.useEnd = if (snap.useLeft or 0) > 0 then now + snap.useLeft else 0
 	State.inv = snap
 	changedEvent:Fire()
-end)
+end
 
 return State

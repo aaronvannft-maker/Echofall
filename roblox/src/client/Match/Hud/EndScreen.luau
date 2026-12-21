@@ -1,0 +1,71 @@
+--!nonstrict
+-- Fin de partie pour le joueur : « ÉLIMINÉ » à sa mort, puis le résultat (place, éliminations, dégâts)
+-- et « VICTOIRE ! » pour l'équipe gagnante, avant le retour au salon avec son groupe.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local Lang = require(ReplicatedStorage.Shared.Lang)
+local Style = require(script.Parent.Parent.Parent.Ui.Style)
+
+local EndScreen = {}
+local host: Frame
+local title: TextLabel
+local place: TextLabel
+local stats: TextLabel
+local foot: TextLabel
+
+function EndScreen.build(gui: ScreenGui)
+	host = Instance.new("Frame")
+	host.Size = UDim2.fromScale(1, 1)
+	host.BackgroundColor3 = Style.C.ink
+	host.BackgroundTransparency = 1
+	host.Visible = false
+	host.ZIndex = 80
+	host.Parent = gui
+	title = Style.text(host, "", 72)
+	title.AnchorPoint = Vector2.new(0.5, 0.5)
+	title.Position = UDim2.fromScale(0.5, 0.36)
+	title.Size = UDim2.fromOffset(900, 90)
+	place = Style.text(host, "", 34, Style.C.gold)
+	place.AnchorPoint = Vector2.new(0.5, 0.5)
+	place.Position = UDim2.fromScale(0.5, 0.48)
+	place.Size = UDim2.fromOffset(900, 40)
+	stats = Style.text(host, "", 22, Style.C.muted)
+	stats.AnchorPoint = Vector2.new(0.5, 0.5)
+	stats.Position = UDim2.fromScale(0.5, 0.55)
+	stats.Size = UDim2.fromOffset(900, 30)
+	foot = Style.text(host, "", 18, Style.C.muted)
+	foot.AnchorPoint = Vector2.new(0.5, 0.5)
+	foot.Position = UDim2.fromScale(0.5, 0.66)
+	foot.Size = UDim2.fromOffset(900, 24)
+end
+
+local function show(t: string, color: Color3, dim: number)
+	host.Visible = true
+	title.Text = t
+	title.TextColor3 = color
+	title.TextSize = 110
+	TweenService:Create(title, TweenInfo.new(0.35, Enum.EasingStyle.Back), { TextSize = 72 }):Play()
+	TweenService:Create(host, TweenInfo.new(0.5), { BackgroundTransparency = dim }):Play()
+end
+
+function EndScreen.eliminated(placeN: number?, total: number?)
+	show(Lang.t("eliminated"), Style.C.danger, 0.75)
+	place.Text = if placeN then Lang.t("place", placeN, total or placeN) else ""
+	stats.Text = ""
+	foot.Text = ""
+	task.delay(3, function()
+		if title.Text == Lang.t("eliminated") then
+			host.Visible = false
+		end
+	end)
+end
+
+-- r = { place, kills, dmg, win, n }
+function EndScreen.result(r)
+	show(if r.win then Lang.t("victory") else Lang.t("eliminated"), if r.win then Style.C.gold else Style.C.danger, 0.45)
+	place.Text = Lang.t("place", r.place or 0, r.n or 0)
+	stats.Text = Lang.t("stats", r.kills or 0, r.dmg or 0)
+	foot.Text = Lang.t("back_lobby")
+end
+
+return EndScreen

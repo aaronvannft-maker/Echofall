@@ -224,6 +224,7 @@ function Match.finish(winTeam: number)
 end
 
 function Match.init()
+	Remotes.event("Result")
 	Damage.onWin(Match.finish)
 	Remotes.event("Drop").OnServerEvent:Connect(function(p, what)
 		local a = Actors.ofPlayer(p)

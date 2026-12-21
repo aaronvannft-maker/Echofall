@@ -8,6 +8,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Models = require(script.Parent.Parent.World.Models)
 local Config = require(ReplicatedStorage.Shared.Data.Config)
+local Rarity = require(ReplicatedStorage.Shared.Logic.Rarity)
 
 local Guns = {}
 local STEEL = Color3.fromHex("#59606d")
@@ -23,19 +24,8 @@ local function folder(): Folder
 	return nf
 end
 
-function Guns.rarityColor(rar: number): Color3
-	return Color3.fromHex(Config.RARITY[math.clamp(rar, 0, 3) + 1].color)
-end
-
--- recolore le liseré d'une arme (modèle ou outil) à la couleur de la rareté
-function Guns.paint(root: Instance, rar: number)
-	local c = Guns.rarityColor(rar)
-	for _, d in root:GetDescendants() do
-		if d:IsA("BasePart") and d.Name == "glow" then
-			d.Color = c
-		end
-	end
-end
+Guns.rarityColor = Rarity.color
+Guns.paint = Rarity.paint
 
 -- Construit les modèles de référence (une fois par serveur, après Models.load)
 function Guns.build()

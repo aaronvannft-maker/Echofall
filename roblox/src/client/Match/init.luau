@@ -1,0 +1,206 @@
+--!nonstrict
+-- Partie côté joueur : relie l'interface, la caméra, l'arme en main, le tir, le ramassage et le largage.
+-- Les canaux de combat sont créés par le serveur après la construction de la carte : on les attend
+-- (attribut MatchStart) avant de brancher le combat, mais l'interface s'affiche tout de suite.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+local Config = require(ReplicatedStorage.Shared.Data.Config)
+local Lang = require(ReplicatedStorage.Shared.Lang)
+local Style = require(script.Parent.Ui.Style)
+local Net = require(script.Net)
+local State = require(script.State)
+local Viewmodel = require(script.Viewmodel)
+local Fx = require(script.Fx)
+local Shooter = require(script.Shooter)
+local Interact = require(script.Interact)
+local DropClient = require(script.DropClient)
+local Camera = require(script.Camera)
+local Crosshair = require(script.Hud.Crosshair)
+local Vitals = require(script.Hud.Vitals)
+local Loadout = require(script.Hud.Loadout)
+local Feed = require(script.Hud.Feed)
+local Banner = require(script.Hud.Banner)
+local Touch = require(script.Hud.Touch)
+local EndScreen = require(script.Hud.EndScreen)
+
+local Match = {}
+local player = Players.LocalPlayer
+local ready = false
+local dead = false
+
+local function alive(): boolean
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	return hum ~= nil and hum.Health > 0 and not char:GetAttribute("Dead")
+end
+
+local function buildHud(): ScreenGui
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "MatchHud"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	Style.autoScale(gui)
+	Crosshair.build(gui)
+	Vitals.build(gui)
+	Loadout.build(gui)
+	Feed.build(gui)
+	Banner.build(gui)
+	Touch.build(gui)
+	EndScreen.build(gui)
+	gui.Parent = player:WaitForChild("PlayerGui")
+	return gui
+end
+
+local function phaseText(): (string?, string?)
+	local phase = ReplicatedStorage:GetAttribute("Phase")
+	local mode = DropClient.mode()
+	if phase == "building" then
+		return Lang.t("building", math.floor((ReplicatedStorage:GetAttribute("BuildProgress") or 0) * 100)), nil
+	elseif phase == "countdown" then
+		local left = math.ceil((ReplicatedStorage:GetAttribute("MatchStart") or 0) - workspace:GetServerTimeNow())
+		return Lang.t("countdown", math.max(left, 0)), nil
+	elseif mode == "ship" then
+		return Lang.t("ship"), Lang.t("jump_hint")
+	elseif mode == "fall" then
+		return nil, Lang.t("glide_hint")
+	elseif mode == "glide" then
+		return nil, Lang.t("dive_hint")
+	end
+	return nil, nil
+end
+
+-- changement d'arme en main (ou de rareté après une fusion)
+local function onInventory()
+	local w = State.weapon()
+	Viewmodel.set(State.activeKey(), if w then w.rar else 0)
+end
+
+local function wireCombat()
+	State.init()
+	Fx.init()
+	Shooter.init()
+	Interact.init()
+	Shooter.onToast(function(key)
+		Feed.toast(Lang.t(key), Style.C.danger)
+	end)
+	Interact.onChange(function(t)
+		Banner.prompt(if t then t.text else nil, if t then t.color else nil)
+		Touch.showInteract(t ~= nil)
+	end)
+	State.changed:Connect(onInventory)
+	Net.event("Hit").OnClientEvent:Connect(function(h)
+		if type(h) == "table" then
+			Crosshair.hit(h.kill == true, h.head == true)
+		end
+	end)
+	Net.event("Hurt").OnClientEvent:Connect(function(h)
+		if type(h) == "table" then
+			Crosshair.hurt(tonumber(h.from))
+		end
+	end)
+	Net.event("Got").OnClientEvent:Connect(function(g)
+		if type(g) ~= "table" then
+			return
+		end
+		if g.fused then
+			Feed.toast(Lang.t("fuse", Lang.rarity(tonumber(g.fused) or 0)), Style.C.gold)
+		elseif g.armor then
+			Feed.toast(Lang.t("got_plate", Lang.rarity(g.armor), State.shieldMax()), Color3.fromHex("#4aa8ff"))
+		end
+	end)
+	Net.event("Feed").OnClientEvent:Connect(function(e)
+		if type(e) ~= "table" then
+			return
+		end
+		local me = player.DisplayName
+		e.mine = e.k == me and e.v ~= me
+		e.me = e.v == me
+		Feed.kill(e)
+		if e.me and not dead then
+			dead = true
+			EndScreen.eliminated((e.left or 0) + 1, ReplicatedStorage:GetAttribute("Total"))
+			-- on suit un coéquipier en vie, sinon celui qui nous a éliminé
+			task.delay(2.5, function()
+				local myTeam = player.Character and player.Character:GetAttribute("Team")
+				local pick
+				for _, m in workspace:GetChildren() do
+					if m:IsA("Model") and m:GetAttribute("Actor") and not m:GetAttribute("Dead") and m ~= player.Character then
+						if m:GetAttribute("Team") == myTeam or (not pick and m:GetAttribute("Name") == e.k) then
+							pick = m
+						end
+					end
+				end
+				Camera.spectate(pick)
+			end)
+		end
+	end)
+	Net.event("Result").OnClientEvent:Connect(function(r)
+		if type(r) == "table" then
+			EndScreen.result(r)
+		end
+	end)
+	ready = true
+end
+
+function Match.init()
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
+	end)
+	buildHud()
+	task.spawn(function()
+		while ReplicatedStorage:GetAttribute("MatchStart") == nil do
+			ReplicatedStorage:GetAttributeChangedSignal("MatchStart"):Wait()
+		end
+		DropClient.init(player.PlayerGui:WaitForChild("MatchHud"))
+		wireCombat()
+	end)
+	local view = ""
+	RunService:BindToRenderStep("EchofallMatch", Enum.RenderPriority.Camera.Value + 1, function(dt)
+		local mode = DropClient.mode()
+		local fighting = ready and alive() and mode == nil and ReplicatedStorage:GetAttribute("Phase") ~= "ending"
+		Shooter.enabled = fighting
+		Interact.enabled = fighting
+		if not fighting then
+			Shooter.ads = false
+		end
+		-- mode de caméra
+		local want = if dead then "spectate" elseif mode == "fall" or mode == "glide" then "third" elseif mode == "ship" then "ship" else "first"
+		if want ~= view then
+			view = want
+			if want ~= "ship" and want ~= "spectate" then
+				Camera.set(want)
+			end
+		end
+		if ready then
+			DropClient.update()
+		end
+		local W = Config.WEAPONS[State.activeKey()]
+		local zoom = if Shooter.ads and W then W.zoom or 1.3 else 1
+		Fx.shake *= math.exp(-dt * 6)
+		Camera.update(dt, zoom, Shooter.recoil, Fx.shake, view == "first")
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		local moving = hum ~= nil and hum.MoveDirection.Magnitude > 0.1
+		Viewmodel.hide(not fighting)
+		local reload = 0
+		local left = (State.inv.reloadEnd or 0) - os.clock()
+		if left > 0 and W then
+			reload = 1 - left / W.reload
+		end
+		Viewmodel.update(dt, Shooter.ads, moving, reload)
+		local spread = if not W or W.melee then 0 elseif Shooter.ads then W.ads else W.hip * (if moving then 1.3 else 1)
+		Crosshair.update(spread, fighting)
+		Vitals.update()
+		Loadout.update()
+		Banner.set(phaseText())
+		Touch.setVisible(fighting)
+		if Interact.current() then
+			Touch.showInteract(fighting)
+		end
+	end)
+end
+
+return Match

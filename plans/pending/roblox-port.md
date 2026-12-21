@@ -136,6 +136,9 @@ Icône, vignettes, description FR/EN, publication privée finale ; l'utilisateur
 | 4 monde | code écrit, à valider dans le moteur : terrain voxel (`shared/World/TerrainGrid`, testé), constructeur serveur (`server/World/Builder` + `Decor`), chute des secteurs (serveur efface terrain + collisions, client anime) |
 | 5 boucle BR | première version (`server/Match`) : carte au hasard, apparition sur le secteur final, calendrier d'effondrement du web, mort dans le vide, nouvelle carte |
 | Salon + groupe | fait (21/12) : île du salon, groupe automatique avec code, invitation Roblox, rejoindre par code (même entre serveurs), expulsion, départ en partie et retour ensemble ; vérifié dans le moteur (terrain, décor, MemoryStore) ; téléportations à tester sur Roblox (impossibles dans Studio et en session d'exécution) |
+| Combat serveur | fait (22/12) : 11 armes du web en modèles 3D tenues en main, butin et coffres (tables du web), fusion, munitions, plaques, soins, grenades et lance-grenades, tirs vérifiés par le serveur, dégâts bouclier puis PV, tête, mort et butin lâché, victoire ; vérifié dans le moteur (tests/engine/combat.luau) |
+| Joueur en partie | fait (22/12) : 1re personne, arme vue avec mains, recul, visée qui ne cache jamais le viseur, tir auto/coup par coup/plombs, ramassage et coffres (E, X manette, bouton tactile), HUD (PV, bouclier, armes, munitions, objets, fil des éliminations, chiffres de dégâts, flèches de dégâts), boutons tactiles, écran de fin et spectateur ; modules chargés et HUD construit dans le moteur (tests/engine/client.luau) ; à jouer sur Roblox |
+| Vaisseau et largage | fait (22/12) : vaisseau qui traverse la carte, caméra à bord, saut, chute libre et planeur avec la physique du web, éjection automatique, planeurs visibles par tous ; à jouer sur Roblox |
 | 3, 6–12 | à faire |
 
 ### Traduction automatique JS → Luau (`roblox/tools/js2luau.mjs`)

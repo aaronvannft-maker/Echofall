@@ -1,0 +1,82 @@
+--!nonstrict
+-- Commandes de la partie : clavier et souris (touches du web), manette, boutons tactiles.
+-- Chaque entrée devient une action nommée ; les modules s'y abonnent avec Controls.on(action, fn(appuyé)).
+local UserInputService = game:GetService("UserInputService")
+
+local Controls = {}
+local handlers: { [string]: { (boolean) -> () } } = {}
+local held: { [string]: boolean } = {}
+
+-- touches par défaut du web (src/settings.js, DEFAULT_BINDS)
+local KEYS: { [Enum.KeyCode]: string } = {
+	[Enum.KeyCode.R] = "reload",
+	[Enum.KeyCode.E] = "interact",
+	[Enum.KeyCode.One] = "slot1",
+	[Enum.KeyCode.Two] = "slot2",
+	[Enum.KeyCode.Three] = "slot3",
+	[Enum.KeyCode.X] = "swap",
+	[Enum.KeyCode.Four] = "heal1",
+	[Enum.KeyCode.Five] = "heal2",
+	[Enum.KeyCode.Six] = "shield1",
+	[Enum.KeyCode.Seven] = "shield2",
+	[Enum.KeyCode.G] = "grenade",
+	[Enum.KeyCode.T] = "smoke",
+	[Enum.KeyCode.Space] = "jump",
+	[Enum.KeyCode.C] = "crouch",
+	[Enum.KeyCode.LeftControl] = "crouch",
+}
+local MOUSE: { [Enum.UserInputType]: string } = {
+	[Enum.UserInputType.MouseButton1] = "fire",
+	[Enum.UserInputType.MouseButton2] = "ads",
+}
+-- manette (disposition standard du web : DEFAULT_PAD)
+local PAD: { [Enum.KeyCode]: string } = {
+	[Enum.KeyCode.ButtonR2] = "fire",
+	[Enum.KeyCode.ButtonL2] = "ads",
+	[Enum.KeyCode.ButtonX] = "padAction", -- ramasser s'il y a quelque chose, sinon recharger
+	[Enum.KeyCode.ButtonY] = "swap",
+	[Enum.KeyCode.ButtonR1] = "grenade",
+	[Enum.KeyCode.ButtonA] = "jump",
+	[Enum.KeyCode.ButtonB] = "crouch",
+	[Enum.KeyCode.DPadUp] = "healBest",
+	[Enum.KeyCode.DPadDown] = "shieldBest",
+}
+
+function Controls.on(action: string, fn: (boolean) -> ())
+	handlers[action] = handlers[action] or {}
+	table.insert(handlers[action], fn)
+end
+
+-- déclenche une action (utilisé aussi par les boutons tactiles)
+function Controls.press(action: string, down: boolean)
+	if held[action] == down then
+		return
+	end
+	held[action] = down
+	for _, fn in handlers[action] or {} do
+		task.spawn(fn, down)
+	end
+end
+
+function Controls.held(action: string): boolean
+	return held[action] == true
+end
+
+local function actionOf(input: InputObject): string?
+	return MOUSE[input.UserInputType] or KEYS[input.KeyCode] or PAD[input.KeyCode]
+end
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	local action = actionOf(input)
+	if action and (not processed or MOUSE[input.UserInputType] ~= nil and UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter) then
+		Controls.press(action, true)
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	local action = actionOf(input)
+	if action then
+		Controls.press(action, false)
+	end
+end)
+
+return Controls
