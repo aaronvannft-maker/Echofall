@@ -10,7 +10,8 @@ import { esc, fmtTime, clamp } from './util.js';
 import { EMOTES, EMOTE_KEYS } from './assets.js';
 import { ARMOR_THEMES } from './armor.js';
 import { OUTFITS } from './outfits.js';
-import { CURRENCY, COS_RAR, FINISHES, WSKINS, KNIVES, KNIFE_TYPES, KNIFE_KEYS, CASES, caseOdds, rollCase, wskinById, knifeById, knifeName, wskinName } from './cosmetics.js';
+import { CURRENCY, COS_RAR, FINISHES, WSKINS, KNIVES, KNIFE_TYPES, KNIFE_KEYS, CASES, caseOdds, rollCase, dropOdds, wskinById, knifeById, knifeName, wskinName } from './cosmetics.js';
+import { tension, reveal } from './caseReveal.js';
 import { TIERS, tierOf, tierProgress, rankLabel, seasonNow, ELO_GAIN, eloFee } from './ranked.js';
 import { BIND_LABELS, DEFAULT_BINDS, DEFAULT_PAD, PAD_GROUPS, padClash, DEFAULTS, BIND_GROUPS, bindsClash, PALETTES, isTouch, IS_MOBILE } from './settings.js';
 
@@ -645,8 +646,15 @@ export class UI {
     const el = ov.querySelector('.co-strip'), win = ov.querySelector('.co-win');
     const cw = el.children[0].getBoundingClientRect().width + 8;
     const target = WIN * cw + cw / 2 - win.clientWidth / 2 + (Math.random() - 0.5) * cw * 0.7;
-    const dur = this.settings.reduceMotion ? 1.2 : 5.6;
+    const dur = this.settings.reduceMotion ? 1.2 : 5.6, reduce = !!this.settings.reduceMotion;
     requestAnimationFrame(() => { el.style.transition = `transform ${dur}s cubic-bezier(.08,.6,.06,1)`; el.style.transform = `translateX(${-target}px)`; });
+    // rareté de l'objet gagné : palier de la mise en scène (5 couteau, 6 finition ultra) et sa couleur
+    const R = res.kind === 'skin' ? { ...RARITIES[res.rar], n: COS_RAR[res.rar] ? COS_RAR[res.rar].n : 2 } : COS_RAR[res.rar];
+    const tier = res.kind === 'knife' ? (res.grade === 'ultra' ? 6 : 5) : R.n;
+    const color = res.kind === 'knife' && res.grade === 'ultra' ? COS_RAR.ultra.color : R.color;
+    // les dernières secondes de la bande trahissent déjà la rareté (paliers légendaire et plus)
+    const lead = Math.min(2300, dur * 450);
+    setTimeout(() => ov.classList.contains('on') && tension(ov, tier, color, lead, this.app.audio, reduce), dur * 1000 - lead);
     // cliquetis à chaque carte qui passe sous le repère
     let last = -1; const t0 = performance.now();
     const tick = () => {
@@ -656,16 +664,20 @@ export class UI {
       if (performance.now() - t0 < dur * 1000 + 100) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-    setTimeout(() => {
-      const R = res.kind === 'skin' ? { ...RARITIES[res.rar], n: COS_RAR[res.rar] ? COS_RAR[res.rar].n : 2 } : COS_RAR[res.rar];
+    setTimeout(async () => {
       const name = res.kind === 'knife' ? knifeName(knifeById(res.id)) : res.kind === 'skin' ? skinById(res.id).name : wskinName(wskinById(res.id), WEAPONS);
+      const icon = res.kind === 'knife' ? this.app.knifeIcon(res.id) : res.kind === 'skin' ? this.cosThumb(res.id) || this.app.skinThumb(res.id) : (() => { const w = wskinById(res.id); return this.app.gunIcon(w.w, w.f); })();
       el.children[WIN].classList.add('won');
+      // mise en scène selon la rareté, avec « 1 chance sur X caisses »
+      if (tier >= 1) {
+        const label = res.kind === 'knife' && res.grade === 'ultra' ? 'Couteau ★ · finition Ultra' : R.label;
+        await reveal(ov, { tier, color, label: esc(label), name: esc(name), icon, odds: dropOdds(res.caseKind, res), card: el.children[WIN] }, this.app.audio, reduce);
+      } else this.app.audio.play('pickup');
       if (res.kind === 'knife') { const kn = knifeById(res.id); el.children[WIN].innerHTML = `<img alt="" src="${this.app.knifeIcon(kn.id) || ''}"><span>${esc(knifeName(kn))}</span>`; }
       ov.querySelector('.co-res').innerHTML = `<small style="color:${R.color}">${R.label}</small><b>${esc(name)}</b>${res.dupe ? `<p>Déjà possédé : converti en <b class="coin">${CURRENCY.ico}</b> ${res.refund} Éclats</p>` : '<p>Ajouté à ton casier !</p>'}
         <div class="row">${res.dupe ? '' : '<button class="btn primary" data-co="equip">Équiper</button>'}<button class="btn" data-co="ok">Continuer</button></div>`;
-      ov.querySelector('.co-res').classList.add('on'); ov.style.setProperty('--rc', R.color);
-      this.app.audio.play(R.n >= 3 ? 'win' : R.n >= 2 ? 'fusion' : 'pickup');
-      if (R.n >= 3) this.vibrate(this.settings, [60, 40, 120]);
+      ov.querySelector('.co-res').classList.add('on'); ov.style.setProperty('--rc', color);
+      if (tier >= 3) this.vibrate(this.settings, tier >= 5 ? [80, 40, 80, 40, 220] : [60, 40, 120]);
       ov.querySelectorAll('[data-co]').forEach((b) => b.addEventListener('click', () => {
         if (b.dataset.co === 'equip') {
           if (res.kind === 'knife') P.equipKnife(res.id);

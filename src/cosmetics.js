@@ -158,6 +158,11 @@ export function caseOdds(kind) {
     return [label, t === 'knife' && (r === 'base' || r === '*') ? COS_RAR.couteau.color : R.color, Math.round(p * 10) / 10];
   });
 }
+// probabilité d'obtenir un objet dans une caisse : sa catégorie (rareté) et l'objet exact, entre 0 et 1
+export function dropOdds(kind, it) {
+  const P = casePools(kind).find((x) => x.items.some((y) => y.kind === it.kind && y.id === it.id));
+  return P ? { cat: P.p / 100, item: P.p / 100 / P.items.length } : null;
+}
 // tirage : d'abord la catégorie selon les chances, puis un objet de cette catégorie
 export function rollCase(kind, rnd = Math.random) {
   const L = casePools(kind);

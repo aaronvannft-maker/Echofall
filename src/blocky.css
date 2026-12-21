@@ -925,3 +925,96 @@ body.touch .screen.on .actions > *, body.touch .screen.on .row3 > * { animation:
 .ch .ch-box { font-weight: 800; white-space: nowrap; }
 .co-card.hero img { aspect-ratio: 5 / 3; object-fit: cover; object-position: 50% 30%; }
 #shop-tabs button { padding-left: 10px; padding-right: 10px; }
+
+/* ---------- Révélation des objets rares (caseReveal.js) ---------- */
+.case-open .co-box { position: relative; z-index: 1; transition: opacity .3s; }
+.case-open.revealing .co-box { opacity: 0; }
+/* tension : la couleur de la rareté envahit les bords, au rythme du cœur */
+.case-open::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .6s;
+  background: radial-gradient(ellipse at 50% 45%, transparent 35%, color-mix(in srgb, var(--tc, #000) 55%, #000) 100%); }
+.case-open.co-tense::after { opacity: 1; animation: coBeat .7s ease-in-out infinite; }
+.case-open.co-t4::after { animation-duration: .55s; }
+.case-open.co-t5::after { animation-duration: .45s; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,.2) 25%, color-mix(in srgb, var(--tc) 50%, #000) 75%, #000 100%); }
+.case-open.co-tense .co-win { box-shadow: 0 0 40px color-mix(in srgb, var(--tc) 60%, transparent); }
+@keyframes coBeat { 0%, 100% { opacity: .75; } 18% { opacity: 1; } 34% { opacity: .82; } 46% { opacity: 1; } }
+/* la secousse s'applique au contenu : sur le calque lui-même elle remplacerait son animation d'apparition */
+.case-open.rv-shake > .rv, .case-open.rv-shake > .co-box { animation: rvShake .45s linear; }
+@keyframes rvShake {
+  0%, 100% { transform: none; } 10% { transform: translate(calc(var(--sh) * -1), calc(var(--sh) * .6)); } 20% { transform: translate(var(--sh), calc(var(--sh) * -.4)); }
+  30% { transform: translate(calc(var(--sh) * -.7), calc(var(--sh) * -.8)); } 45% { transform: translate(calc(var(--sh) * .6), calc(var(--sh) * .5)); }
+  60% { transform: translate(calc(var(--sh) * -.4), calc(var(--sh) * .2)); } 80% { transform: translate(calc(var(--sh) * .2), calc(var(--sh) * -.2)); } }
+/* carte gagnante qui se fissure de lumière (couteau, ultra) */
+.co-card.cracking { position: relative; overflow: visible; z-index: 2; animation: crackShake .07s linear infinite; box-shadow: 0 0 0 3px #fff, 0 0 60px 10px var(--r); }
+.co-card.cracking::before { content: ''; position: absolute; left: 50%; top: 50%; width: 520px; height: 520px; margin: -260px 0 0 -260px; pointer-events: none; border-radius: 50%;
+  background: repeating-conic-gradient(from 7deg, rgba(255,255,255,.95) 0 2.5deg, transparent 2.5deg 17deg);
+  -webkit-mask: radial-gradient(circle, #000 8%, transparent 60%); mask: radial-gradient(circle, #000 8%, transparent 60%);
+  animation: crackGrow 1.6s cubic-bezier(.5,0,1,.6) forwards; mix-blend-mode: screen; }
+@keyframes crackShake { 0% { transform: translate(1px, -1px) rotate(-.6deg); } 50% { transform: translate(-1px, 1px) rotate(.6deg); } 100% { transform: translate(1px, 1px); } }
+@keyframes crackGrow { from { transform: scale(.15) rotate(0); opacity: 0; } to { transform: scale(1.4) rotate(40deg); opacity: 1; } }
+
+.rv { position: absolute; inset: 0; z-index: 2; overflow: hidden; display: grid; place-items: center; cursor: pointer; }
+.rv.done { z-index: 0; pointer-events: none; }
+.rv::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity .5s;
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--rc) 45%, transparent) 0%, rgba(8,4,22,.86) 58%); }
+.rv.boom::before { opacity: 1; }
+.rv-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.rv-black { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .25s; }
+.rv.dark .rv-black { opacity: .97; }
+.rv.boom .rv-black { opacity: 0; transition: opacity 1.4s; }
+/* point de lumière aspiré pendant le vortex */
+.rv::after { content: ''; position: absolute; left: 50%; top: 42%; width: 40px; height: 40px; margin: -20px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, #fff 0 30%, var(--rc) 60%, transparent 72%); }
+.rv.suck::after { opacity: 1; animation: rvCore 1.4s cubic-bezier(.6,0,1,1) forwards; }
+.rv.boom::after { opacity: 0; transition: opacity .2s; }
+@keyframes rvCore { from { transform: scale(.3); } to { transform: scale(4.2); } }
+.rv-rays { position: absolute; left: 50%; top: 42%; width: 220vmax; height: 220vmax; margin: -110vmax 0 0 -110vmax; opacity: 0; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--rc) 70%, #fff) 0 5deg, transparent 5deg 20deg);
+  -webkit-mask: radial-gradient(circle, #000 0, rgba(0,0,0,.6) 12%, transparent 38%); mask: radial-gradient(circle, #000 0, rgba(0,0,0,.6) 12%, transparent 38%); }
+.rv-rays.r2 { background: repeating-conic-gradient(from 10deg, rgba(255,255,255,.8) 0 2deg, transparent 2deg 27deg); }
+.rv-t2.boom .rv-rays.r1, .rv-t3.boom .rv-rays, .rv-t4.boom .rv-rays, .rv-t5.boom .rv-rays, .rv-t6.boom .rv-rays { opacity: .55; transition: opacity .4s; animation: rvSpin 16s linear infinite; }
+.rv.boom .rv-rays.r2 { animation-direction: reverse; animation-duration: 11s; }
+.rv-t2 .rv-rays.r2 { display: none; }
+@keyframes rvSpin { to { transform: rotate(360deg); } }
+.rv-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 4; }
+.rv.boom .rv-flash { animation: rvFlash .8s ease-out; }
+@keyframes rvFlash { 0% { opacity: var(--fl, .5); } 100% { opacity: 0; } }
+.rv-stage { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; transform: translateY(-4vh); }
+.rv-stage > * { opacity: 0; }
+.rv.boom .rv-title { animation: rvSlam .55s cubic-bezier(.2,1.6,.4,1) forwards; }
+.rv.boom .rv-item { animation: rvPop .7s .12s cubic-bezier(.2,1.5,.4,1) forwards; }
+.rv.boom .rv-name { animation: rvUp .5s .45s ease-out forwards; }
+.rv.boom .rv-odds { animation: rvUp .5s .7s ease-out forwards; }
+.rv.done .rv-stage { opacity: 0; transition: opacity .3s; }
+.rv.done .rv-rays { opacity: .25 !important; }
+.rv-title { position: relative; font-family: var(--font-d); font-weight: 400; font-size: clamp(30px, 6vw, 64px); color: var(--rc); letter-spacing: .03em;
+  -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 5px 0 var(--ink), 0 0 30px var(--rc); white-space: nowrap; }
+.rv-t1 .rv-title { font-size: clamp(24px, 4vw, 40px); }
+.rv-t5 .rv-title, .rv-t6 .rv-title { font-size: clamp(26px, 5.4vw, 60px); color: #ffd84a; }
+@keyframes rvSlam { 0% { opacity: 0; transform: scale(3.2); filter: blur(6px); } 60% { opacity: 1; transform: scale(.92); filter: none; } 100% { opacity: 1; transform: scale(1); } }
+@keyframes rvPop { 0% { opacity: 0; transform: scale(.2) rotate(-8deg); } 100% { opacity: 1; transform: none; } }
+@keyframes rvUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+/* titre « glitch » (mythique, ultra) : copies décalées rouge et cyan */
+.rv-t4 .rv-title::before, .rv-t4 .rv-title::after, .rv-t6 .rv-title::before, .rv-t6 .rv-title::after { content: attr(data-t); position: absolute; inset: 0; -webkit-text-stroke: 0; text-shadow: none; mix-blend-mode: screen; }
+.rv-t4 .rv-title::before, .rv-t6 .rv-title::before { color: #ff2a55; animation: rvGlitch 1.6s steps(1) infinite; }
+.rv-t4 .rv-title::after, .rv-t6 .rv-title::after { color: #2affff; animation: rvGlitch 1.6s .2s steps(1) infinite reverse; }
+@keyframes rvGlitch { 0%, 100% { transform: none; clip-path: inset(0 0 0 0); opacity: 0; } 8% { transform: translate(-5px, 2px); clip-path: inset(10% 0 55% 0); opacity: .9; }
+  14% { transform: translate(4px, -2px); clip-path: inset(60% 0 8% 0); opacity: .9; } 20% { opacity: 0; } 62% { transform: translate(3px, 1px); clip-path: inset(30% 0 40% 0); opacity: .8; } 68% { opacity: 0; } }
+.rv-item { position: relative; width: min(46vw, 300px); aspect-ratio: 2 / 1; display: grid; place-items: center; perspective: 700px; }
+.rv-t1 .rv-item, .rv-t2 .rv-item { width: min(40vw, 230px); }
+.rv-item img { position: relative; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 0 rgba(0,0,0,.5)) drop-shadow(0 0 18px var(--rc)); }
+.rv-t5.boom .rv-item img, .rv-t6.boom .rv-item img { animation: rvSpin3d 1.8s .1s cubic-bezier(.15,.7,.25,1) both, rvFloat 2.6s 1.9s ease-in-out infinite; }
+@keyframes rvSpin3d { from { transform: rotateY(-900deg) scale(.4); } to { transform: rotateY(0) scale(1); } }
+@keyframes rvFloat { 50% { transform: translateY(-8px) rotate(-2deg); } }
+.rv-halo { position: absolute; inset: -30%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--rc) 70%, #fff) 0%, transparent 62%); opacity: .55; animation: rvHalo 1.6s ease-in-out infinite; }
+@keyframes rvHalo { 50% { opacity: .9; transform: scale(1.1); } }
+.rv-name small { display: block; color: var(--rc); font-weight: 800; letter-spacing: .16em; text-transform: uppercase; text-shadow: 0 2px 0 var(--ink); }
+.rv-name span { font-family: var(--font-d); font-size: clamp(22px, 3.4vw, 36px); -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink); }
+.rv-odds b { display: inline-block; padding: 6px 16px; border-radius: 999px; background: rgba(10,6,26,.8); border: 2px solid var(--rc); color: #fff; font-weight: 800; font-size: 18px;
+  box-shadow: 0 0 22px color-mix(in srgb, var(--rc) 60%, transparent); }
+.rv-odds small { display: block; margin-top: 5px; color: var(--muted); font-weight: 700; }
+.rv.rainbow.boom .rv-title { animation: rvSlam .55s cubic-bezier(.2,1.6,.4,1) forwards, rvHue 1.4s linear infinite; }
+.rv.rainbow .rv-halo { animation: rvHalo 1.6s ease-in-out infinite, rvHue 1.4s linear infinite; }
+.rv.rainbow.boom .rv-rays { animation: rvSpin 9s linear infinite, rvHue 1.4s linear infinite; }
+@keyframes rvHue { to { filter: hue-rotate(360deg); } }
+.rv.reduce .rv-rays, .rv.reduce .rv-flash { display: none; }
+@media (max-width: 700px) { .rv-odds b { font-size: 15px; } }
