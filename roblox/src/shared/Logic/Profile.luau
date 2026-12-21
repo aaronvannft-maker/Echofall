@@ -234,16 +234,16 @@ end
 
 -- ---------------------------------------------------------------- défis
 local function chCase(weekly: boolean, i: number, id: string, key: string): string?
+	-- caisses rares : un défi du jour sur deux en donne une (3e défi), la victoire de la semaine des Héros
+	-- (des Couteaux une semaine sur quatre), le 1er défi de la semaine une Caisse d'Arsenal
 	if not weekly then
-		if i == 3 then
-			return if Util.hash("c" .. key) % 3 == 0 then "perso" else "armes"
-		end
-		return nil
+		local h = Util.hash("c" .. key) % 6
+		return if i == 3 and h < 3 then (if h == 0 then "perso" else "armes") else nil
 	end
 	if id == "win" then
-		return "mixte"
+		return if Util.hash("w" .. key) % 4 == 0 then "couteaux" else "perso"
 	end
-	return if i == 1 then "perso" else "couteaux"
+	return if i == 1 then "armes" else nil
 end
 
 function Profile:refreshChallenges()

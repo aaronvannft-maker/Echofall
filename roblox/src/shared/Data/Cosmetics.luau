@@ -7,12 +7,12 @@ return {
 			color = "#5ec8ff",
 			desc = "Skins d’armes de toutes raretés, et une infime chance de couteau ★.",
 			pools = {
-				{ "ws", "commun", 50 },
+				{ "ws", "commun", 52 },
 				{ "ws", "rare", 27 },
-				{ "ws", "epique", 14 },
-				{ "ws", "legendaire", 6 },
-				{ "ws", "mythique", 2.4 },
-				{ "knife", "*", 0.6 },
+				{ "ws", "epique", 13.5 },
+				{ "ws", "legendaire", 5.5 },
+				{ "ws", "mythique", 1.75 },
+				{ "knife", "*", 0.25 },
 			},
 		},
 		perso = {
@@ -672,5 +672,10 @@ return {
 		{ id = 43, w = "orage", f = "carbone", rar = "rare", price = 300 },
 		{ id = 44, w = "orage", f = "fondu", rar = "epique", price = 600 },
 		{ id = 45, w = "orage", f = "galaxie", rar = "mythique", price = 0 },
+		{ id = 46, w = "bullpup", f = "urbain", rar = "rare", price = 300 },
+		{ id = 47, w = "bullpup", f = "carbone", rar = "rare", price = 300 },
+		{ id = 48, w = "bullpup", f = "neon", rar = "epique", price = 600 },
+		{ id = 49, w = "bullpup", f = "damas", rar = "epique", price = 600 },
+		{ id = 50, w = "bullpup", f = "holo", rar = "legendaire", price = 0 },
 	},
 }

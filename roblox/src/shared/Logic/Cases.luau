@@ -141,35 +141,42 @@ function Cases.roll(kind: string, rnd: (() -> number)?): Item
 	return P.items[math.floor(R() * #P.items) + 1]
 end
 
--- caisses gagnées en montant au niveau L
+-- Caisses gagnées en montant de niveau (rares) : une Caisse d'Arsenal tous les 4 niveaux, des Héros tous les 10,
+-- des Couteaux tous les 30 et une Légendaire tous les 50
 function Cases.levelKinds(L: number): { string }
-	local k = { "armes" }
-	if L % 5 == 0 then
-		table.insert(k, "perso")
+	local k = {}
+	if L % 4 == 0 then
+		table.insert(k, "armes")
 	end
 	if L % 10 == 0 then
+		table.insert(k, "perso")
+	end
+	if L % 30 == 0 then
 		table.insert(k, "couteaux")
 	end
-	if L % 25 == 0 then
+	if L % 50 == 0 then
 		table.insert(k, "mixte")
 	end
 	return k
 end
 
--- caisses gagnées en atteignant la division « step » en classé (1 = Bronze I … 10 = ECHOMASTER)
+-- Caisses gagnées en atteignant la division « step » en classé (1 = Bronze I … 9 = Diamant III, 10 = ECHOMASTER) :
+-- une Caisse d'Arsenal par division ; entrer dans un nouveau rang ajoute des Héros, le plus haut rang des Couteaux ;
+-- ECHOMASTER donne une Légendaire, des Couteaux, des Héros et deux Arsenal
 function Cases.rankKinds(step: number): { string }
-	local T = if step >= 10 then 4 else math.floor((step - 1) / 3) + 1
-	local entry = step >= 10 or step % 3 == 1
-	local n = if step >= 10 then 25 elseif entry then ({ 5, 10, 14 })[T] else 5 + 2 * (T - 1)
-	local mixte = if entry then T else 0
-	local couteaux, perso = math.floor(n / 5), math.floor(n / 3)
-	local armes = math.max(0, n - mixte - couteaux - perso)
-	local out = {}
-	for _, pair in { { "mixte", mixte }, { "couteaux", couteaux }, { "perso", perso }, { "armes", armes } } do
-		for _ = 1, pair[2] :: number do
-			table.insert(out, pair[1] :: string)
-		end
+	if step >= 10 then
+		return { "mixte", "couteaux", "perso", "armes", "armes" }
 	end
+	local T = math.floor((step - 1) / 3) + 1
+	local entry = step % 3 == 1
+	local out = {}
+	if entry and T >= 3 then
+		table.insert(out, "couteaux")
+	end
+	if entry and T >= 2 then
+		table.insert(out, "perso")
+	end
+	table.insert(out, "armes")
 	return out
 end
 

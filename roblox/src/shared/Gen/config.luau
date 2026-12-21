@@ -398,7 +398,7 @@ ____exports.WEAPONS = __bit.obj(
             "desc"
         }),
         aiguille = __bit.obj({
-            name = "Aiguille",
+            name = "Pistolet tactique",
             cls = "Pistolet",
             ammo = "light",
             dmg = 19,
@@ -433,7 +433,7 @@ ____exports.WEAPONS = __bit.obj(
             "desc"
         }),
         ruche = __bit.obj({
-            name = "Ruche",
+            name = "Pistolet-mitrailleur",
             cls = "Mitraillette",
             ammo = "light",
             dmg = 12,
@@ -468,7 +468,7 @@ ____exports.WEAPONS = __bit.obj(
             "desc"
         }),
         strate = __bit.obj({
-            name = "Strate",
+            name = "Fusil d'assaut",
             cls = "Fusil d'assaut",
             ammo = "heavy",
             dmg = 19,
@@ -503,7 +503,7 @@ ____exports.WEAPONS = __bit.obj(
             "desc"
         }),
         eventail = __bit.obj({
-            name = "Éventail",
+            name = "Fusil à pompe",
             cls = "Fusil à pompe",
             ammo = "shells",
             dmg = 11,
@@ -540,7 +540,7 @@ ____exports.WEAPONS = __bit.obj(
             "desc"
         }),
         lancier = __bit.obj({
-            name = "Lancier",
+            name = "Fusil de précision",
             cls = "Fusil de précision",
             ammo = "heavy",
             dmg = 92,
@@ -577,8 +577,8 @@ ____exports.WEAPONS = __bit.obj(
             "desc"
         }),
         refracteur = __bit.obj({
-            name = "Réfracteur",
-            cls = "Rayon prismatique",
+            name = "Fusil laser",
+            cls = "Arme à énergie",
             ammo = "energy",
             dmg = 7,
             rpm = 620,
@@ -617,8 +617,8 @@ ____exports.WEAPONS = __bit.obj(
         }),
         orage = __bit.obj(
             {
-                name = "Orage",
-                cls = "Lance-orbes",
+                name = "Lance-grenades",
+                cls = "Lance-grenades",
                 ammo = "energy",
                 ammoPer = 5,
                 dmg = 80,
@@ -636,7 +636,7 @@ ____exports.WEAPONS = __bit.obj(
                 proj = __bit.obj({speed = 55, grav = 6}, {"speed", "grav"}),
                 move = 0.9,
                 special = true,
-                desc = "Arme de Reliquaire. Orbe explosif à zone d’effet (5 m)."
+                desc = "Arme de Reliquaire. Grenade explosive à zone d’effet (5 m)."
             },
             {
                 "name",
@@ -662,8 +662,8 @@ ____exports.WEAPONS = __bit.obj(
             }
         ),
         tonnerre = __bit.obj({
-            name = "Tonnerre",
-            cls = "Revolver",
+            name = "Pistolet lourd",
+            cls = "Pistolet",
             ammo = "light",
             dmg = 44,
             rpm = 150,
@@ -697,7 +697,7 @@ ____exports.WEAPONS = __bit.obj(
             "desc"
         }),
         faucheuse = __bit.obj({
-            name = "Faucheuse",
+            name = "Mitrailleuse légère",
             cls = "Mitrailleuse",
             ammo = "heavy",
             dmg = 16,
@@ -732,7 +732,7 @@ ____exports.WEAPONS = __bit.obj(
             "desc"
         }),
         vigie = __bit.obj({
-            name = "Vigie",
+            name = "Carabine spéciale",
             cls = "Fusil de tireur",
             ammo = "heavy",
             dmg = 41,
@@ -765,6 +765,41 @@ ____exports.WEAPONS = __bit.obj(
             "zoom",
             "move",
             "desc"
+        }),
+        bullpup = __bit.obj({
+            name = "Fusil bullpup",
+            cls = "Fusil d'assaut",
+            ammo = "heavy",
+            dmg = 17,
+            rpm = 720,
+            auto = true,
+            mag = 30,
+            reload = 2.3,
+            hip = 0.028,
+            ads = 0.008,
+            range = 140,
+            head = 1.7,
+            recoil = 0.009,
+            zoom = 1.8,
+            move = 0.98,
+            desc = "Chargeur derrière la poignée : long canon dans un corps court. Rapide et précis."
+        }, {
+            "name",
+            "cls",
+            "ammo",
+            "dmg",
+            "rpm",
+            "auto",
+            "mag",
+            "reload",
+            "hip",
+            "ads",
+            "range",
+            "head",
+            "recoil",
+            "zoom",
+            "move",
+            "desc"
         })
     },
     {
@@ -778,7 +813,8 @@ ____exports.WEAPONS = __bit.obj(
         "orage",
         "tonnerre",
         "faucheuse",
-        "vigie"
+        "vigie",
+        "bullpup"
     }
 )
 ____exports.WEAPON_KEYS = {
@@ -786,6 +822,7 @@ ____exports.WEAPON_KEYS = {
     "tonnerre",
     "ruche",
     "strate",
+    "bullpup",
     "faucheuse",
     "eventail",
     "vigie",
@@ -804,7 +841,8 @@ ____exports.WEAPON_IDS = {
     "orage",
     "tonnerre",
     "faucheuse",
-    "vigie"
+    "vigie",
+    "bullpup"
 }
 ____exports.ITEMS = __bit.obj(
     {
