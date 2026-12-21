@@ -9,7 +9,7 @@ import {
   ANOMALIES, ANOMALY_KEYS, ANOM, CONTRACTS, CONTRACT_KEYS, CONTRACT,
 } from './config.js';
 
-const BOT_SCORE = { fists: 0, aiguille: 2, tonnerre: 4, ruche: 5, eventail: 5, refracteur: 6, faucheuse: 6, vigie: 6, strate: 7, lancier: 6, orage: 7 };
+const BOT_SCORE = { fists: 0, aiguille: 2, tonnerre: 4, ruche: 5, eventail: 5, refracteur: 6, faucheuse: 6, vigie: 6, strate: 7, bullpup: 7, lancier: 6, orage: 7 };
 // Réglages des bots par niveau : Recrue, Vétéran, Élite, Classé (Diamant), Maître (ECHOMASTER)
 const BOT = {
   see: [34, 48, 60, 70, 78],          // distance de repérage (m)
@@ -28,13 +28,13 @@ const bv = (k, l) => { const A = BOT[k], i = Math.max(0, Math.min(A.length - 2, 
 export const eloLvl = (e) => Math.max(0.6, Math.min(4, e < 1592 ? 0.8 + (e - 800) / 360 : 3 + (e - 1592) / 500));
 // cote de référence des bots d'une partie classée : la moyenne des joueurs, tirée vers le meilleur d'entre eux
 export const botBaseElo = (elos) => { if (!elos.length) return 1000; const avg = elos.reduce((a, b) => a + b, 0) / elos.length; return Math.round(avg * 0.65 + Math.max(...elos) * 0.35); };
-const PREF = { fists: 1.5, aiguille: 18, tonnerre: 16, ruche: 12, eventail: 7, refracteur: 14, faucheuse: 22, vigie: 50, strate: 28, lancier: 70, orage: 30 };
-const WEAPON_WEIGHTS = { aiguille: 22, tonnerre: 11, ruche: 19, strate: 17, faucheuse: 9, eventail: 15, vigie: 8, lancier: 7, refracteur: 11 };
+const PREF = { fists: 1.5, aiguille: 18, tonnerre: 16, ruche: 12, eventail: 7, refracteur: 14, faucheuse: 22, vigie: 50, strate: 28, bullpup: 26, lancier: 70, orage: 30 };
+const WEAPON_WEIGHTS = { aiguille: 22, tonnerre: 11, ruche: 19, strate: 15, bullpup: 10, faucheuse: 9, eventail: 15, vigie: 8, lancier: 7, refracteur: 11 };
 const RAR_WEIGHTS = [[60, 27, 10, 3], [22, 40, 27, 11], [0, 0, 25, 75]];
 // Arène : équipement imposé, différent à chaque manche
 const ARENA_KITS = [
   [['strate', 2], ['eventail', 2]], [['ruche', 2], ['vigie', 2]], [['faucheuse', 2], ['tonnerre', 2]], [['refracteur', 2], ['eventail', 1]],
-  [['strate', 3], ['tonnerre', 2]], [['ruche', 3], ['lancier', 2]], [['vigie', 3], ['faucheuse', 2]],
+  [['strate', 3], ['tonnerre', 2]], [['ruche', 3], ['lancier', 2]], [['vigie', 3], ['faucheuse', 2]], [['bullpup', 2], ['eventail', 2]],
 ];
 function arenaKit(round, rule) {
   if (rule === 'anchor') return { slots: [null, null], ammo: { light: 0, heavy: 0, shells: 0, energy: 0 }, items: { pansement: 3, kit: 0, cellule: 2, batterie: 0, onde: 2, brume: 1 }, armor: 2 };

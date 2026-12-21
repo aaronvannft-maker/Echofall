@@ -98,7 +98,7 @@ const HOWTO = `
 <div class="card"><b>⬆ Les Courants</b><p>Les colonnes de vent turquoise te soulèvent dans les airs et rouvrent ton planeur : parfait pour traverser la carte.</p></div>
 <div class="card"><b>🚙 Véhicules</b><p>Voitures sur les routes et en ville, bateaux aux pontons des lagons, hélicoptères sur les héliports. Approche-toi et interagis pour monter (et pour descendre). À pleine vitesse, une voiture <b>renverse</b> les ennemis.</p></div>
 <div class="card"><b>🎮 Modes de jeu</b><p>Dans le salon, l'hôte choisit : <b>Battle royale</b>, <b>Classé</b> (rangs Bronze → ECHOMASTER, skins exclusifs), <b>Arène</b> 1v1 à 4v4 en manches, ou <b>Bac à sable</b> (réapparition, mode créatif).</p></div>
-<div class="card"><b>✦ Fusion & Reliquaires</b><p>Ramasse une arme <b>identique et de même rareté</b> que la tienne pour la <b>fusionner</b> au niveau supérieur. Deux <b>Reliquaires</b> dorés tombent pendant la partie : butin légendaire et l'arme <b>Orage</b>.</p></div>
+<div class="card"><b>✦ Fusion & Reliquaires</b><p>Ramasse une arme <b>identique et de même rareté</b> que la tienne pour la <b>fusionner</b> au niveau supérieur. Deux <b>Reliquaires</b> dorés tombent pendant la partie : butin légendaire et le <b>Lance-grenades</b>.</p></div>
 </div>
 <h3>Mouvement</h3>
 <p>Course, <b>glissade</b> (s'accroupir en courant), saut, planeur, Ancre. Aucun dégât de chute. L'<b>onde</b> d'une grenade à onde te projette aussi : sers-t'en pour sauter très haut !</p>

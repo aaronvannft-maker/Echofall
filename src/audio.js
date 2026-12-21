@@ -86,6 +86,7 @@ const SOUNDS = {
   shot_aiguille: { fn: (a, o, t) => SH(a, o, t, { d: 0.18, f: 4000, f2: 2500, th: 220, sw: 900 }), maxD: 140, viz: 'shot' },
   shot_ruche: { fn: (a, o, t) => SH(a, o, t, { d: 0.12, f: 5200, f2: 3200, th: 260, sw: 1200 }), vol: 0.7, maxD: 130, viz: 'shot' },
   shot_strate: { fn: (a, o, t) => SH(a, o, t, { d: 0.22, f: 3000, f2: 1800, th: 160, sw: 600 }), vol: 0.9, maxD: 180, viz: 'shot' },
+  shot_bullpup: { fn: (a, o, t) => SH(a, o, t, { d: 0.19, f: 3200, f2: 1900, th: 150, sw: 650 }), vol: 0.88, maxD: 175, viz: 'shot' },
   shot_eventail: { fn: (a, o, t) => SH(a, o, t, { d: 0.45, f: 2200, f2: 900, th: 110, sw: 300 }), vol: 1.2, maxD: 160, viz: 'shot' },
   shot_lancier: { fn: (a, o, t) => { SH(a, o, t, { d: 0.9, f: 2600, f2: 1200, th: 90, sw: 200 }); a._noise(o, t + 0.05, 1.2, 'lowpass', 600, 0.5, 0.05, 0.4); }, vol: 1.3, maxD: 320, viz: 'shot' },
   shot_refracteur: { fn: (a, o, t) => { a._tone(o, t, 0.09, 'sawtooth', 900, 700, 0.25); a._tone(o, t, 0.09, 'square', 1800, 1500, 0.08); }, vol: 0.6, maxD: 90, viz: 'shot' },

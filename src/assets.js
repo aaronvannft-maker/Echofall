@@ -6,6 +6,7 @@ import { skinById } from './skins.js';
 import { addArmor } from './armor.js';
 import { addOutfit } from './outfits.js';
 import { applyFinish } from './finish.js';
+import { buildGun } from './guns.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -14,12 +15,6 @@ export const CHAR_VARIANTS = [
   'mini_male_a', 'mini_female_b', 'mini_male_d', 'mini_female_c', 'mini_male_e', 'mini_female_d',
   'mini_male_b', 'mini_female_e', 'mini_male_f', 'mini_female_f', 'mini_male_c', 'mini_female_a',
 ];
-// arme → modèle du Blaster Kit, longueur réelle (m)
-export const GUN_MODEL = {
-  aiguille: ['blaster_h', 0.42], ruche: ['blaster_j', 0.55], strate: ['blaster_d', 0.8], eventail: ['blaster_m', 0.66],
-  lancier: ['blaster_e', 1.08], refracteur: ['blaster_q', 0.72], orage: ['blaster_i', 0.7],
-  tonnerre: ['blaster_b', 0.46], faucheuse: ['blaster_p', 0.95], vigie: ['blaster_f', 1.15],
-};
 const STATIC = [
   'tree_oak', 'tree_fat', 'tree_pine', 'tree_pine_tall', 'tree_dark', 'tree_autumn',
   'bush', 'bush_large', 'rock_tall', 'rock_small', 'crystal', 'crystal_rock',
@@ -35,7 +30,7 @@ export function loadAssets(onProgress) {
   if (readyP) return readyP;
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const names = [...new Set([...CHAR_VARIANTS, ...Object.values(GUN_MODEL).map((g) => g[0]), ...STATIC])];
+  const names = [...new Set([...CHAR_VARIANTS, ...STATIC])];
   let done = 0;
   const base = (import.meta.env && import.meta.env.BASE_URL) || '/';
   readyP = Promise.all(names.map((n) => loader.loadAsync(`${base}models/${n}.glb`)
@@ -150,25 +145,10 @@ function mergeSimple(list) {
 }
 
 // ---------- Armes ----------
+// modèles détaillés faits en code (guns.js), liseré de la couleur de rareté, skin d'arme éventuel
 const RAR_GLOW = ['#d9d4ea', '#5ec8ff', '#c77dff', '#ffc24a'];
 export function makeGunModel(key, rarity, rarColor, finish = null, opt = {}) {
-  const spec = GUN_MODEL[key]; if (!spec || !store.has(spec[0])) return null;
-  const inner = cloneScene(spec[0]);
-  const box = new THREE.Box3().setFromObject(inner);
-  const size = box.getSize(new THREE.Vector3());
-  const s = spec[1] / size.z;
-  inner.scale.setScalar(s);
-  // les blasters ont déjà le canon vers -Z ; origine ≈ poignée : 35 % depuis l'arrière (+Z), 55 % de la hauteur
-  inner.position.set(-(box.min.x + box.max.x) / 2 * s, -(box.min.y + size.y * 0.55) * s, -(box.max.z - size.z * 0.35) * s);
-  const g = new THREE.Group(); g.add(inner);
-  // liseré de rareté lumineux sur les deux flancs
-  const L = spec[1] * 0.42, hw = size.x * s / 2 + 0.004;
-  const mat = new THREE.MeshBasicMaterial({ color: rarColor || RAR_GLOW[rarity || 0] });
-  for (const sx of [-1, 1]) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.006, size.y * s * 0.07 + 0.008, L), mat);
-    strip.position.set(sx * hw, size.y * s * 0.12, -spec[1] * 0.12); strip.userData.noFinish = true; g.add(strip);
-  }
-  g.userData.len = spec[1];
+  const g = buildGun(key, rarColor || RAR_GLOW[rarity || 0]); if (!g) return null;
   if (finish) applyFinish(g, finish, opt); // skin d'arme
   return g;
 }

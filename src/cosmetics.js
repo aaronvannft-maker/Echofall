@@ -55,7 +55,7 @@ export const FINISHES = {
 };
 export const finishOf = (k) => FINISHES[k] || FINISHES.acier;
 
-// Skins d'armes : une finition sur une arme précise (« Ruche | Lave en fusion »)
+// Skins d'armes : une finition sur une arme précise (« Pistolet-mitrailleur | Lave en fusion »)
 const WS = [
   // id, arme, finition
   [1, 'aiguille', 'foret'], [2, 'aiguille', 'cobalt'], [3, 'aiguille', 'tigre'], [4, 'aiguille', 'fondu'], [5, 'aiguille', 'royal'], [6, 'aiguille', 'cristal'],
@@ -68,6 +68,7 @@ const WS = [
   [33, 'lancier', 'urbain'], [34, 'lancier', 'marbre'], [35, 'lancier', 'damas'], [36, 'lancier', 'doppler'], [37, 'lancier', 'foudre'],
   [38, 'refracteur', 'cobalt'], [39, 'refracteur', 'sakura'], [40, 'refracteur', 'neon'], [41, 'refracteur', 'holo'],
   [42, 'orage', 'cerise'], [43, 'orage', 'carbone'], [44, 'orage', 'fondu'], [45, 'orage', 'galaxie'],
+  [46, 'bullpup', 'urbain'], [47, 'bullpup', 'carbone'], [48, 'bullpup', 'neon'], [49, 'bullpup', 'damas'], [50, 'bullpup', 'holo'],
 ];
 // prix en boutique (seules les finitions commun → épique s'achètent ; légendaire et mythique : caisses uniquement)
 const WS_PRICE = { commun: 150, rare: 300, epique: 600 };

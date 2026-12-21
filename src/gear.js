@@ -500,6 +500,7 @@ const HOLD = {
   orage: { lz: 0.5, ly: -0.016 },
   tonnerre: { pistol: true },
   faucheuse: { lz: 0.5, ly: -0.016 },
+  bullpup: { lz: 0.62, ly: -0.016 },
   vigie: { lz: 0.42, ly: -0.012 },
 };
 // oriente l'avant-bras d'une main vers une direction donnée dans le repère de la vue
@@ -537,7 +538,26 @@ export function buildViewmodel(vm, key, rarity, gloveId, playerColor, makeWeapon
     aimFore(L, -0.7, -0.45, 1);
   }
   vm.add(R, L);
+  out.adsY = adsHeight(vm);
   return out;
+}
+// Hauteur de visée : l'arme (et les mains) restent juste sous le réticule, qu'elles ne doivent jamais masquer.
+// Chaque sommet est ramené sous la ligne de visée d'au moins ADS_GAP (pente vue depuis l'œil).
+const ADS_GAP = 0.055, _v = new THREE.Vector3(), _toVm = new THREE.Matrix4();
+function adsHeight(vm) {
+  vm.updateMatrixWorld(true);
+  const inv = vm.matrixWorld.clone().invert();
+  let y = VM_ADS[1];
+  vm.traverse((o) => {
+    const pos = o.isMesh && o.geometry.attributes.position; if (!pos) return;
+    _toVm.multiplyMatrices(inv, o.matrixWorld);
+    for (let i = 0; i < pos.count; i++) {
+      _v.fromBufferAttribute(pos, i).applyMatrix4(_toVm);
+      const d = -(_v.z + VM_ADS[2]);
+      if (d > 0.02) y = Math.min(y, -ADS_GAP * d - _v.y);
+    }
+  });
+  return y;
 }
 // aperçu (page de test) : pose de repos identique au jeu
 export function poseViewmodel(vm, key, gloveId, playerColor, makeWeaponMesh) {

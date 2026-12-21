@@ -87,30 +87,32 @@ export const AMMO_KEYS = Object.keys(AMMO);
 export const WEAPONS = {
   fists: { name: 'Poings', cls: 'Mêlée', ammo: null, dmg: 28, rpm: 110, auto: true, mag: 0, reload: 0, hip: 0, ads: 0, range: 2.6, head: 1, recoil: 0, zoom: 1, melee: true, move: 1.05,
     desc: 'Toujours disponibles. Rapides, mais il faut être au contact.' },
-  aiguille: { name: 'Aiguille', cls: 'Pistolet', ammo: 'light', dmg: 19, rpm: 380, auto: false, mag: 14, reload: 1.3, hip: 0.02, ads: 0.006, range: 90, head: 1.8, recoil: 0.012, zoom: 1.3, move: 1,
+  aiguille: { name: 'Pistolet tactique', cls: 'Pistolet', ammo: 'light', dmg: 19, rpm: 380, auto: false, mag: 14, reload: 1.3, hip: 0.02, ads: 0.006, range: 90, head: 1.8, recoil: 0.012, zoom: 1.3, move: 1,
     desc: 'Pistolet semi-automatique précis. Idéal pour survivre aux premières secondes.' },
-  ruche: { name: 'Ruche', cls: 'Mitraillette', ammo: 'light', dmg: 12, rpm: 880, auto: true, mag: 30, reload: 1.7, hip: 0.035, ads: 0.02, range: 55, head: 1.6, recoil: 0.006, zoom: 1.3, move: 1.05,
+  ruche: { name: 'Pistolet-mitrailleur', cls: 'Mitraillette', ammo: 'light', dmg: 12, rpm: 880, auto: true, mag: 30, reload: 1.7, hip: 0.035, ads: 0.02, range: 55, head: 1.6, recoil: 0.006, zoom: 1.3, move: 1.05,
     desc: 'Cadence infernale. Domine les combats en intérieur.' },
-  strate: { name: 'Strate', cls: "Fusil d'assaut", ammo: 'heavy', dmg: 19, rpm: 600, auto: true, mag: 28, reload: 2.1, hip: 0.032, ads: 0.007, range: 160, head: 1.8, recoil: 0.01, zoom: 1.7, move: 0.95,
+  strate: { name: "Fusil d'assaut", cls: "Fusil d'assaut", ammo: 'heavy', dmg: 19, rpm: 600, auto: true, mag: 28, reload: 2.1, hip: 0.032, ads: 0.007, range: 160, head: 1.8, recoil: 0.01, zoom: 1.7, move: 0.95,
     desc: 'Polyvalent et stable à moyenne distance.' },
-  eventail: { name: 'Éventail', cls: 'Fusil à pompe', ammo: 'shells', dmg: 11, pellets: 9, rpm: 72, auto: false, mag: 6, reload: 2.6, hip: 0.09, ads: 0.065, range: 28, head: 1.5, recoil: 0.05, zoom: 1.15, move: 0.95,
+  eventail: { name: 'Fusil à pompe', cls: 'Fusil à pompe', ammo: 'shells', dmg: 11, pellets: 9, rpm: 72, auto: false, mag: 6, reload: 2.6, hip: 0.09, ads: 0.065, range: 28, head: 1.5, recoil: 0.05, zoom: 1.15, move: 0.95,
     desc: '9 plombs en éventail. Dévastateur à bout portant.' },
-  lancier: { name: 'Lancier', cls: 'Fusil de précision', ammo: 'heavy', dmg: 92, rpm: 44, auto: false, mag: 4, reload: 2.9, hip: 0.09, ads: 0.0006, range: 420, head: 2.0, recoil: 0.07, zoom: 4.5, scope: true, move: 0.85,
+  lancier: { name: 'Fusil de précision', cls: 'Fusil de précision', ammo: 'heavy', dmg: 92, rpm: 44, auto: false, mag: 4, reload: 2.9, hip: 0.09, ads: 0.0006, range: 420, head: 2.0, recoil: 0.07, zoom: 4.5, scope: true, move: 0.85,
     desc: 'Lunette x4.5. Un tir à la tête brise presque tout.' },
-  refracteur: { name: 'Réfracteur', cls: 'Rayon prismatique', ammo: 'energy', dmg: 7, rpm: 620, auto: true, mag: 45, reload: 2.3, hip: 0.012, ads: 0.006, range: 48, head: 1.3, recoil: 0.002, zoom: 1.4, beam: true, ramp: 1.9, move: 1,
+  refracteur: { name: 'Fusil laser', cls: 'Arme à énergie', ammo: 'energy', dmg: 7, rpm: 620, auto: true, mag: 45, reload: 2.3, hip: 0.012, ads: 0.006, range: 48, head: 1.3, recoil: 0.002, zoom: 1.4, beam: true, ramp: 1.9, move: 1,
     desc: 'Rayon continu : plus tu restes sur ta cible, plus il chauffe (jusqu’à x1.9).' },
-  orage: { name: 'Orage', cls: 'Lance-orbes', ammo: 'energy', ammoPer: 5, dmg: 80, splash: 5, rpm: 55, auto: false, mag: 3, reload: 3.0, hip: 0.01, ads: 0.004, range: 200, head: 1, recoil: 0.08, zoom: 1.3, proj: { speed: 55, grav: 6 }, move: 0.9, special: true,
-    desc: 'Arme de Reliquaire. Orbe explosif à zone d’effet (5 m).' },
-  tonnerre: { name: 'Tonnerre', cls: 'Revolver', ammo: 'light', dmg: 44, rpm: 150, auto: false, mag: 6, reload: 2.0, hip: 0.03, ads: 0.004, range: 120, head: 2.0, recoil: 0.05, zoom: 1.35, move: 1,
+  orage: { name: 'Lance-grenades', cls: 'Lance-grenades', ammo: 'energy', ammoPer: 5, dmg: 80, splash: 5, rpm: 55, auto: false, mag: 3, reload: 3.0, hip: 0.01, ads: 0.004, range: 200, head: 1, recoil: 0.08, zoom: 1.3, proj: { speed: 55, grav: 6 }, move: 0.9, special: true,
+    desc: 'Arme de Reliquaire. Grenade explosive à zone d’effet (5 m).' },
+  tonnerre: { name: 'Pistolet lourd', cls: 'Pistolet', ammo: 'light', dmg: 44, rpm: 150, auto: false, mag: 6, reload: 2.0, hip: 0.03, ads: 0.004, range: 120, head: 2.0, recoil: 0.05, zoom: 1.35, move: 1,
     desc: 'Six coups lourds. Deux balles bien placées suffisent.' },
-  faucheuse: { name: 'Faucheuse', cls: 'Mitrailleuse', ammo: 'heavy', dmg: 16, rpm: 760, auto: true, mag: 60, reload: 3.6, hip: 0.05, ads: 0.013, range: 140, head: 1.5, recoil: 0.008, zoom: 1.5, move: 0.85,
+  faucheuse: { name: 'Mitrailleuse légère', cls: 'Mitrailleuse', ammo: 'heavy', dmg: 16, rpm: 760, auto: true, mag: 60, reload: 3.6, hip: 0.05, ads: 0.013, range: 140, head: 1.5, recoil: 0.008, zoom: 1.5, move: 0.85,
     desc: 'Chargeur de 60. Lente à recharger, impossible à arrêter en rafale.' },
-  vigie: { name: 'Vigie', cls: 'Fusil de tireur', ammo: 'heavy', dmg: 41, rpm: 210, auto: false, mag: 10, reload: 2.4, hip: 0.05, ads: 0.0025, range: 260, head: 1.9, recoil: 0.03, zoom: 2.6, move: 0.92,
+  vigie: { name: 'Carabine spéciale', cls: 'Fusil de tireur', ammo: 'heavy', dmg: 41, rpm: 210, auto: false, mag: 10, reload: 2.4, hip: 0.05, ads: 0.0025, range: 260, head: 1.9, recoil: 0.03, zoom: 2.6, move: 0.92,
     desc: 'Semi-automatique à longue portée, viseur x2,6. Punit ceux qui restent à découvert.' },
+  bullpup: { name: 'Fusil bullpup', cls: "Fusil d'assaut", ammo: 'heavy', dmg: 17, rpm: 720, auto: true, mag: 30, reload: 2.3, hip: 0.028, ads: 0.008, range: 140, head: 1.7, recoil: 0.009, zoom: 1.8, move: 0.98,
+    desc: 'Chargeur derrière la poignée : long canon dans un corps court. Rapide et précis.' },
 };
 // (nouvelles armes ajoutées à la fin : les numéros des anciennes ne changent pas sur le réseau)
-export const WEAPON_KEYS = ['aiguille', 'tonnerre', 'ruche', 'strate', 'faucheuse', 'eventail', 'vigie', 'lancier', 'refracteur', 'orage'];
-export const WEAPON_IDS = ['fists', 'aiguille', 'ruche', 'strate', 'eventail', 'lancier', 'refracteur', 'orage', 'tonnerre', 'faucheuse', 'vigie'];
+export const WEAPON_KEYS = ['aiguille', 'tonnerre', 'ruche', 'strate', 'bullpup', 'faucheuse', 'eventail', 'vigie', 'lancier', 'refracteur', 'orage'];
+export const WEAPON_IDS = ['fists', 'aiguille', 'ruche', 'strate', 'eventail', 'lancier', 'refracteur', 'orage', 'tonnerre', 'faucheuse', 'vigie', 'bullpup'];
 
 export const ITEMS = {
   pansement: { name: 'Pansement', kind: 'heal', hp: 20, time: 2.2, max: 8, color: '#ff8fa3', icon: '✚', desc: '+20 PV (2,2 s)' },

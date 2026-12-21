@@ -1738,8 +1738,9 @@ export class Game {
     const t = performance.now() / 1000;
     const swayX = S.reduceMotion ? 0 : Math.cos(this.bob) * 0.012 * Math.min(1, hs / 6) * (1 - ads);
     const swayY = S.reduceMotion ? 0 : Math.abs(Math.sin(this.bob)) * 0.012 * Math.min(1, hs / 6) * (1 - ads) + Math.sin(t * 1.5) * 0.003;
-    let px = lerp(VM_REST[0], VM_ADS[0], ads) + swayX, py = lerp(VM_REST[1], VM_ADS[1], ads) - swayY, pz = lerp(VM_REST[2], VM_ADS[2], ads) + ws.kick * 0.035;
-    let rx = ws.kick * 0.12, ry = 0;
+    const adsY = this.vmParts && this.vmParts.adsY !== undefined ? this.vmParts.adsY : VM_ADS[1];
+    let px = lerp(VM_REST[0], VM_ADS[0], ads) + swayX, py = lerp(VM_REST[1], adsY, ads) - swayY, pz = lerp(VM_REST[2], VM_ADS[2], ads) + ws.kick * 0.035;
+    let rx = ws.kick * 0.12 * (1 - 0.6 * ads), ry = 0;
     if (ws.reload > 0) { const k = Math.sin(Math.PI * (1 - ws.reload / ws.reloadMax)); py -= k * 0.15; rx -= k * 0.6; ry += k * 0.3; }
     if (ws.swap > 0) py -= ws.swap * 0.6;
     if (this.use) { py -= 0.25; }
