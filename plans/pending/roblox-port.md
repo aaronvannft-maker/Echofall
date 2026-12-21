@@ -17,6 +17,7 @@ des données exportées (`tools/export-data.mjs`).
 | Groupe d'amis automatique | Pas de bouton « Créer » : chacun arrive chef de son groupe, code à 5 caractères, bouton Inviter (fenêtre d'invitation Roblox), rejoindre par code, le chef expulse, le groupe part en partie ensemble |
 | Révélation des caisses | Plus c'est rare, plus c'est fou, avec « 1 chance sur X caisses » (référence : `src/caseReveal.js` du web) |
 | Couteaux ultra-rares + cinématiques 3D | Paliers 1/500 → 1/1 000 000 : mille échos, foudre dans le rocher, tempête de glace, forge du Vide, éruption, abysse, météore et son cratère ; skins avec éléments qui tournent autour du modèle |
+| Auras et effets de skins | D'après la vidéo d'exemple (21/12) : faisceau vers le ciel, anneaux holographiques en orbite, soleils et flammes, anneaux à pointes qui tournent, onde au sol en spirale, ailes lumineuses, éclats sombres et éclairs, trou noir. Créations originales, intensité selon la rareté, visibles par tous, qualité réglable sur téléphone |
 | Passe de combat | Ligne gratuite en haut, ligne payante en bas, skins exclusifs ; prix et durée de saison à confirmer |
 | Armes | Modèles détaillés et vrais noms (pistolet lourd, fusil d'assaut, carabine spéciale, bullpup…), viseur jamais masqué en visée |
 | Cosmétiques des autres | Voir les skins d'armes et couteaux des autres joueurs, animations comprises |
