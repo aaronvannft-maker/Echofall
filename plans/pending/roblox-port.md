@@ -144,6 +144,7 @@ Icône, vignettes, description FR/EN, publication privée finale ; l'utilisateur
 | Écho | fait (22/12) : première élimination → fantôme qui vole (40 s, 40 PV d'Écho), 3 éclats autour sur des secteurs sûrs, retour à 50 PV, dispersé ou éteint sinon, élimination comptée au premier coup ; bots en Écho volent vers leurs éclats ; vérifié dans le moteur |
 | Profils et casier | fait (22/12) : profils sauvegardés (DataStore, créateur tout débloqué), récompenses de fin de partie (XP, Éclats, défis, caisses), casier du salon (Caisses / Héros / Armes / Couteaux), achats en Éclats, équiper, ouverture de caisse animée par palier avec « 1 chance sur X caisses », aperçu 3D (armes peintes, couteaux en pièces, mannequin héros) ; vérifié dans le moteur (côté serveur) |
 | Robux | fait (22/12) : 13 produits + Pass VIP créés via Open Cloud aux prix validés (scripts/products.mjs → Data/Products.luau) ; reçus traités une seule fois, profil sauvegardé avant confirmation ; onglet « Boutique R$ » du casier, achat direct des skins de héros en Robux ; VIP +25 % XP/Éclats ; vérifié dans le moteur (attributions + prix côté Roblox) |
+| Cosmétiques en partie | fait (22/12) : skins d'armes peints sur l'arme en main (vus par tous, et dans la vue 1re personne), couteau équipé à la place des poings, tenue du héros sur l'avatar (salon et partie, rechargée quand on change de héros), bots avec skins au hasard ; vérifié dans le moteur |
 | 3, 6–12 | à faire |
 
 ### Traduction automatique JS → Luau (`roblox/tools/js2luau.mjs`)

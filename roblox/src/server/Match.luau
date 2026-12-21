@@ -26,6 +26,7 @@ local LootService = require(script.Parent.Combat.LootService)
 local Bots = require(script.Parent.Bots)
 local Echo = require(script.Parent.Combat.Echo)
 local ProfileService = require(script.Parent.ProfileService)
+local Cosmetic = require(script.Parent.Combat.Cosmetic)
 
 local S = Scale.S
 local VOID_Y = -120 -- en dessous (mètres), on est tombé dans le vide
@@ -78,10 +79,15 @@ local function enlist(p: Player)
 		return -- trop tard : le vaisseau est passé, on regarde la partie
 	end
 	local a = Actors.new(p.DisplayName, teamFor(p), false, p)
+	local prof = ProfileService.wait(p, 8)
+	a.cos = if prof then Cosmetic.of(prof) else nil
 	p:LoadCharacterAsync()
 	local char = p.Character
 	if not char then
 		return
+	end
+	if a.cos then
+		Cosmetic.dress(char, a.cos.skin)
 	end
 	Actors.attach(a, char)
 	Drop.board(a)

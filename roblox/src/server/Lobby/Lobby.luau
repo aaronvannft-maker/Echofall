@@ -7,6 +7,8 @@ local LobbyWorld = require(script.Parent.LobbyWorld) :: any
 local PartyService = require(script.Parent.PartyService)
 local LockerService = require(script.Parent.LockerService) :: any
 local Guns = require(script.Parent.Parent.Combat.Guns) :: any
+local Cosmetic = require(script.Parent.Parent.Combat.Cosmetic) :: any
+local ProfileService = require(script.Parent.Parent.ProfileService) :: any
 
 local FALL_Y = -60 -- studs : en dessous, on est tombé de l'île
 
@@ -19,7 +21,7 @@ function Lobby.init()
 		return spawns[math.random(1, #spawns)]
 	end
 
-	local function spawn(p: Player)
+	local function spawn(p: Player, at: CFrame?)
 		if not p.Parent then
 			return
 		end
@@ -28,20 +30,30 @@ function Lobby.init()
 		if not char then
 			return
 		end
-		char:PivotTo(spawnAt())
+		char:PivotTo(at or spawnAt())
+		local prof = ProfileService.wait(p, 8)
+		if prof then
+			Cosmetic.dress(char, prof.p.equip.skin)
+		end
 		local hum = char:FindFirstChildOfClass("Humanoid")
 		if hum then
 			hum.Died:Once(function()
-				task.delay(2, spawn, p)
+				task.delay(2, spawn, p, nil)
 			end)
 		end
 	end
 
 	PartyService.init()
-	LockerService.init()
-	Players.PlayerAdded:Connect(spawn)
+	-- nouveau héros équipé dans le casier : le personnage est rechargé sur place avec sa tenue
+	LockerService.init(function(p: Player)
+		local char = p.Character
+		spawn(p, if char then char:GetPivot() else nil)
+	end)
+	Players.PlayerAdded:Connect(function(p)
+		spawn(p, nil)
+	end)
 	for _, p in Players:GetPlayers() do
-		task.spawn(spawn, p)
+		task.spawn(spawn, p, nil)
 	end
 
 	-- chute de l'île : retour sur la place
@@ -58,6 +70,10 @@ function Lobby.init()
 			if char and root and root.Position.Y < FALL_Y then
 				root.AssemblyLinearVelocity = Vector3.zero
 				char:PivotTo(spawnAt())
+		local prof = ProfileService.wait(p, 8)
+		if prof then
+			Cosmetic.dress(char, prof.p.equip.skin)
+		end
 			end
 		end
 	end)

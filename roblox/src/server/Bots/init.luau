@@ -9,6 +9,7 @@ local Scale = require(ReplicatedStorage.Shared.World.Scale)
 local Actors = require(script.Parent.Combat.Actors)
 local Drop = require(script.Parent.Drop)
 local Echo = require(script.Parent.Combat.Echo)
+local Cosmetic = require(script.Parent.Combat.Cosmetic)
 local Rig = require(script.Rig)
 local Brain = require(script.Brain)
 
@@ -115,6 +116,7 @@ function Bots.fill(world, n: number, newTeam: () -> number, start: number)
 	for i = 1, n do
 		local name = names[(i - 1) % #names + 1] .. (if i > #names then tostring(i) else "")
 		local a = Actors.new(name, newTeam(), true, nil)
+		a.cos = Cosmetic.random(rnd)
 		local m = Rig.make(name, rnd)
 		Actors.attach(a, m)
 		m.Parent = workspace

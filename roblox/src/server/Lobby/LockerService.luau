@@ -87,7 +87,8 @@ function LockerService.handle(prof, action: string, ...): (boolean, string?, any
 	return handler(prof, ...)
 end
 
-function LockerService.init()
+-- onSkin : appelé quand un joueur change de héros (pour l'habiller tout de suite)
+function LockerService.init(onSkin: ((Player) -> ())?)
 	local fn = Remotes.func("Locker")
 	fn.OnServerInvoke = function(p: Player, action, ...)
 		local now = os.clock()
@@ -102,6 +103,9 @@ function LockerService.init()
 		local ok, err, result = LockerService.handle(prof, action, ...)
 		if ok and action ~= "get" then
 			task.spawn(ProfileService.save, p)
+		end
+		if ok and action == "equip" and select(1, ...) == "skin" and onSkin then
+			task.spawn(onSkin, p)
 		end
 		return { ok = ok, err = err, result = result, profile = ProfileService.snapshot(p) }
 	end

@@ -2,11 +2,11 @@
 -- Combattants d'une partie (joueurs et bots) : identité, équipe, inventaire, bouclier, état des armes.
 -- Les PV sont ceux du Humanoid ; le personnage porte les attributs lus par les clients :
 -- Actor (numéro), Team, Sh / ShMax (bouclier), Name.
--- L'arme en main est un Tool (Guns.tool) : tout le monde la voit, avec sa rareté.
+-- L'arme en main est un Tool (Cosmetic.tool) : tout le monde la voit, avec sa rareté et son skin.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Inventory = require(ReplicatedStorage.Shared.Logic.Inventory)
-local Guns = require(script.Parent.Guns)
+local Cosmetic = require(script.Parent.Cosmetic)
 local Remotes = require(script.Parent.Parent.Remotes)
 
 export type Actor = {
@@ -30,6 +30,7 @@ export type Actor = {
 	lastHead: boolean?,
 	dying: boolean?,
 	drop: string?,
+	cos: any?, -- cosmétiques portés (Cosmetic)
 	w: any, -- état des armes (cadence, rechargement, soin, chauffe)
 	brain: any?,
 }
@@ -163,6 +164,9 @@ function Actors.equip(a: Actor)
 	if cur and w and cur.Name == w.key and cur:GetAttribute("Rar") == w.rar then
 		return
 	end
+	if not cur and w and w.key == "fists" and not (a.cos and a.cos.knife) then
+		return -- poings nus : rien à tenir
+	end
 	hum:UnequipTools()
 	for _, t in m:GetChildren() do
 		if t:IsA("Tool") then
@@ -176,7 +180,7 @@ function Actors.equip(a: Actor)
 		end
 	end
 	if w and hum.Health > 0 then
-		local tool = Guns.tool(w.key, w.rar)
+		local tool = Cosmetic.tool(a.cos, w.key, w.rar)
 		if tool then
 			tool.Parent = m
 			hum:EquipTool(tool)

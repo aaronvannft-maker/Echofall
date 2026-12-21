@@ -131,4 +131,31 @@ function Knife.build(k): Model
 	return m
 end
 
+-- couteau tenu en main (Tool « fists ») : pièces soudées à la poignée, libres et sans masse
+function Knife.tool(k): Tool
+	local m = Knife.build(k)
+	local handle = m.PrimaryPart :: BasePart
+	local tool = Instance.new("Tool")
+	tool.Name = "fists"
+	tool.CanBeDropped = false
+	tool.ManualActivationOnly = true
+	tool.RequiresHandle = true
+	tool.Grip = CFrame.new(0, -0.05, 0.1)
+	tool:SetAttribute("Knife", k.id)
+	for _, p in m:GetChildren() do
+		if p:IsA("BasePart") then
+			p.Anchored = false
+			if p ~= handle then
+				local w = Instance.new("WeldConstraint")
+				w.Part0 = handle
+				w.Part1 = p
+				w.Parent = p
+			end
+		end
+		p.Parent = tool
+	end
+	m:Destroy()
+	return tool
+end
+
 return Knife

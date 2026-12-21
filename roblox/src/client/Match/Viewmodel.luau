@@ -5,6 +5,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local Rarity = require(ReplicatedStorage.Shared.Logic.Rarity)
+local Cases = require(ReplicatedStorage.Shared.Logic.Cases)
+local Knife = require(ReplicatedStorage.Shared.Visual.Knife)
+local Finish = require(ReplicatedStorage.Shared.Visual.Finish)
 
 local Viewmodel = {}
 local HIP = CFrame.new(0.62, -0.62, -1.25)
@@ -52,9 +55,17 @@ local function settle(m: Model)
 	end
 end
 
-local function build(k: string, rar: number): Model?
+local function build(k: string, rar: number, finish: string?, knifeId: number?): Model?
 	local m: Model
-	if k == "fists" then
+	local knife = if k == "fists" and knifeId then Cases.knifeById(knifeId) else nil
+	if knife then
+		-- couteau équipé à la place des poings : lame vers l'avant, tenu par l'avant-bras droit
+		m = Knife.build(knife)
+		m:PivotTo(CFrame.new(0.1, -0.05, 0.1) * CFrame.Angles(0.35, 0.25, 0))
+		local c = skin()
+		local arm = part(m, "ArmR", Vector3.new(0.3, 0.3, 1.1), c)
+		arm.CFrame = CFrame.new(0.1, -0.2, 0.75) * CFrame.Angles(0.45, 0, 0)
+	elseif k == "fists" then
 		m = Instance.new("Model")
 		local root = part(m, "Handle", Vector3.new(0.1, 0.1, 0.1), Color3.new())
 		root.Transparency = 1
@@ -73,6 +84,9 @@ local function build(k: string, rar: number): Model?
 		m = tpl:Clone()
 		m.PrimaryPart = m:FindFirstChild("Handle") :: BasePart
 		Rarity.paint(m, rar)
+		if finish then
+			Finish.paint(m, finish)
+		end
 		-- mains : avant-bras droit sur la poignée, main gauche sous le canon
 		local c = skin()
 		local arm = part(m, "ArmR", Vector3.new(0.3, 0.3, 1.1), c)
@@ -87,7 +101,12 @@ end
 
 -- change l'arme en main (clé du web, rareté 0-3)
 function Viewmodel.set(k: string, rar: number)
-	local tag = k .. ":" .. rar
+	-- skin d'arme et couteau : lus sur l'arme tenue par le personnage (posée par le serveur)
+	local char = Players.LocalPlayer.Character
+	local tool = char and char:FindFirstChildOfClass("Tool")
+	local finish = if tool and tool.Name == k then tool:GetAttribute("Finish") else nil
+	local knifeId = if tool and tool.Name == k then tool:GetAttribute("Knife") else nil
+	local tag = k .. ":" .. rar .. ":" .. tostring(finish) .. ":" .. tostring(knifeId)
 	if tag == key then
 		return
 	end
@@ -95,7 +114,7 @@ function Viewmodel.set(k: string, rar: number)
 	if model then
 		model:Destroy()
 	end
-	model = build(k, rar)
+	model = build(k, rar, finish, knifeId)
 	raise = 1
 	if model then
 		model.Parent = workspace.CurrentCamera

@@ -5,19 +5,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Cases = require(ReplicatedStorage.Shared.Logic.Cases)
-local Cosmetics = require(ReplicatedStorage.Shared.Data.Cosmetics)
 local Knife = require(ReplicatedStorage.Shared.Visual.Knife)
+local Finish = require(ReplicatedStorage.Shared.Visual.Finish)
 
 local Showcase = {}
-
-local function finishLook(fkey: string)
-	local f = Cosmetics.FINISHES[fkey] or Cosmetics.FINISHES.acier
-	local cols = {}
-	for _, c in f.cols do
-		table.insert(cols, Color3.fromHex(c))
-	end
-	return cols, (f.metal or 0) >= 0.5, f.glow ~= nil
-end
 
 local function gun(ws): Model?
 	local lib = ReplicatedStorage:FindFirstChild("Guns")
@@ -26,23 +17,12 @@ local function gun(ws): Model?
 		return nil
 	end
 	local m = ref:Clone()
-	local cols, metal, glow = finishLook(ws.f)
-	local i = 0
 	for _, p in m:GetDescendants() do
-		if p:IsA("BasePart") and p.Name ~= "Handle" and p.Name ~= "glass" then
-			i += 1
-			p.Anchored = true
-			if glow and p.Name == "glow" then
-				p.Color = cols[#cols]
-				p.Material = Enum.Material.Neon
-			else
-				p.Color = cols[(i - 1) % #cols + 1]
-				p.Material = if metal then Enum.Material.Metal else Enum.Material.SmoothPlastic
-			end
-		elseif p:IsA("BasePart") then
+		if p:IsA("BasePart") then
 			p.Anchored = true
 		end
 	end
+	Finish.paint(m, ws.f)
 	return m
 end
 
