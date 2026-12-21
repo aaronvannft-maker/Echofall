@@ -3,25 +3,50 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Shared": { "$path": "src/shared" }
+      "Shared": {
+        "$path": "src/shared"
+      }
     },
     "ServerScriptService": {
-      "Server": { "$path": "src/server" }
+      "Server": {
+        "$path": "src/server"
+      }
     },
     "StarterPlayer": {
-      "$properties": { "CameraMaxZoomDistance": 40, "CharacterWalkSpeed": 16.2, "CharacterJumpPower": 19.8 },
+      "$properties": {
+        "CameraMaxZoomDistance": 40,
+        "CharacterWalkSpeed": 16.2,
+        "CharacterJumpPower": 19.8
+      },
       "StarterPlayerScripts": {
-        "Client": { "$path": "src/client" }
+        "Client": {
+          "$path": "src/client"
+        }
       }
     },
     "Players": {
-      "$properties": { "CharacterAutoLoads": false }
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
     },
     "Workspace": {
-      "$properties": { "Gravity": 60 }
+      "$properties": {
+        "Gravity": 60,
+        "FallenPartsDestroyHeight": -1200
+      },
+      "Terrain": {
+        "$properties": {
+          "Decoration": true
+        }
+      }
     },
     "Lighting": {
-      "$properties": { "Technology": "Future", "Brightness": 2.5, "ClockTime": 14.5, "GlobalShadows": true }
+      "$properties": {
+        "Technology": "Future",
+        "Brightness": 2.5,
+        "ClockTime": 14.5,
+        "GlobalShadows": true
+      }
     }
   }
 }

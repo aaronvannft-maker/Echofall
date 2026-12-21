@@ -96,7 +96,9 @@ Icône, vignettes, description FR/EN, publication privée finale ; l'utilisateur
 | 0 outils | fait (Rojo, Luau, Lune, luau-lsp, `scripts/check.sh`) |
 | 1 publication | attend l'expérience + la clé (scripts `publish.sh` et `engine.mjs` prêts) |
 | 2 données + logique | fait : données exportées, caisses / ELO / niveaux / défis portés à la main (299 tests) ; génération du monde, physique et véhicules **traduites automatiquement** du JS (`tools/js2luau.mjs`), 4 cartes de référence identiques au web (48 tests) |
-| 3–12 | à faire |
+| 4 monde | code écrit, à valider dans le moteur : terrain voxel (`shared/World/TerrainGrid`, testé), constructeur serveur (`server/World/Builder` + `Decor`), chute des secteurs (serveur efface terrain + collisions, client anime) |
+| 5 boucle BR | première version (`server/Match`) : carte au hasard, apparition sur le secteur final, calendrier d'effondrement du web, mort dans le vide, nouvelle carte |
+| 3, 6–12 | à faire |
 
 ### Traduction automatique JS → Luau (`roblox/tools/js2luau.mjs`)
 
@@ -110,5 +112,12 @@ TypeScriptToLua 1.37.6 (cible Luau) plus une passe maison sur l'AST TypeScript, 
 - `a ? b : c` : parenthèses et effets de branche corrigés par le plugin `tstl-luau-fix.cjs` ;
 - vérité JS (`0`, `""`, `NaN` faux) : `jsbit.truthy` là où le type n'est pas booléen ;
 - `tostring` → `jsbit.str` (`-0` donne `"0"`, clés `${q},${r}`).
+
+### Carte dans Roblox (décisions)
+
+- 1 m du web = 3 studs ; terrain Roblox (voxels de 4 studs) : collisions fiables, eau, herbe animée, matériaux teintés par biome (`SetMaterialColor`).
+- Chaque secteur = île flottante : dessus au relief du web, dessous en cône rocheux (comme le rendu web).
+- Collisions = colliders du web (boîtes, cylindres, rampes) en pièces invisibles ; une boîte visible identique sert directement de collision.
+- Les secteurs ne font que tomber : à la chute, le serveur efface voxels et collisions, ajoute un bloc de sol (hexagone + cône) au Model du secteur, et les clients l'animent avec la loi du web.
 
 Le code généré (`src/shared/Gen/`) est versionné pour que Rojo construise sans Node ; `check.sh` le régénère.
