@@ -1,0 +1,43 @@
+-- Généré par roblox/tools/export-data.mjs depuis src/progress.js : ne pas modifier à la main.
+-- (Les tableaux sont indexés à partir de 1 en Luau ; les IDs restent ceux du web.)
+return {
+	CH = {
+		{ "kills", "Élimine N Voyageurs", "kills", 3, 15 },
+		{ "dmg", "Inflige N dégâts", "dmg", 600, 4000 },
+		{ "top10", "Termine N manches dans le top 10", "top10", 2, 8 },
+		{ "relics", "Ouvre N Reliquaire(s)", "relics", 1, 4 },
+		{ "grapple", "Utilise l'Ancre N fois", "grapple", 10, 50 },
+		{ "pulse", "Lance N Pulsations de Résonance", "pulse", 4, 20 },
+		{ "echo", "Reviens d'Écho N fois", "echo", 1, 3 },
+		{ "survive", "Survis N minutes au total", "minutes", 10, 60 },
+		{ "head", "Touche N fois à la tête", "head", 10, 60 },
+		{ "matches", "Joue N manches", "matches", 3, 15 },
+		{ "top3", "Termine N manches dans le top 3", "top3", 1, 4 },
+	},
+	MASTERY = {
+		{ 5, "Bronze", "#d08a4e" },
+		{ 20, "Argent", "#cfd6e0" },
+		{ 50, "Or", "#ffcf4d" },
+		{ 100, "Prisme", "#c77dff" },
+		{ 200, "Écho", "#5ef2ff" },
+	},
+	MAX_CASES = 300,
+	MAX_LVL = 100,
+	TITLES = {
+		{ id = "voyageur", name = "Voyageur", lvl = 1 },
+		{ id = "plongeur", name = "Plongeur", lvl = 3 },
+		{ id = "chasseur", name = "Chasseur d'Échos", lvl = 8 },
+		{ id = "danseur", name = "Danseur du Vide", lvl = 14 },
+		{ id = "ancre", name = "Maître de l'Ancre", lvl = 20 },
+		{ id = "brise", name = "Brise-Îles", lvl = 28 },
+		{ id = "gardien", name = "Gardien de l'Arche", lvl = 38 },
+		{ id = "legende", name = "Légende du Vide", lvl = 50 },
+		{ id = "premier", name = "Premier Écho", ach = "win1" },
+		{ id = "faucheur", name = "Faucheur", ach = "kills50" },
+		{ id = "pilleur", name = "Pilleur de Reliques", ach = "relics10" },
+		{ id = "inarretable", name = "Inarrêtable", ach = "win10" },
+	},
+	WEEK_EXTRA = { { "win", "Gagne N manche(s)", "wins", 0, 1 } },
+	XP_DAILY = 250,
+	XP_WEEKLY = 700,
+}

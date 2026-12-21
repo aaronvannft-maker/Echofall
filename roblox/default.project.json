@@ -1,0 +1,27 @@
+{
+  "name": "ECHOFALL",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" }
+    },
+    "ServerScriptService": {
+      "Server": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "$properties": { "CameraMaxZoomDistance": 40, "CharacterWalkSpeed": 16.2, "CharacterJumpPower": 19.8 },
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" }
+      }
+    },
+    "Players": {
+      "$properties": { "CharacterAutoLoads": false }
+    },
+    "Workspace": {
+      "$properties": { "Gravity": 60 }
+    },
+    "Lighting": {
+      "$properties": { "Technology": "Future", "Brightness": 2.5, "ClockTime": 14.5, "GlobalShadows": true }
+    }
+  }
+}

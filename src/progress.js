@@ -4,8 +4,8 @@ import { TIERS, blankRanked, tierOf, applyRanked, rollSeason, migrateRanked, rpT
 import { COINS, CASES, CASE_RENAME, DUPE_REFUND, SKIN_PRICE, wskinById, knifeById, rollCase, levelCaseKinds } from './cosmetics.js';
 
 const KEY = 'echofall.profile.v1';
-const MAX_LVL = 100;
-const MAX_CASES = 300;
+export const MAX_LVL = 100;
+export const MAX_CASES = 300;
 
 // XP pour passer du niveau L au niveau L+1
 export const xpToNext = (L) => 300 + 75 * (L - 1);
@@ -36,7 +36,7 @@ export const MASTERY = [[5, 'Bronze', '#d08a4e'], [20, 'Argent', '#cfd6e0'], [50
 export function masteryOf(kills) { let t = null; for (const m of MASTERY) if (kills >= m[0]) t = m; return t; }
 
 // Défis : [id, texte (N remplacé), statistique suivie, objectif quotidien, objectif hebdo]
-const CH = [
+export const CH = [
   ['kills', 'Élimine N Voyageurs', 'kills', 3, 15],
   ['dmg', 'Inflige N dégâts', 'dmg', 600, 4000],
   ['top10', 'Termine N manches dans le top 10', 'top10', 2, 8],
@@ -49,8 +49,8 @@ const CH = [
   ['matches', 'Joue N manches', 'matches', 3, 15],
   ['top3', 'Termine N manches dans le top 3', 'top3', 1, 4],
 ];
-const WEEK_EXTRA = [['win', 'Gagne N manche(s)', 'wins', 0, 1]];
-const XP_DAILY = 250, XP_WEEKLY = 700;
+export const WEEK_EXTRA = [['win', 'Gagne N manche(s)', 'wins', 0, 1]];
+export const XP_DAILY = 250, XP_WEEKLY = 700;
 // Défis qui rapportent une caisse (🎁) : le 3e défi du jour (Arsenal, ou Héros un jour sur trois),
 // les défis de la semaine (Héros, Couteaux) et « Gagne une manche » de la semaine (Légendaire)
 function chCase(weekly, i, id, key) {

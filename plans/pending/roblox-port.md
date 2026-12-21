@@ -1,0 +1,98 @@
+# Portage d'ECHOFALL sur Roblox
+
+Demande : « on va adapter le jeu pour le sortir sur Roblox » / « je veux que tu me le mettes sur Roblox ».
+Objectif : une expérience Roblox qui contient **tout le contenu actuel du jeu web (v2.6)**, publiée
+par Claude via Open Cloud, puis testée et améliorée par l'utilisateur.
+
+## Décisions (validées par l'utilisateur le 21/12/2026)
+
+| Décision | Choix | Pourquoi |
+| --- | --- | --- |
+| Publication | Claude publie via Open Cloud (clé API de l'utilisateur, saisie dans le formulaire sécurisé) | « le plus simple, que tu peux faire toi-même » |
+| Personnage | Avatar Roblox du joueur **avec par-dessus les vêtements et accessoires des héros** | choix utilisateur |
+| Robux dès la v1 | Packs d'Éclats, caisses en Robux, Pass VIP, skins en achat direct | choix utilisateur |
+| Langue | Français + anglais, choisi selon la langue du joueur | Roblox est surtout anglophone |
+| Contenu v1 | Tout le contenu web : BR, classé + ELO, arène, bac à sable, véhicules, événements, émotes, progression, boutique, caisses, héros, couteaux, planeurs, skins d'armes | choix utilisateur |
+| Emplacement du code | Dossier `roblox/` dans le repo Echofall (Vercel ne le construit pas) | une seule source, les données restent synchronisées |
+| Données | Exportées automatiquement des modules JS vers des modules Luau (`roblox/tools/export-data.mjs`) | le web reste la source unique des données (IDs stables) |
+| Modèles 3D | Exportés des modèles three.js en GLB (Playwright + GLTFExporter), envoyés par l'API Assets (type Model) | réutilise tous les modèles déjà faits |
+| Tests | Lune (logique pure, local) + Open Cloud **Luau Execution** (vrai moteur Roblox, à distance) + `luau-analyze` | Roblox Studio ne tourne pas sur Linux |
+| Sauvegarde | DataStoreService, verrou de session maison (UpdateAsync) | pas de dépendance tierce |
+| Admin | Le propriétaire de l'expérience (`game.CreatorId`) a tout débloqué | remplace le code admin du web |
+| Progression web ↔ Roblox | Séparées (pas de lien entre comptes) | systèmes de comptes différents |
+
+## Écarts imposés par Roblox (à annoncer à l'utilisateur)
+
+- Pas de shaders personnalisés sur Roblox : les finitions animées (couteaux, armes), l'herbe et l'eau
+  sont refaites avec ce que Roblox offre (Terrain avec herbe et eau intégrées, textures animées,
+  SurfaceAppearance, particules, Beams, Highlight).
+- Les héros deviennent des **tenues posées sur l'avatar Roblox** (pièces ajustées aux parties R15),
+  donc les proportions changent par rapport aux personnages chibi du web.
+- Caisses en Robux : chances affichées avant l'achat et achat bloqué là où c'est interdit
+  (`PolicyService.ArePaidRandomItemsRestricted`). Les caisses gagnées en jouant restent partout.
+
+## Phases
+
+### Phase 0 : outils et squelette (S)
+Vérifié quand : `roblox/scripts/build.sh` produit `roblox/build/echofall.rbxlx`, `luau-analyze` ne signale rien, `lune run tests` passe.
+Fichiers : `roblox/default.project.json`, `roblox/scripts/*.sh`, `roblox/src/{server,client,shared}/`, `roblox/tests/`.
+
+### Phase 1 : publication et tests dans le moteur (S) — risque d'abord
+Bloqué par : l'expérience créée par l'utilisateur + la clé API.
+Vérifié quand : une version privée est publiée sur l'expérience et un script de test tourne dans le moteur via Luau Execution et renvoie « ok ».
+Fichiers : `roblox/scripts/publish.mjs`, `roblox/scripts/run-engine-tests.mjs`.
+
+### Phase 2 : données et logique pure (M)
+Vérifié quand : les tests Lune reproduisent les résultats JS (courbe d'XP, chances des caisses, paliers ELO, prix).
+Fichiers : `roblox/tools/export-data.mjs`, `roblox/src/shared/Data/*`, `roblox/src/shared/Logic/*`.
+
+### Phase 3 : chaîne des modèles 3D (M)
+Vérifié quand : une arme, un couteau, un planeur et une pièce de tenue sont envoyés et chargés dans le moteur (test Luau Execution).
+Fichiers : `roblox/tools/export-models.cjs`, `roblox/tools/upload-assets.mjs`, `roblox/src/shared/Assets.luau`.
+
+### Phase 4 : monde (L → découpé par carte)
+Génération déterministe des 3 cartes (biomes, relief, lacs, bâtiments, coffres, végétation) sur le Terrain Roblox.
+
+### Phase 5 : boucle battle royale côté serveur (L → découpé)
+Salon, vaisseau, saut et planeur, butin, inventaire, armes, dégâts, plaques, objets, effondrement, bots, fin de partie.
+
+### Phase 6 : client (L → découpé)
+Caméra 1re personne, mains et armes, commandes clavier/souris, tactile, manette, HUD, effets, sons.
+
+### Phase 7 : progression et économie (M)
+DataStore, niveaux, défis, Éclats, casier, boutique, caisses avec ouverture animée.
+
+### Phase 8 : cosmétiques sur l'avatar (L → découpé)
+Tenues des héros (armures + tenues), skins d'armes, couteaux et leurs animations, planeurs.
+
+### Phase 9 : Robux (M)
+Produits développeur (Éclats, caisses, skins directs), Pass VIP, `ProcessReceipt` sans doublon, règle des pays.
+
+### Phase 10 : autres modes (L → découpé)
+Classé + ELO + matchmaking, arène 1v1–4v4, bac à sable créatif, véhicules, événements de secteur, émotes, promotion.
+
+### Phase 11 : interface et langues (M)
+Interface style Blocky, paramètres et touches, FR/EN.
+
+### Phase 12 : sortie (S)
+Icône, vignettes, description FR/EN, publication privée finale ; l'utilisateur remplit le questionnaire de maturité et rend le jeu public.
+
+## Pas encore précisé
+
+- Phase 4 : budget de pièces/voxels par carte sur mobile (mesuré au moment venu).
+- Phase 8 : ajustement exact des pièces de tenue sur les avatars très grands/petits (mesuré sur avatars types).
+- Phase 9 : prix exacts en Robux (proposés : Éclats 80/200/450/1000 R$, Pass VIP 299 R$) — à confirmer avec l'utilisateur avant d'activer la vente.
+- Phase 10 : matchmaking classé entre serveurs (MemoryStore + serveurs réservés) : brouillard, étudié à son tour.
+
+## Toujours / Jamais
+
+- Toujours : jeu original (aucun modèle, son ou visuel d'un autre jeu), IDs des skins/couteaux/planeurs identiques au web, génération déterministe, clé API uniquement dans le stockage sécurisé de l'environnement.
+- Jamais : clé ou secret dans le code ou le chat, publication publique sans l'accord de l'utilisateur, copie de jeux existants.
+
+## Avancement
+
+| Phase | État |
+| --- | --- |
+| 0 outils | en cours |
+| 1 publication | attend l'expérience + la clé |
+| 2–12 | à faire |

@@ -1,0 +1,176 @@
+--!strict
+-- Cosmétiques : recherche d'objets, caisses (chances, tirage), caisses gagnées par niveau et par rang.
+-- Port fidèle de src/cosmetics.js (les chances affichées et les tirages sont identiques au web).
+local Cosmetics = require("../Data/Cosmetics") :: any
+local SkinsData = require("../Data/Skins") :: any
+
+local Cases = {}
+
+export type Item = { kind: string, id: number, rar: string, grade: string? }
+export type Pool = { t: string, r: string, p: number, items: { Item } }
+
+local byId = function(list: { any }): { [number]: any }
+	local m = {}
+	for _, x in list do
+		m[x.id] = x
+	end
+	return m
+end
+local WS_BY_ID, KN_BY_ID, SK_BY_ID = byId(Cosmetics.WSKINS), byId(Cosmetics.KNIVES), byId(SkinsData.SKINS)
+
+function Cases.wskinById(id: number): any
+	return WS_BY_ID[id]
+end
+function Cases.knifeById(id: number): any
+	return KN_BY_ID[id]
+end
+-- héros par ID (comme skinById du web : un ID inconnu retombe sur un héros existant)
+function Cases.skinById(id: number): any
+	local n = #SkinsData.SKINS
+	return SK_BY_ID[id] or SkinsData.SKINS[((math.floor(id) % n) + n) % n + 1]
+end
+function Cases.finishOf(k: string): any
+	return Cosmetics.FINISHES[k] or Cosmetics.FINISHES.acier
+end
+function Cases.knifeName(k: any): string
+	local t = Cosmetics.KNIFE_TYPES[k.type].name
+	return "★ " .. t .. (if k.f == "acier" then "" else " | " .. Cosmetics.FINISHES[k.f].name)
+end
+function Cases.wskinName(s: any, weapons: any?): string
+	local w = if weapons and weapons[s.w] then weapons[s.w].name else s.w
+	return w .. " | " .. Cosmetics.FINISHES[s.f].name
+end
+
+local function caseSkin(s: any): boolean
+	return s.cas == true or (s.shop == true and s.price ~= 0)
+end
+local BASE = { commun = true, rare = true, epique = true }
+local function knGrade(k: any, r: string): boolean
+	if r == "*" then
+		return true
+	elseif r == "base" then
+		return BASE[k.grade] == true
+	end
+	return k.grade == r
+end
+
+local function poolItems(t: string, r: string): { Item }
+	local out: { Item } = {}
+	if t == "ws" then
+		for _, w in Cosmetics.WSKINS do
+			if w.rar == r then
+				table.insert(out, { kind = "ws", id = w.id, rar = w.rar })
+			end
+		end
+	elseif t == "skin" then
+		for _, s in SkinsData.SKINS do
+			if caseSkin(s) and s.rar == r then
+				table.insert(out, { kind = "skin", id = s.id, rar = s.rar })
+			end
+		end
+	else
+		for _, k in Cosmetics.KNIVES do
+			if (k.lvl or 0) == 0 and knGrade(k, r) then
+				table.insert(out, { kind = "knife", id = k.id, rar = "couteau", grade = k.grade })
+			end
+		end
+	end
+	return out
+end
+
+-- catégories non vides d'une caisse (chances recalculées sur 100 % si l'une est vide)
+function Cases.pools(kind: string): { Pool }
+	local C = Cosmetics.CASES[kind] or Cosmetics.CASES.armes
+	local L: { Pool }, tot = {}, 0
+	for _, def in C.pools do
+		local items = poolItems(def[1], def[2])
+		if #items > 0 then
+			table.insert(L, { t = def[1], r = def[2], p = def[3], items = items })
+			tot += def[3]
+		end
+	end
+	for _, x in L do
+		x.p = x.p / tot * 100
+	end
+	return L
+end
+
+-- tout ce qu'une caisse peut contenir
+function Cases.pool(kind: string): { Item }
+	local out = {}
+	for _, P in Cases.pools(kind) do
+		for _, it in P.items do
+			table.insert(out, it)
+		end
+	end
+	return out
+end
+
+-- chances affichées : { libellé, couleur, % arrondi à 0,1 }
+function Cases.odds(kind: string): { { any } }
+	local out = {}
+	for _, P in Cases.pools(kind) do
+		local generic = P.r == "base" or P.r == "*"
+		local R = Cosmetics.COS_RAR[if generic then "couteau" else P.r]
+		local label
+		if P.t == "ws" then
+			label = "Skin d’arme " .. R.label
+		elseif P.t == "skin" then
+			label = "Héros " .. R.label
+		else
+			label = "★ Couteau" .. (if generic then "" else " " .. R.label)
+		end
+		local color = if P.t == "knife" and generic then Cosmetics.COS_RAR.couteau.color else R.color
+		table.insert(out, { label, color, math.floor(P.p * 10 + 0.5) / 10 })
+	end
+	return out
+end
+
+-- tirage : la catégorie selon les chances, puis un objet de cette catégorie (rnd : () -> [0, 1[)
+function Cases.roll(kind: string, rnd: (() -> number)?): Item
+	local R = rnd or math.random
+	local L = Cases.pools(kind)
+	local x = R() * 100
+	for _, P in L do
+		if x < P.p then
+			return P.items[math.floor(R() * #P.items) + 1]
+		end
+		x -= P.p
+	end
+	local P = L[#L]
+	return P.items[math.floor(R() * #P.items) + 1]
+end
+
+-- caisses gagnées en montant au niveau L
+function Cases.levelKinds(L: number): { string }
+	local k = { "armes" }
+	if L % 5 == 0 then
+		table.insert(k, "perso")
+	end
+	if L % 10 == 0 then
+		table.insert(k, "couteaux")
+	end
+	if L % 25 == 0 then
+		table.insert(k, "mixte")
+	end
+	return k
+end
+
+-- caisses gagnées en atteignant la division « step » en classé (1 = Bronze I … 10 = ECHOMASTER)
+function Cases.rankKinds(step: number): { string }
+	local T = if step >= 10 then 4 else math.floor((step - 1) / 3) + 1
+	local entry = step >= 10 or step % 3 == 1
+	local n = if step >= 10 then 25 elseif entry then ({ 5, 10, 14 })[T] else 5 + 2 * (T - 1)
+	local mixte = if entry then T else 0
+	local couteaux, perso = math.floor(n / 5), math.floor(n / 3)
+	local armes = math.max(0, n - mixte - couteaux - perso)
+	local out = {}
+	for _, pair in { { "mixte", mixte }, { "couteaux", couteaux }, { "perso", perso }, { "armes", armes } } do
+		for _ = 1, pair[2] :: number do
+			table.insert(out, pair[1] :: string)
+		end
+	end
+	return out
+end
+
+return Cases
