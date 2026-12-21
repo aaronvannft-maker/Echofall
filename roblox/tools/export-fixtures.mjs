@@ -62,5 +62,26 @@ const games = [
   { place: 1, total: 24, mode: 'ranked', ranked: true, field: [1000, 1200], kills: 12, deaths: 0, dmg: 3000, head: 20, grapple: 40, pulse: 20, relics: 4, echo: 3, seconds: 900 },
 ];
 fx.award = games.map((m) => { const r = P.award(m); return { m, lines: r.lines, gained: r.gained, coins: r.coins, level: r.after.level, cases: r.newCases.map((c) => c.kind + '|' + c.label), xp: P.p.xp, coinsTotal: P.p.coins }; });
+// monde : mêmes cartes générées à partir des mêmes graines
+const W = await import(join(root, 'src/world.js'));
+const CF = await import(join(root, 'src/config.js'));
+const r3 = (v) => Math.round(v * 1000) / 1000;
+fx.worlds = [];
+for (const [seed, opts] of [[12345, { map: 'archipel' }], [987654321, { map: CF.MAP_KEYS[1] }], [424242, { map: CF.MAP_KEYS[2] }], [7, { arena: true, map: 'archipel' }]]) {
+  const w = new W.World(seed, opts);
+  const sum = (list, fn) => r3(list.reduce((a, x) => a + fn(x), 0));
+  const samples = [];
+  for (let i = 0; i < 60; i++) { const x = Math.sin(i * 12.9898) * 300, z = Math.cos(i * 78.233) * 300; samples.push([r3(x), r3(z), r3(w.terrainH(x, z))]); }
+  fx.worlds.push({
+    seed, opts, biomes: w.hexes.map((h) => h.biome).join(','), names: w.hexes.map((h) => h.name).join(','),
+    ponds: w.ponds.length, pondSum: sum(w.ponds, (p) => p.x + p.z + p.r + p.kind),
+    sites: w.sites.reduce((a, l) => a + l.length, 0),
+    cols: w.colliders.length, colSum: sum(w.colliders, (c) => (c.minX || c.x || 0) + (c.maxY || 0) + (c.minZ || c.z || 0)),
+    loot: w.lootSpots.length, lootSum: sum(w.lootSpots, (l) => (l.x || 0) + (l.y || 0) + (l.z || 0)),
+    crates: w.crates.length, updrafts: w.updrafts.length, vehicles: w.vehicleSpots.length,
+    solid: w.parts.reduce((a, p) => a + p.solid.length, 0), glow: w.parts.reduce((a, p) => a + p.glow.length, 0),
+    samples,
+  });
+}
 writeFileSync(join(root, 'roblox', 'tests', 'fixtures.json'), JSON.stringify(fx));
 console.log('fixtures :', Object.keys(fx).join(', '));

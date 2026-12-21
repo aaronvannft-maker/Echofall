@@ -1,0 +1,9 @@
+{
+  "name": "echofall-roblox-tools",
+  "private": true,
+  "type": "module",
+  "description": "Outils du portage Roblox (traduction JS → Luau)",
+  "devDependencies": {
+    "typescript-to-lua": "1.37.6"
+  }
+}

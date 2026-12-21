@@ -93,6 +93,22 @@ Icône, vignettes, description FR/EN, publication privée finale ; l'utilisateur
 
 | Phase | État |
 | --- | --- |
-| 0 outils | en cours |
-| 1 publication | attend l'expérience + la clé |
-| 2–12 | à faire |
+| 0 outils | fait (Rojo, Luau, Lune, luau-lsp, `scripts/check.sh`) |
+| 1 publication | attend l'expérience + la clé (scripts `publish.sh` et `engine.mjs` prêts) |
+| 2 données + logique | fait : données exportées, caisses / ELO / niveaux / défis portés à la main (299 tests) ; génération du monde, physique et véhicules **traduites automatiquement** du JS (`tools/js2luau.mjs`), 4 cartes de référence identiques au web (48 tests) |
+| 3–12 | à faire |
+
+### Traduction automatique JS → Luau (`roblox/tools/js2luau.mjs`)
+
+TypeScriptToLua 1.37.6 (cible Luau) plus une passe maison sur l'AST TypeScript, parce que la cible Luau a des défauts qui changent la carte :
+
+- opérateurs binaires et `Math.imul` / `hypot`… → `jsbit.luau` (sémantique 32 bits exacte), tableaux typés → tables avec arrondi `fround` ;
+- valeurs sans type utilisées comme tableaux → annotées `any[]` / `number` (sinon pas de décalage d'indice 0 → 1) ;
+- appels de méthode sur une valeur sans type (`rng.int`) → typés RNG / World (sinon `.` au lieu de `:`) ;
+- `continue` dans un `for(;;)` : l'incrément est recopié devant (sinon boucle infinie) ;
+- ordre des clés d'objet : littéraux de données enregistrés, `for…in` / `Object.keys` passent par `jsbit.keys` ;
+- `a ? b : c` : parenthèses et effets de branche corrigés par le plugin `tstl-luau-fix.cjs` ;
+- vérité JS (`0`, `""`, `NaN` faux) : `jsbit.truthy` là où le type n'est pas booléen ;
+- `tostring` → `jsbit.str` (`-0` donne `"0"`, clés `${q},${r}`).
+
+Le code généré (`src/shared/Gen/`) est versionné pour que Rojo construise sans Node ; `check.sh` le régénère.
