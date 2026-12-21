@@ -36,7 +36,7 @@ function EndScreen.build(gui: ScreenGui)
 	foot = Style.text(host, "", 18, Style.C.muted)
 	foot.AnchorPoint = Vector2.new(0.5, 0.5)
 	foot.Position = UDim2.fromScale(0.5, 0.66)
-	foot.Size = UDim2.fromOffset(900, 24)
+	foot.Size = UDim2.fromOffset(900, 52)
 end
 
 local function show(t: string, color: Color3, dim: number)
@@ -65,7 +65,8 @@ function EndScreen.result(r)
 	show(if r.win then Lang.t("victory") else Lang.t("eliminated"), if r.win then Style.C.gold else Style.C.danger, 0.45)
 	place.Text = Lang.t("place", r.place or 0, r.n or 0)
 	stats.Text = Lang.t("stats", r.kills or 0, r.dmg or 0)
-	foot.Text = Lang.t("back_lobby")
+	local w = r.reward
+	foot.Text = if type(w) == "table" then Lang.t("reward", w.gained or 0, w.coins or 0) .. (if (w.cases or 0) > 0 then " · " .. Lang.t("reward_cases", w.cases) else "") .. "\n" .. Lang.t("back_lobby") else Lang.t("back_lobby")
 end
 
 return EndScreen

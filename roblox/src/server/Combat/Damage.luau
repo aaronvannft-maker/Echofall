@@ -41,8 +41,11 @@ function Damage.aliveCount(): number
 	return n
 end
 
-local function credit(killer)
+local function credit(killer, head: boolean?)
 	killer.kills += 1
+	if head then
+		killer.heads = (killer.heads or 0) + 1
+	end
 	if killer.model then
 		killer.model:SetAttribute("Kills", killer.kills)
 	end
@@ -51,7 +54,7 @@ end
 -- Première élimination : le combattant devient un Écho (l'élimination est comptée tout de suite)
 local function knock(v, att, w: string, head: boolean?)
 	if att and att ~= v then
-		credit(att)
+		credit(att, head)
 	end
 	feedRemote:FireAllClients({
 		k = if att and att ~= v then att.name else nil,
@@ -117,7 +120,7 @@ local function onDeath(a)
 	end
 	-- après un Écho, l'élimination a déjà été comptée au premier coup fatal
 	if killer and killer ~= a and not a.echoUsed then
-		credit(killer)
+		credit(killer, a.lastHead)
 	end
 	if a.model then
 		a.model:SetAttribute("Dead", true)

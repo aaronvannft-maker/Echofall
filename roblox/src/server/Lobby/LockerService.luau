@@ -1,0 +1,110 @@
+--!nonstrict
+-- Casier du salon (serveur) : ouverture de caisses, achats en Éclats, objets équipés.
+-- Toutes les règles viennent du web (Shared/Logic/Profile et Cases) ; le client ne fait qu'afficher.
+-- Locker:InvokeServer(action, ...) → { ok, err?, result?, profile }
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Cases = require(ReplicatedStorage.Shared.Logic.Cases)
+local Remotes = require(script.Parent.Parent.Remotes)
+local ProfileService = require(script.Parent.Parent.ProfileService)
+
+local LockerService = {}
+local MIN_GAP = 0.25
+local last: { [Player]: number } = {}
+local rnd = Random.new()
+
+local function find(kind: string, id: number): any?
+	if kind == "skin" then
+		return Cases.skinById(id)
+	elseif kind == "ws" then
+		return Cases.wskinById(id)
+	elseif kind == "knife" then
+		return Cases.knifeById(id)
+	end
+	return nil
+end
+
+local ACTIONS = {}
+
+function ACTIONS.get(_prof)
+	return true
+end
+
+-- ouvre la caisse n° i : objet tiré, chances « 1 sur X » de sa catégorie et de l'objet précis
+function ACTIONS.open(prof, i)
+	if type(i) ~= "number" then
+		return false, "?"
+	end
+	local r = prof:openCase(i, function()
+		return rnd:NextNumber()
+	end)
+	if not r then
+		return false, "Caisse introuvable."
+	end
+	local cat, one = Cases.chance(r.caseKind, r)
+	r.cat, r.one = cat, one
+	r.name = Cases.itemName(r)
+	return true, nil, r
+end
+
+function ACTIONS.buy(prof, kind, id)
+	local o = find(kind, tonumber(id) or -1)
+	if not o then
+		return false, "Objet introuvable."
+	end
+	local err = if kind == "skin" then prof:buySkin(o) elseif kind == "ws" then prof:buyWs(o) else prof:buyKnife(o)
+	return err == nil, err
+end
+
+function ACTIONS.equip(prof, kind, id, weapon)
+	id = tonumber(id)
+	if not id then
+		return false, "?"
+	end
+	if kind == "skin" then
+		local o = find("skin", id)
+		if id ~= -1 and not (o and (prof:ownsSkin(id) or prof:skinUnlocked(o))) then
+			return false, "Skin verrouillé."
+		end
+		prof.p.equip.skin = id
+	elseif kind == "ws" and type(weapon) == "string" then
+		prof:equipWs(weapon, id)
+	elseif kind == "knife" then
+		prof:equipKnife(id)
+	elseif kind == "glider" then
+		prof.p.equip.glider = id
+	else
+		return false, "?"
+	end
+	return true
+end
+
+-- applique une action du casier au profil : rend ok, erreur éventuelle, résultat
+function LockerService.handle(prof, action: string, ...): (boolean, string?, any?)
+	local handler = ACTIONS[action]
+	if not handler then
+		return false, "?"
+	end
+	return handler(prof, ...)
+end
+
+function LockerService.init()
+	local fn = Remotes.func("Locker")
+	fn.OnServerInvoke = function(p: Player, action, ...)
+		local now = os.clock()
+		if now - (last[p] or 0) < MIN_GAP then
+			return { ok = false, err = "Doucement !" }
+		end
+		last[p] = now
+		local prof = ProfileService.wait(p, 10)
+		if not prof or type(action) ~= "string" then
+			return { ok = false, err = "Profil en cours de chargement…" }
+		end
+		local ok, err, result = LockerService.handle(prof, action, ...)
+		if ok and action ~= "get" then
+			task.spawn(ProfileService.save, p)
+		end
+		return { ok = ok, err = err, result = result, profile = ProfileService.snapshot(p) }
+	end
+end
+
+return LockerService

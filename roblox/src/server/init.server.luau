@@ -8,6 +8,8 @@ local Role = require(script.Role)
 local role = if Role.isMatch() then "match" else "lobby"
 ReplicatedStorage:SetAttribute("Role", role)
 print(string.format("[ECHOFALL] serveur v%s démarré (%s)", Config.VERSION, if role == "match" then "partie" else "salon"))
+local ProfileService = require(script.ProfileService) :: any
+ProfileService.init()
 if role == "match" then
 	(require(script.Match) :: any).init()
 else

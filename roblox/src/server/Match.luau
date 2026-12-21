@@ -25,6 +25,7 @@ local Damage = require(script.Parent.Combat.Damage)
 local LootService = require(script.Parent.Combat.LootService)
 local Bots = require(script.Parent.Bots)
 local Echo = require(script.Parent.Combat.Echo)
+local ProfileService = require(script.Parent.ProfileService)
 
 local S = Scale.S
 local VOID_Y = -120 -- en dessous (mètres), on est tombé dans le vide
@@ -87,11 +88,40 @@ local function enlist(p: Player)
 	Actors.sync(a)
 end
 
+-- récompenses de la partie (XP, Éclats, défis, caisses) avec la logique du web, puis sauvegarde
+local function award(a, seconds: number): any?
+	local prof = ProfileService.get(a.player)
+	if not prof then
+		return nil
+	end
+	local ok, r = pcall(prof.award, prof, {
+		mode = "br",
+		place = a.place,
+		total = if current then current.total else 0,
+		kills = a.kills,
+		dmg = a.dmg,
+		seconds = seconds,
+		head = a.heads or 0,
+		echo = a.echoBack or 0,
+		deaths = if a.st == "dead" then 1 else 0,
+	})
+	if not ok then
+		warn("[ECHOFALL] récompenses : " .. tostring(r))
+		return nil
+	end
+	task.spawn(ProfileService.save, a.player)
+	return { gained = r.gained, coins = r.coins, cases = #(r.newCases or {}), level = r.after and r.after.level, lines = r.lines }
+end
+
 local function results(winTeam: number)
 	local res = Remotes.event("Result")
+	local seconds = if current then workspace:GetServerTimeNow() - current.start else 0
 	for _, a in Actors.all() do
 		if a.player and a.player.Parent then
-			res:FireClient(a.player, { place = a.place, kills = a.kills, dmg = math.floor(a.dmg), win = a.team == winTeam, n = current and current.total or 0 })
+			if a.place == 0 or a.place == nil then
+				a.place = 1
+			end
+			res:FireClient(a.player, { place = a.place, kills = a.kills, dmg = math.floor(a.dmg), win = a.team == winTeam, n = current and current.total or 0, reward = award(a, seconds) })
 		end
 	end
 end

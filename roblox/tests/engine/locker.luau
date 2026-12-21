@@ -1,0 +1,52 @@
+-- Dans le vrai moteur : casier du salon. Un profil reçoit des caisses et des Éclats, ouvre une caisse
+-- (objet tiré + chances), achète un skin d'arme, l'équipe ; les couteaux se construisent en 3D ;
+-- les modules d'interface du casier se chargent.
+local SSS = game:GetService("ServerScriptService")
+local RS = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local out = {}
+local ok, err = pcall(function()
+	local Profile = require(RS.Shared.Logic.Profile)
+	local Cosmetics = require(RS.Shared.Data.Cosmetics)
+	local Knife = require(RS.Shared.Visual.Knife)
+	local LockerService = require(SSS:WaitForChild("Server").Lobby.LockerService)
+	local prof = Profile.new(nil)
+	prof.p.coins = 5000
+	prof:addCases({ { kind = "armes" }, { kind = "couteaux" } })
+	local ok1, e1, r = LockerService.handle(prof, "open", 1)
+	out.open = { ok = ok1, err = e1, kind = r and r.kind, name = r and r.name, cat = r and r.cat, one = r and r.one, left = #prof.p.cases }
+	-- skin d'arme achetable
+	local ws
+	for _, w in Cosmetics.WSKINS do
+		if (w.price or 0) > 0 and not prof:ownsWs(w.id) then
+			ws = w
+			break
+		end
+	end
+	local ok2, e2 = LockerService.handle(prof, "buy", "ws", ws.id)
+	out.buy = { ok = ok2, err = e2, owns = prof:ownsWs(ws.id), coins = prof:coins() }
+	local ok3 = LockerService.handle(prof, "equip", "ws", ws.id, ws.w)
+	out.equip = { ok = ok3, equipped = prof.p.equip.ws[ws.w] == ws.id }
+	local ok4, e4 = LockerService.handle(prof, "equip", "skin", 9999)
+	out.badSkin = { ok = ok4, err = e4 }
+	-- couteaux en 3D
+	out.knives = {}
+	for _, t in { "pliant", "chasse", "baionnette", "karambit", "papillon", "griffe" } do
+		local m = Knife.build({ type = t, f = "phenix" })
+		local _, size = m:GetBoundingBox()
+		out.knives[t] = { parts = #m:GetChildren(), len = math.floor(size.Magnitude * 100) / 100, handle = m.PrimaryPart ~= nil }
+	end
+	-- modules d'interface
+	local Client = game:GetService("StarterPlayer").StarterPlayerScripts:FindFirstChild("Client", true)
+	out.clientFound = Client ~= nil
+	if Client then
+		local Lk = Client:FindFirstChild("Locker", true)
+		local Catalog = require(Lk.Catalog)
+		out.catalog = { heroes = #Catalog.heroes(prof), weapons = #Catalog.weapons(prof), knives = #Catalog.knives(prof), cases = #Catalog.cases(prof) }
+		local Reveal = require(Lk.Reveal)
+		out.odds = Reveal.oddsText(1 / 2000)
+		out.tierUltra = Reveal.tier({ kind = "knife", grade = "ultra" })
+	end
+end)
+out.ok, out.err = ok, if ok then nil else tostring(err)
+return HttpService:JSONEncode(out)

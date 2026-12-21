@@ -178,6 +178,7 @@ end
 
 local function revive(a)
 	clearShards(a)
+	a.echoBack = (a.echoBack or 0) + 1
 	a.st = "alive"
 	a.hum.Health = E.reviveHp
 	ghost(a.model, false)

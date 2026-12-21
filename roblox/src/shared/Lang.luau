@@ -75,12 +75,13 @@ local EN: { [string]: string } = {
 	["err_?"] = "Can't do that.",
 }
 
-local Match = require("./LangMatch")
-for k, v in Match.FR do
-	FR[k] = v
-end
-for k, v in Match.EN do
-	EN[k] = v
+for _, pack in { require("./LangMatch"), require("./LangLocker") } do
+	for k, v in pack.FR do
+		FR[k] = v
+	end
+	for k, v in pack.EN do
+		EN[k] = v
+	end
 end
 
 local Lang = {}

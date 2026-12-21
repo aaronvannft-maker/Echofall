@@ -12,7 +12,10 @@ local RADIUS = 34 -- mètres (rayon de l'hexagone)
 local POND = { x = 13, z = -11, r = 5 } -- étang (mètres)
 local PLAZA = 7 -- place centrale dégagée (mètres)
 local MODELS = { "fountain", "lamp", "tree_oak", "tree_pine", "tree_fat", "tree_autumn", "tree_pine_tall", "rock_large",
-	"rock_tall", "bush", "bush_large", "flower_red", "campfire", "tent", "log", "crystal", "stump", "mushroom_red" }
+	"rock_tall", "bush", "bush_large", "flower_red", "campfire", "tent", "log", "crystal", "stump", "mushroom_red",
+	-- armes : aperçu des skins d'armes dans le casier
+	"gun_aiguille", "gun_bullpup", "gun_eventail", "gun_faucheuse", "gun_lancier", "gun_orage", "gun_refracteur",
+	"gun_ruche", "gun_strate", "gun_tonnerre", "gun_vigie" }
 
 local LobbyWorld = {}
 

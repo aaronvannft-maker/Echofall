@@ -126,6 +126,31 @@ function Cases.odds(kind: string): { { any } }
 	return out
 end
 
+-- chances d'un objet tiré dans une caisse : sa catégorie et cet objet précis (entre 0 et 1), comme le web
+function Cases.chance(kind: string, item: Item): (number, number)
+	for _, P in Cases.pools(kind) do
+		for _, it in P.items do
+			if it.kind == item.kind and it.id == item.id then
+				return P.p / 100, P.p / 100 / #P.items
+			end
+		end
+	end
+	return 1, 1
+end
+
+-- nom affiché d'un objet de caisse
+function Cases.itemName(item: Item): string
+	if item.kind == "ws" then
+		local w = WS_BY_ID[item.id]
+		return if w then Cases.wskinName(w) else "?"
+	elseif item.kind == "knife" then
+		local k = KN_BY_ID[item.id]
+		return if k then Cases.knifeName(k) else "?"
+	end
+	local s = SK_BY_ID[item.id]
+	return if s then s.name else "?"
+end
+
 -- tirage : la catégorie selon les chances, puis un objet de cette catégorie (rnd : () -> [0, 1[)
 function Cases.roll(kind: string, rnd: (() -> number)?): Item
 	local R = rnd or math.random

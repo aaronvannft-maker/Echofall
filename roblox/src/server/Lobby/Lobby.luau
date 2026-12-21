@@ -5,6 +5,8 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local LobbyWorld = require(script.Parent.LobbyWorld) :: any
 local PartyService = require(script.Parent.PartyService)
+local LockerService = require(script.Parent.LockerService) :: any
+local Guns = require(script.Parent.Parent.Combat.Guns) :: any
 
 local FALL_Y = -60 -- studs : en dessous, on est tombé de l'île
 
@@ -12,6 +14,7 @@ local Lobby = {}
 
 function Lobby.init()
 	local spawns: { CFrame } = LobbyWorld.build()
+	Guns.build() -- modèles d'armes pour l'aperçu des skins dans le casier
 	local function spawnAt(): CFrame
 		return spawns[math.random(1, #spawns)]
 	end
@@ -35,6 +38,7 @@ function Lobby.init()
 	end
 
 	PartyService.init()
+	LockerService.init()
 	Players.PlayerAdded:Connect(spawn)
 	for _, p in Players:GetPlayers() do
 		task.spawn(spawn, p)

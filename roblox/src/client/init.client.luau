@@ -14,4 +14,5 @@ if role == "match" then
 	require(script.Match).init()
 else
 	require(script.Lobby.PartyGui).init()
+	require(script.Lobby.Locker).init()
 end
