@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Effects = require(script.Effects)
+local Orbit = require(game:GetService("ReplicatedStorage").Shared.Visual.Orbit)
 
 local Aura = {}
 local FAR = 300 -- studs
@@ -43,10 +44,22 @@ local function add(m: Instance)
 	folder.Name = "Aura_" .. m.Name
 	folder.Parent = workspace
 	local color = m:GetAttribute("AuraColor")
-	live[m] = {
-		folder = folder,
-		fx = Effects.build(folder, if typeof(color) == "Color3" then color else Color3.new(1, 1, 1), math.clamp(tier, 1, 5), m:GetAttribute("AuraFx"), lowQuality()),
-	}
+	local fx = Effects.build(folder, if typeof(color) == "Color3" then color else Color3.new(1, 1, 1), math.clamp(tier, 1, 5), m:GetAttribute("AuraFx"), lowQuality())
+	-- couteau « Légende » : ses éléments tournent autour du héros, en plus de l'aura
+	local legend = m:GetAttribute("Legend")
+	if Orbit.has(legend) then
+		local orbit = Orbit.build(folder, legend, not lowQuality())
+		local step, destroy = fx.step, fx.destroy
+		fx.step = function(t, dt, cf)
+			step(t, dt, cf)
+			orbit.step(t, cf * CFrame.new(0, 0.5, 0), 3.2)
+		end
+		fx.destroy = function()
+			orbit.destroy()
+			destroy()
+		end
+	end
+	live[m] = { folder = folder, fx = fx }
 end
 
 function Aura.init()

@@ -149,6 +149,7 @@ function Cosmetic.aura(model: Model, cos)
 	model:SetAttribute("Aura", tier)
 	model:SetAttribute("AuraColor", color)
 	model:SetAttribute("AuraFx", if sk then sk.fx else nil)
+	model:SetAttribute("Legend", if cos.knife then cos.knife.legend else nil)
 	CollectionService:AddTag(model, "Aura")
 end
 

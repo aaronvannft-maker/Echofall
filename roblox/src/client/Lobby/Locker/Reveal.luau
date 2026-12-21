@@ -227,8 +227,8 @@ function Reveal.play(gui: ScreenGui, r, done: (() -> ())?)
 		end
 	end
 
-	-- couteau « Légende » : la bande défile, puis l'écran plonge dans la cinématique 3D
-	local legend = r.legend ~= nil and Cinematic.has(r)
+	-- couteau « Légende » ou ultra : la bande défile, puis l'écran plonge dans la cinématique 3D
+	local legend = Cinematic.has(r)
 	-- 1. la bande : objets au hasard de la caisse, l'objet tiré à la place WIN_AT
 	local pool = Cases.pool(r.caseKind)
 	local strip = Instance.new("Frame")

@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Cases = require(ReplicatedStorage.Shared.Logic.Cases)
 local Knife = require(ReplicatedStorage.Shared.Visual.Knife)
 local Finish = require(ReplicatedStorage.Shared.Visual.Finish)
+local Orbit = require(ReplicatedStorage.Shared.Visual.Orbit)
 
 local Showcase = {}
 
@@ -92,6 +93,12 @@ function Showcase.view(parent: GuiObject, item, speed: number?): (ViewportFrame,
 	local dist = r / math.tan(math.rad(cam.FieldOfView / 2)) * 1.05
 	cam.CFrame = CFrame.lookAt(Vector3.new(0, r * 0.25, dist), Vector3.zero)
 	local tilt = if item.kind == "skin" then CFrame.identity else CFrame.Angles(0, math.pi / 2, 0)
+	-- couteau « Légende » : ses éléments tournent autour de lui, et la caméra recule pour les montrer
+	local k = item.kind == "knife" and Cases.knifeById(item.id)
+	local orbit = if k and Orbit.has(k.legend) then Orbit.build(vp, k.legend, false) else nil
+	if orbit then
+		cam.CFrame = CFrame.lookAt(Vector3.new(0, r * 0.4, dist * 1.5), Vector3.zero)
+	end
 	local t = 0
 	local conn
 	conn = RunService.RenderStepped:Connect(function(dt)
@@ -101,6 +108,9 @@ function Showcase.view(parent: GuiObject, item, speed: number?): (ViewportFrame,
 		end
 		t += dt * (speed or 0.25) * math.pi * 2
 		model:PivotTo(CFrame.Angles(0, t, 0) * tilt * offset)
+		if orbit then
+			orbit.step(t / ((speed or 0.25) * math.pi * 2), CFrame.identity, r * 1.15)
+		end
 	end)
 	return vp, function()
 		conn:Disconnect()
