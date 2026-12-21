@@ -12,6 +12,7 @@ local lualib = require(Shared.Gen.lualib_bundle)
 local W = require(Shared.Gen.world)
 local Config = require(Shared.Gen.config)
 local Scale = require(Shared.World.Scale)
+local WarnFx = require(script.Parent.World.WarnFx)
 local Builder = require(script.Parent.World.Builder)
 
 local S = Scale.S
@@ -96,6 +97,11 @@ function Match.start()
 			if h.state == "warn" and not m.warned[h.i] then
 				m.warned[h.i] = true
 				if model then
+					model:SetAttribute("warnAt", m.start + h.warnAt)
+					model:SetAttribute("fallAt", m.start + h.fallAt)
+					model:SetAttribute("cx", h.cx)
+					model:SetAttribute("cz", h.cz)
+					WarnFx.build(world, h, model)
 					model:SetAttribute("warn", true)
 				end
 			elseif (h.state == "fall" or h.state == "gone") and not m.dropped[h.i] then

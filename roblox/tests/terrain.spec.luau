@@ -85,7 +85,7 @@ return function(T)
 					filled = (ch.y0 + j - 1) * V + mid[j][9] * V
 				end
 			end
-			top = c ~= nil and math.abs(filled - c.top * S) < V
+			top = c ~= nil and math.abs(filled - (c.top * S - Scale.LIFT)) < 0.01
 			T.ok(dimsOk, label .. " : dimensions du bloc")
 			T.ok(matsOk, label .. " : matériaux connus")
 			T.ok(occOk, label .. " : occupation cohérente")

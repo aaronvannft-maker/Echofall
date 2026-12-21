@@ -292,6 +292,11 @@ function Builder:dropHex(i: number)
 	if cols then
 		cols:Destroy()
 	end
+	-- l'alerte s'arrête quand le secteur tombe (rideau, fissures et poussière retirés)
+	local fx = m:FindFirstChild("WarnFx")
+	if fx then
+		fx:Destroy()
+	end
 	for _, d in m.Decor:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.CanCollide = false

@@ -10,7 +10,7 @@ local W = require("../Gen/world")
 local C = require("../Gen/config")
 local Scale = require("./Scale")
 
-local S, V = Scale.S, Scale.VOXEL
+local S, V, LIFT = Scale.S, Scale.VOXEL, Scale.LIFT
 
 local TerrainGrid = {}
 TerrainGrid.__index = TerrainGrid
@@ -219,8 +219,9 @@ function TerrainGrid:chunk(ix0: number, iz0: number, nx: number, nz: number)
 		for k = 1, nz do
 			local c = cols[i][k]
 			if c then
-				local B, T = c.bottom * S, c.top * S
-				local L = if c.liquid then c.liquidTop * S else nil
+				-- hauteurs écrites un demi-voxel plus bas : la surface lissée retombe sur le relief web
+				local B, T = c.bottom * S - LIFT, c.top * S - LIFT
+				local L = if c.liquid then c.liquidTop * S - LIFT else nil
 				for j = 1, ny do
 					local v0 = (y0 + j - 1) * V
 					local v1 = v0 + V

@@ -1,6 +1,6 @@
 // Calcule avec le code web des résultats de référence (caisses, ELO, niveaux, défis, XP de fin de manche)
 // que les tests Lune comparent au portage Luau. Usage : node roblox/tools/export-fixtures.mjs
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -82,6 +82,26 @@ for (const [seed, opts] of [[12345, { map: 'archipel' }], [987654321, { map: CF.
     solid: w.parts.reduce((a, p) => a + p.solid.length, 0), glow: w.parts.reduce((a, p) => a + p.glow.length, 0),
     samples,
   });
+}
+// fissures d'un secteur condamné : le code de buildCracks (src/game.js) exécuté tel quel avec un faux THREE
+{
+  const src = readFileSync(join(root, 'src/game.js'), 'utf8');
+  const a = src.indexOf('  buildCracks(h) {'), b = src.indexOf('\n  hexDust(h, n) {');
+  const body = src.slice(a, b).trim().replace(/^buildCracks\(h\) \{/, '').replace(/\}$/, '');
+  const THREE = {
+    BufferGeometry: class { constructor() { this.attr = {}; } setAttribute(k, v) { this.attr[k] = v; } setIndex() {} },
+    Float32BufferAttribute: class { constructor(arr) { this.array = arr; } },
+    ShaderMaterial: class {}, Color: class {}, AdditiveBlending: 2,
+    Mesh: class { constructor(g) { this.geometry = g; } },
+  };
+  const fn = new Function('h', 'THREE', 'HEX_R', body);
+  fx.cracks = [];
+  for (const h of [{ i: 0, cx: 0, cz: 0 }, { i: 5, cx: 120, cz: -40 }, { i: 23, cx: -300, cz: 210 }]) {
+    const hh = { ...h, group: { add() {} } };
+    fn.call({ world: { terrainH: () => 0 }, pal: { warn: '#ff5a5a' } }, hh, THREE, CF.HEX_R);
+    const gv = hh.cracks.geometry.attr.gv.array;
+    fx.cracks.push({ h, points: gv.length / 2, gSum: r3(gv.reduce((s, g) => s + g, 0) / 2), pts: hh.crackPts.map(([x, z]) => [r3(x), r3(z)]) });
+  }
 }
 writeFileSync(join(root, 'roblox', 'tests', 'fixtures.json'), JSON.stringify(fx));
 console.log('fixtures :', Object.keys(fx).join(', '));
