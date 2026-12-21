@@ -1,7 +1,8 @@
 // Client de jeu : rendu, joueur local, armes, objets, interpolation réseau
 import { Post } from './post.js';
 import { buildViewmodel, VM_REST, VM_ADS } from './gear.js';
-import { knifeViewmodel, animKnifeVM, INSPECT_T } from './knives.js';
+import { knifeViewmodel, animKnifeVM, INSPECT_T, makeKnife } from './knives.js';
+import { wskinById, knifeById } from './cosmetics.js';
 import * as THREE from 'three';
 import { World, makeSchedule, shipPath, shipPos, otRadius, TIDE_H, TIDE_R } from './world.js';
 import { makeBody, stepBody, startGrapple } from './physics.js';
@@ -24,6 +25,19 @@ import { VEH, newVehicle, stepVehicle, makeVehicleMesh, poseVehicleMesh, seatPos
 
 const v3 = new THREE.Vector3();
 const KILL_TXT = { veh: 'a été renversé', lava: 'a fondu dans la lave', void: 'est tombé dans le Vide', storm: 'a été dévoré par le Vide', leave: 'a quitté la partie', fade: "— son Écho s'est dissipé", disperse: 'a dispersé l’Écho de' };
+
+// Objet tenu par un autre joueur : son arme (avec le skin qu'il a équipé pour elle) ou, à mains nues, son couteau.
+function heldMesh(a) {
+  const key = WEAPON_IDS[a.w];
+  if (a.w > 0) {
+    const sk = (a.ws || []).map(wskinById).find((s) => s && s.w === key);
+    const m = makeWeaponMesh(key, a.r, sk ? sk.f : null); if (!m.userData.len) m.scale.setScalar(1.3);
+    return m;
+  }
+  if (!a.kn || !knifeById(a.kn)) return null;
+  const k = makeKnife(a.kn); k.rotation.x = -Math.PI / 2; // lame vers l'avant, tranchant vers le bas
+  return k;
+}
 
 export class Game {
   constructor(app, start, sharedWorld) {
@@ -1470,12 +1484,9 @@ export class Game {
         a.animAcc = 0;
       }
       if (isEcho) g.position.y += Math.sin(now * 2 + a.id) * 0.15;
-      // arme
-      const wk = WEAPON_IDS[a.w] + ':' + a.r;
-      if (a.wkey !== wk) {
-        a.wkey = wk; av.hold.clear();
-        if (a.w > 0 && !isEcho) { const m = makeWeaponMesh(WEAPON_IDS[a.w], a.r); if (!m.userData.len) m.scale.setScalar(1.3); av.hold.add(m); }
-      }
+      // arme en main, avec le skin équipé par ce joueur ; à mains nues, son couteau s'il en a un
+      const wk = WEAPON_IDS[a.w] + ':' + a.r + ':' + (isEcho ? 1 : 0);
+      if (a.wkey !== wk) { a.wkey = wk; av.hold.clear(); const m = isEcho ? null : heldMesh(a); if (m) av.hold.add(m); }
       // câble d'ancre
       if (a.gp) {
         if (!a.line) { a.line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#9ff6ff' })); a.line.frustumCulled = false; this.scene.add(a.line); }

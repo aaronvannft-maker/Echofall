@@ -354,7 +354,11 @@ class App {
     this.ui.loading('Partie classée trouvée ! Connexion…');
     setTimeout(() => this.joinRoom(code, { party, found: true }), this.isHost ? 500 : 0);
   }
-  lookMsg() { return { skin: this.settings.skin | 0, glider: this.settings.glider | 0, title: this.progress.titleName(), level: this.progress.level, elo: this.progress.p.ranked.elo }; }
+  // apparence envoyée aux autres joueurs : perso, planeur, titre, skins d'armes équipés (ws) et couteau (kn)
+  lookMsg() {
+    const PR = this.progress, ws = WEAPON_KEYS.map((k) => PR.wsFor(k)).filter(Boolean).map((s) => s.id);
+    return { skin: this.settings.skin | 0, glider: this.settings.glider | 0, title: PR.titleName(), level: PR.level, elo: PR.p.ranked.elo, ws, kn: PR.knife ? PR.knife.id : 0 };
+  }
   // ---------- Vitrine 3D (salon, casier) ----------
   updateShowcase() {
     if (!this.showcase) return;
@@ -363,14 +367,14 @@ class App {
     if (cur === 'shop') {
       const sk = this.ui.shTab === 'skins' && this.ui.shSel != null ? this.ui.shSel : this.settings.skin | 0;
       this.showcase.gliderPreview = false;
-      this.showcase.setPlayers([{ key: 'me', skin: sk, glider: this.settings.glider | 0, color: this.settings.color, name: this.settings.name, ready: false }]);
+      this.showcase.setPlayers([{ key: 'me', skin: sk, glider: this.settings.glider | 0, kn: this.progress.knife ? this.progress.knife.id : 0, color: this.settings.color, name: this.settings.name, ready: false }]);
     } else if (cur === 'locker') {
       const tab = this.ui.lkTab || 'skin';
       this.showcase.gliderPreview = tab === 'glider';
       this.showcase.setPlayers([{ key: 'me', skin: tab === 'skin' ? this.ui.lkSel ?? (this.settings.skin | 0) : this.settings.skin | 0, glider: tab === 'glider' ? this.ui.lkSel | 0 : this.settings.glider | 0, color: this.settings.color, name: this.settings.name, ready: false }]);
     } else if (cur === 'lobby' && this.lobby) {
       const ps = this.lobby.players.slice().sort((a, b) => (b.cid === this.myCid) - (a.cid === this.myCid));
-      this.showcase.setPlayers(ps.map((p) => ({ key: 'p' + p.cid, skin: p.skin | 0, color: p.color, ready: p.ready, name: p.name, sub: `Niv. ${p.level || 1} · ${p.title || 'Voyageur'}`, host: p.host, me: p.cid === this.myCid, showReady: true, glider: p.glider | 0 })));
+      this.showcase.setPlayers(ps.map((p) => ({ key: 'p' + p.cid, skin: p.skin | 0, color: p.color, ready: p.ready, name: p.name, sub: `Niv. ${p.level || 1} · ${p.title || 'Voyageur'}`, host: p.host, me: p.cid === this.myCid, showReady: true, glider: p.glider | 0, kn: p.kn | 0 })));
     }
   }
   // vignette d'un skin (rendue hors écran, une ou deux par image pour ne pas bloquer)

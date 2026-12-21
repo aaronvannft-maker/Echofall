@@ -27,6 +27,13 @@ const bv = (k, l) => { const A = BOT[k], i = Math.max(0, Math.min(A.length - 2, 
 // 1500 (Diamant) ≈ 2,7, 1800 (ECHOMASTER) ≈ 3,4, 2100 et plus = Maître (4)
 export const eloLvl = (e) => Math.max(0.6, Math.min(4, e < 1592 ? 0.8 + (e - 800) / 360 : 3 + (e - 1592) / 500));
 // cote de référence des bots d'une partie classée : la moyenne des joueurs, tirée vers le meilleur d'entre eux
+// Quelques bots arborent des skins d'armes ou un couteau. Tirage séparé (hachage de l'id) : la suite aléatoire
+// du match (butin, coffres…) ne change pas. Un id qui ne correspond à aucun objet ne s'affiche pas.
+function botCosmetics(b, seed) {
+  const h = (k) => { let n = Math.imul((b.id + 1) * 374761393 + seed * 668265263 + k * 2246822519, 1) ^ 0x5bd1e995; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  b.ws = h(1) < 0.3 ? [1 + ((h(2) * 50) | 0), 1 + ((h(3) * 50) | 0)] : [];
+  b.kn = h(4) < 0.12 ? 1 + ((h(5) * 60) | 0) : 0;
+}
 export const botBaseElo = (elos) => { if (!elos.length) return 1000; const avg = elos.reduce((a, b) => a + b, 0) / elos.length; return Math.round(avg * 0.65 + Math.max(...elos) * 0.35); };
 const PREF = { fists: 1.5, aiguille: 18, tonnerre: 16, ruche: 12, eventail: 7, refracteur: 14, faucheuse: 22, vigie: 50, strate: 28, bullpup: 26, lancier: 70, orage: 30 };
 const WEAPON_WEIGHTS = { aiguille: 22, tonnerre: 11, ruche: 19, strate: 15, bullpup: 10, faucheuse: 9, eventail: 15, vigie: 8, lancier: 7, refracteur: 11 };
@@ -150,11 +157,13 @@ export class Server {
     if (typeof m.title === 'string') c.title = m.title.replace(/[<>]/g, '').slice(0, 28);
     if (Number.isFinite(m.level)) c.level = clamp(m.level | 0, 1, 999);
     if (Number.isFinite(m.elo)) c.elo = clamp(Math.round(m.elo), 100, 4000);
+    if (Array.isArray(m.ws)) c.ws = m.ws.filter(Number.isFinite).slice(0, 16).map((x) => clamp(x | 0, 0, 999));
+    if (Number.isFinite(m.kn)) c.kn = clamp(m.kn | 0, 0, 999);
   }
   // cote ELO moyenne des joueurs du salon (matchmaking et niveau des bots en classé)
   avgElo() { const l = [...this.clients.values()].filter((c) => c.joined); return l.length ? Math.round(l.reduce((a, c) => a + (c.elo || 1000), 0) / l.length) : 1000; }
   sendLobby() {
-    const players = [...this.clients.values()].filter((c) => c.joined).map((c) => ({ cid: c.cid, name: c.name, color: c.color, skin: c.skin, glider: c.glider | 0, title: c.title, level: c.level, ready: c.ready, host: c.cid === this.hostCid }));
+    const players = [...this.clients.values()].filter((c) => c.joined).map((c) => ({ cid: c.cid, name: c.name, color: c.color, skin: c.skin, glider: c.glider | 0, kn: c.kn | 0, title: c.title, level: c.level, ready: c.ready, host: c.cid === this.hostCid }));
     const cd = this.countdownAt ? Math.max(0, (this.countdownAt - performance.now()) / 1000) : null;
     const mm = this.mm ? { size: this.mm.size, left: Math.max(0, (this.mm.until - performance.now()) / 1000) } : null;
     this.broadcast({ t: 'lobby', players, settings: this.settings, code: this.code, cd, mm });
@@ -216,12 +225,13 @@ export class Server {
     this.lootId = 1; this.shardId = 1; this.relicN = 0; this.stormAcc = 0;
     const humans = [...this.clients.values()].filter((c) => c.joined);
     const list = []; let id = 1;
-    for (const c of humans) { const a = this.newActor(id++, c.name, c.color, false); a.cid = c.cid; a.skin = c.skin; a.glider = c.glider | 0; a.title = c.title; a.level = c.level; a.elo = c.elo || 1000; c.actor = a.id; list.push(a); }
+    for (const c of humans) { const a = this.newActor(id++, c.name, c.color, false); a.cid = c.cid; a.skin = c.skin; a.glider = c.glider | 0; a.ws = c.ws || []; a.kn = c.kn | 0; a.title = c.title; a.level = c.level; a.elo = c.elo || 1000; c.actor = a.id; list.push(a); }
     const avg = botBaseElo(humans.map((c) => c.elo || 1000));
     const total = G === 'arena' ? Math.max(2 * S.aSize, humans.length) : G === 'sandbox' ? humans.length + (S.sbBots ? S.sbCount : 0) : G === 'ranked' ? Math.max(30, humans.length) : Math.max(S.fill, humans.length);
     const names = this.rng.shuffle(BOT_NAMES.slice());
     for (let k = humans.length; k < total; k++) {
       const b = this.newActor(id++, names[k % names.length], this.rng.int(0, PLAYER_COLORS.length - 1), true); b.skin = this.rng.int(0, 999); b.glider = this.rng.int(0, 99);
+      botCosmetics(b, this.seed);
       // classé : chaque bot a une cote proche de celle des joueurs (plus elle est haute, plus il est fort)
       if (this.ranked) { b.elo = Math.round(avg + this.rng.range(-140, 140) * this.rng.range(0.4, 1)); b.lvl = eloLvl(b.elo); }
       list.push(b);
@@ -247,7 +257,7 @@ export class Server {
     this.evKinds = this.rng.shuffle(MAPS[this.map].events.slice());
     this.evNext = G === 'arena' ? Infinity : AN === 'chaos' ? (G === 'sandbox' ? 15 : 50 * this.speed) : (G === 'sandbox' ? 45 : 100 * this.speed);
     if (G === 'arena') { this.arena = { round: 0, score: [0, 0, 0], need: Math.ceil(S.rounds / 2), max: S.rounds, liveAt: 0, nextAt: 0, endAt: 0 }; this.startRound(); }
-    this.actorInfo = list.map((a) => ({ id: a.id, name: a.name, color: a.color, team: a.team, bot: a.bot, skin: a.skin | 0, glider: a.glider | 0, title: a.title || '', level: a.level || 0, elo: this.ranked ? a.elo || 1000 : 0 }));
+    this.actorInfo = list.map((a) => ({ id: a.id, name: a.name, color: a.color, team: a.team, bot: a.bot, skin: a.skin | 0, glider: a.glider | 0, title: a.title || '', level: a.level || 0, elo: this.ranked ? a.elo || 1000 : 0, ws: a.ws || [], kn: a.kn | 0 }));
     for (const c of humans) { c.ready = false; c.loaded = c.cid === this.hostCid; c.startTries = 0; this.sendStart(c); }
   }
   // Équipes : les amis venus ensemble restent groupés, puis les bots complètent les équipes incomplètes

@@ -5,6 +5,7 @@ import { makeGunModel } from './assets.js';
 import { makeKnife, poseKnife, DRAW_T } from './knives.js';
 import { staticGeo, hasModel } from './assets.js';
 import { PLAYER_COLORS } from './config.js';
+import { knifeById } from './cosmetics.js';
 import { esc } from './util.js';
 import { makePatchGrass, makeWaterMaterial, makeWaterfall, makeFireflies, makeLightShafts, FALL_MAT } from './nature.js';
 const PROP_Y = 1.0; // hauteur de l'objet présenté dans la vitrine (casier, boutique)
@@ -115,6 +116,11 @@ export class Showcase {
       if (s.fresh) { s.av.group.position.set(x, 0, z); s.fresh = false; }
       if (e.ready && !s.ready && s.av.emote) s.av.emote('emote-yes');
       s.ready = e.ready;
+      // couteau du joueur en main (avec les effets animés de sa finition)
+      if (s.kn !== (e.kn | 0)) {
+        s.kn = e.kn | 0; s.av.hold.clear();
+        if (knifeById(s.kn)) { const k = makeKnife(s.kn); k.rotation.x = -Math.PI / 2; s.av.hold.add(k); }
+      }
       s.tag.className = 'sc-tag' + (e.me ? ' me' : '') + (e.ready ? ' rdy' : '') + (i > 4 ? ' far' : '');
       s.tag.innerHTML = `<b>${e.host ? '👑 ' : ''}${esc(e.name)}</b>${e.sub ? `<small>${esc(e.sub)}</small>` : ''}${e.showReady ? `<i>${e.ready ? '✓ PRÊT' : '…'}</i>` : ''}`;
       s.tag.style.setProperty('--c', PLAYER_COLORS[e.color] || '#fff');
