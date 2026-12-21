@@ -104,7 +104,7 @@ function Weapons.fire(a, key: string, origin: Vector3, dir: Vector3, hits: { any
 			break
 		end
 		local v = Actors.get(tonumber(h.id) or -1)
-		if not v or v == a or v.st ~= "alive" or v.team == a.team or not v.root then
+		if not v or v == a or (v.st ~= "alive" and v.st ~= "echo") or v.team == a.team or not v.root then
 			continue
 		end
 		local at = if typeof(h.at) == "Vector3" then h.at else v.root.Position

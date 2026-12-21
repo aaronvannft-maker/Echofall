@@ -17,6 +17,7 @@ local Shooter = require(script.Shooter)
 local Interact = require(script.Interact)
 local DropClient = require(script.DropClient)
 local Camera = require(script.Camera)
+local EchoClient = require(script.EchoClient)
 local Crosshair = require(script.Hud.Crosshair)
 local Vitals = require(script.Hud.Vitals)
 local Loadout = require(script.Hud.Loadout)
@@ -62,6 +63,9 @@ local function phaseText(): (string?, string?)
 	elseif phase == "countdown" then
 		local left = math.ceil((ReplicatedStorage:GetAttribute("MatchStart") or 0) - workspace:GetServerTimeNow())
 		return Lang.t("countdown", math.max(left, 0)), nil
+	elseif EchoClient.active() then
+		local left, got = EchoClient.status()
+		return Lang.t("echo_title", math.ceil(left)), Lang.t("echo_shards", got, Config.ECHO.shards)
 	elseif mode == "ship" then
 		return Lang.t("ship"), Lang.t("jump_hint")
 	elseif mode == "fall" then
@@ -81,6 +85,7 @@ end
 local function wireCombat()
 	State.init()
 	Fx.init()
+	EchoClient.init()
 	Shooter.init()
 	Interact.init()
 	Shooter.onToast(function(key)
@@ -98,7 +103,7 @@ local function wireCombat()
 	end)
 	Net.event("Hurt").OnClientEvent:Connect(function(h)
 		if type(h) == "table" then
-			Crosshair.hurt(tonumber(h.from))
+			Crosshair.hurt(if typeof(h.from) == "Vector3" then h.from else nil)
 		end
 	end)
 	Net.event("Got").OnClientEvent:Connect(function(g)
@@ -119,7 +124,9 @@ local function wireCombat()
 		e.mine = e.k == me and e.v ~= me
 		e.me = e.v == me
 		Feed.kill(e)
-		if e.me and not dead then
+		if e.me and e.echo then
+			Feed.toast(Lang.t("echo_start"), Color3.fromHex("#c06cff"))
+		elseif e.me and not dead then
 			dead = true
 			EndScreen.eliminated((e.left or 0) + 1, ReplicatedStorage:GetAttribute("Total"))
 			-- on suit un coéquipier en vie, sinon celui qui nous a éliminé
@@ -161,14 +168,15 @@ function Match.init()
 	local view = ""
 	RunService:BindToRenderStep("EchofallMatch", Enum.RenderPriority.Camera.Value + 1, function(dt)
 		local mode = DropClient.mode()
-		local fighting = ready and alive() and mode == nil and ReplicatedStorage:GetAttribute("Phase") ~= "ending"
+		local echo = EchoClient.active()
+		local fighting = ready and alive() and mode == nil and not echo and ReplicatedStorage:GetAttribute("Phase") ~= "ending"
 		Shooter.enabled = fighting
 		Interact.enabled = fighting
 		if not fighting then
 			Shooter.ads = false
 		end
 		-- mode de caméra
-		local want = if dead then "spectate" elseif mode == "fall" or mode == "glide" then "third" elseif mode == "ship" then "ship" else "first"
+		local want = if dead then "spectate" elseif mode == "fall" or mode == "glide" or echo then "third" elseif mode == "ship" then "ship" else "first"
 		if want ~= view then
 			view = want
 			if want ~= "ship" and want ~= "spectate" then

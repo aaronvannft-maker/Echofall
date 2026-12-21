@@ -135,6 +135,42 @@ local ok, err = pcall(function()
 	task.wait(0.2)
 	Items.open(A, 1, false)
 	out.lootAfterCrate = select(1, LootService.count())
+
+	-- Écho : D tombe à 0 PV → devient un Écho (3 éclats), ramasse ses éclats → revient à 50 PV
+	local Echo = require(Server.Combat.Echo)
+	Echo.init(world, workspace:GetServerTimeNow(), 1e9)
+	local D = Actors.new("Fantome", 4, true, nil)
+	Actors.attach(D, rig("D", Vector3.new(-30, 3, 0)))
+	task.wait(0.3)
+	D.inv.items.kit = 2
+	Damage.apply(D, 150, A, "strate", false, D.root.Position)
+	out.echoState = D.st
+	out.echoAttr = D.model:GetAttribute("Echo") ~= nil
+	out.echoShards = #Echo.shardsOf(D)
+	out.echoDropped = D.inv.items.kit
+	out.echoKills = A.kills
+	out.aliveWithEcho = Damage.aliveCount()
+	for _, part in Echo.shardsOf(D) do
+		D.root.Anchored = true
+		D.model:PivotTo(CFrame.new(part.Position))
+		task.wait(0.1)
+	end
+	task.wait(0.2)
+	out.revived = { st = D.st, hp = D.hum.Health, echo = D.model:GetAttribute("Echo") }
+	-- second Écho impossible : mort définitive
+	Damage.apply(D, 150, A, "strate", false, D.root.Position)
+	task.wait(0.3)
+	out.secondDeath = D.st
+	-- un Écho touché perd ses 40 PV d'Écho puis est dispersé
+	local F = Actors.new("Fantome2", 5, true, nil)
+	Actors.attach(F, rig("F", Vector3.new(-50, 3, 0)))
+	task.wait(0.3)
+	Damage.apply(F, 150, A, "strate", false)
+	Damage.apply(F, 25, A, "strate", false)
+	out.echoHp = F.echoHp
+	Damage.apply(F, 25, A, "strate", false)
+	task.wait(0.3)
+	out.dispersed = F.st
 end)
 out.ok, out.err = ok, if ok then nil else tostring(err)
 print("[combat]", ok, err)

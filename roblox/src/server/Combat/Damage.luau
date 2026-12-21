@@ -8,6 +8,7 @@ local Inventory = require(ReplicatedStorage.Shared.Logic.Inventory)
 local Scale = require(ReplicatedStorage.Shared.World.Scale)
 local Actors = require(script.Parent.Actors)
 local LootService = require(script.Parent.LootService)
+local Echo = require(script.Parent.Echo)
 local Remotes = require(script.Parent.Parent.Remotes)
 
 local S = Scale.S
@@ -23,7 +24,7 @@ local armed = false -- la victoire n'est surveillée qu'une fois le combat lanc�
 function Damage.teamsAlive(): { [number]: number }
 	local t = {}
 	for _, a in Actors.all() do
-		if a.st == "alive" then
+		if a.st == "alive" or a.st == "echo" then
 			t[a.team] = (t[a.team] or 0) + 1
 		end
 	end
@@ -33,20 +34,47 @@ end
 function Damage.aliveCount(): number
 	local n = 0
 	for _, a in Actors.all() do
-		if a.st == "alive" then
+		if a.st == "alive" or a.st == "echo" then
 			n += 1
 		end
 	end
 	return n
 end
 
+local function credit(killer)
+	killer.kills += 1
+	if killer.model then
+		killer.model:SetAttribute("Kills", killer.kills)
+	end
+end
+
+-- Première élimination : le combattant devient un Écho (l'élimination est comptée tout de suite)
+local function knock(v, att, w: string, head: boolean?)
+	if att and att ~= v then
+		credit(att)
+	end
+	feedRemote:FireAllClients({
+		k = if att and att ~= v then att.name else nil,
+		v = v.name,
+		vt = v.team,
+		w = w,
+		head = head == true,
+		echo = true,
+		left = Damage.aliveCount(),
+	})
+	Echo.start(v)
+end
+
 -- Inflige amt à v. att : combattant responsable (nil : le monde). Rend les dégâts réellement pris.
 function Damage.apply(v, amt: number, att, w: string, head: boolean?, at: Vector3?): number
-	if ended or v.st ~= "alive" or not v.hum or amt <= 0 then
+	if ended or (v.st ~= "alive" and v.st ~= "echo") or not v.hum or amt <= 0 then
 		return 0
 	end
 	if att and att ~= v and att.team == v.team then
 		return 0
+	end
+	if v.st == "echo" then
+		return Echo.hit(v, amt, att, head, at)
 	end
 	local hadShield = v.sh > 0
 	v.lastWeapon = w
@@ -65,6 +93,10 @@ function Damage.apply(v, amt: number, att, w: string, head: boolean?, at: Vector
 	if v.player and att and att.root then
 		hurtRemote:FireClient(v.player, { from = att.root.Position, amt = took })
 	end
+	if kill and Echo.can(v, w) then
+		knock(v, att, w, head)
+		return took
+	end
 	v.hum.Health = hp
 	if kill then
 		Actors.die(v)
@@ -80,11 +112,12 @@ local function onDeath(a)
 	a.st = "dead"
 	a.place = Damage.aliveCount() + 1
 	local killer = if a.lastAtk and os.clock() - a.lastAtkT < 8 then Actors.get(a.lastAtk) else nil
-	if killer and killer ~= a then
-		killer.kills += 1
-		if killer.model then
-			killer.model:SetAttribute("Kills", killer.kills)
-		end
+	if a.lastWeapon == "fade" then
+		killer = nil
+	end
+	-- après un Écho, l'élimination a déjà été comptée au premier coup fatal
+	if killer and killer ~= a and not a.echoUsed then
+		credit(killer)
 	end
 	if a.model then
 		a.model:SetAttribute("Dead", true)
@@ -149,5 +182,6 @@ function Damage.ended(): boolean
 end
 
 Actors.onDied(onDeath)
+Echo.onFinal(Actors.die)
 
 return Damage

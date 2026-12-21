@@ -53,7 +53,7 @@ function Explosives.explode(kind: string, p: Vector3, dmg: number, r: number, ow
 	end
 	local rp = params()
 	for _, a in Actors.all() do
-		if a.st ~= "alive" or not a.root then
+		if (a.st ~= "alive" and a.st ~= "echo") or not a.root then
 			continue
 		end
 		local c = a.root.Position / S + Vector3.new(0, 0.3, 0)

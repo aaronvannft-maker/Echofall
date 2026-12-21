@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage.Shared.Data.Config)
 local Scale = require(ReplicatedStorage.Shared.World.Scale)
 local Actors = require(script.Parent.Combat.Actors)
 local Drop = require(script.Parent.Drop)
+local Echo = require(script.Parent.Combat.Echo)
 local Rig = require(script.Rig)
 local Brain = require(script.Brain)
 
@@ -59,6 +60,39 @@ local function fly(a, dt: number)
 	end
 end
 
+-- bot en Écho : il vole droit vers son éclat le plus proche (le ramassage est fait par Echo)
+local function echoFly(a)
+	if a.st ~= "echo" then
+		if a.echoFlight then
+			a.echoFlight.lv:Destroy()
+			a.echoFlight.att:Destroy()
+			a.echoFlight = nil
+		end
+		return
+	end
+	local f = a.echoFlight
+	if not f then
+		local att = Instance.new("Attachment")
+		att.Parent = a.root
+		local lv = Instance.new("LinearVelocity")
+		lv.Attachment0 = att
+		lv.RelativeTo = Enum.ActuatorRelativeTo.World
+		lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+		lv.MaxForce = 1e7
+		lv.Parent = a.root
+		f = { lv = lv, att = att }
+		a.echoFlight = f
+	end
+	local best, bestD = nil, math.huge
+	for _, part in Echo.shardsOf(a) do
+		local d = (part.Position - a.root.Position).Magnitude
+		if d < bestD then
+			best, bestD = part, d
+		end
+	end
+	f.lv.VectorVelocity = if best then (best.Position - a.root.Position).Unit * math.min(12 * S, bestD * 2) else Vector3.zero
+end
+
 -- crée n bots, embarqués dans le vaisseau
 function Bots.fill(world, n: number, newTeam: () -> number, start: number)
 	local names = table.clone(Config.BOT_NAMES)
@@ -102,6 +136,9 @@ function Bots.fill(world, n: number, newTeam: () -> number, start: number)
 	RunService.Heartbeat:Connect(function(dt)
 		local now = workspace:GetServerTimeNow()
 		for _, a in bots do
+			if a.st == "echo" or a.echoFlight then
+				echoFly(a)
+			end
 			if a.st ~= "alive" then
 				continue
 			end

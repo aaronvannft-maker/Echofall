@@ -24,6 +24,7 @@ local Actors = require(script.Parent.Combat.Actors)
 local Damage = require(script.Parent.Combat.Damage)
 local LootService = require(script.Parent.Combat.LootService)
 local Bots = require(script.Parent.Bots)
+local Echo = require(script.Parent.Combat.Echo)
 
 local S = Scale.S
 local VOID_Y = -120 -- en dessous (mètres), on est tombé dans le vide
@@ -163,9 +164,11 @@ function Match.start()
 	m.schedule = W.makeSchedule(world, seed, 1)
 	world:applySchedule(m.schedule)
 	CombatService.init(world, m.builder, seed, false)
+	local late = m.schedule.phases[4]
 	LootService.populate(false)
 	m.start = workspace:GetServerTimeNow() + COUNTDOWN
 	ReplicatedStorage:SetAttribute("MatchStart", m.start)
+	Echo.init(world, m.start, if late then late.warn else math.huge)
 	Drop.start(seed, m.start)
 	m.ready = true
 	setPhase("countdown")

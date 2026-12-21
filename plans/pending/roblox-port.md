@@ -141,6 +141,7 @@ Icône, vignettes, description FR/EN, publication privée finale ; l'utilisateur
 | Vaisseau et largage | fait (22/12) : vaisseau qui traverse la carte, caméra à bord, saut, chute libre et planeur avec la physique du web, éjection automatique, planeurs visibles par tous ; à jouer sur Roblox |
 | Bots | fait (22/12) : complètent jusqu'à 30 combattants, corps R15 animés, saut depuis le vaisseau, chute et planeur, ramassage (intérêt des objets), coffres, combat avec la table du web (repérage, réaction, rotation, précision, rafales, tête), soins, fuite des secteurs qui tombent ; régénération des PV coupée ; vérifié dans le moteur (tests/engine/bots.luau : ramassage et combat ; la physique ne tourne pas en session de test, la chute est à voir sur Roblox) |
 | Recherche de partie | fait (22/12) : JOUER met le groupe dans une file partagée entre serveurs du salon (MemoryStore) ; un serveur élu réunit les groupes (départ à 24 joueurs ou après 20 s d'attente, 30 maximum), les bots complètent ; bouton « RECHERCHE… 12 s », appuyer à nouveau annule ; vérifié dans le moteur (tests/engine/matchmaking.luau : deux groupes, même serveur après 22 s) |
+| Écho | fait (22/12) : première élimination → fantôme qui vole (40 s, 40 PV d'Écho), 3 éclats autour sur des secteurs sûrs, retour à 50 PV, dispersé ou éteint sinon, élimination comptée au premier coup ; bots en Écho volent vers leurs éclats ; vérifié dans le moteur |
 | 3, 6–12 | à faire |
 
 ### Traduction automatique JS → Luau (`roblox/tools/js2luau.mjs`)

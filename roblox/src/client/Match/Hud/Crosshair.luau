@@ -91,18 +91,13 @@ function Crosshair.hit(kill: boolean, head: boolean)
 	end)
 end
 
--- flèche rouge autour du viseur, tournée vers l'attaquant (attribut Actor de son personnage)
-function Crosshair.hurt(fromActor: number?)
+-- flèche rouge autour du viseur, tournée vers la position de l'attaquant (studs)
+function Crosshair.hurt(from: Vector3?)
 	local cam = workspace.CurrentCamera
 	local angle = 0
-	if fromActor then
-		for _, m in workspace:GetChildren() do
-			if m:IsA("Model") and m:GetAttribute("Actor") == fromActor and m.PrimaryPart then
-				local rel = cam.CFrame:PointToObjectSpace(m.PrimaryPart.Position)
-				angle = math.atan2(rel.X, -rel.Z)
-				break
-			end
-		end
+	if from then
+		local rel = cam.CFrame:PointToObjectSpace(from)
+		angle = math.atan2(rel.X, -rel.Z)
 	end
 	local arc = Instance.new("TextLabel")
 	arc.BackgroundTransparency = 1

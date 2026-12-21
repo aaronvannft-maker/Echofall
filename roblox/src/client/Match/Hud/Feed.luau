@@ -31,10 +31,14 @@ function Feed.kill(e)
 		text = Lang.t("feed_void", e.v)
 	elseif e.w == "storm" then
 		text = Lang.t("feed_storm", e.v)
+	elseif e.w == "fade" then
+		text = Lang.t("feed_fade", e.v)
+	elseif e.w == "disperse" then
+		text = Lang.t("feed_disperse", e.k or "?", e.v)
 	elseif not e.k or e.k == e.v then
 		text = Lang.t("feed_self", e.v)
 	else
-		text = string.format("%s  ›  %s%s  ›  %s", e.k, Lang.weapon(e.w or "fists"), if e.head then " ◎" else "", e.v)
+		text = string.format("%s  ›  %s%s  ›  %s%s", e.k, Lang.weapon(e.w or "fists"), if e.head then " ◎" else "", e.v, if e.echo then " (" .. Lang.t("echo_tag") .. ")" else "")
 	end
 	local pill = Style.text(list, text, 16, if e.mine then Style.C.gold elseif e.me then Style.C.danger else Style.C.txt)
 	pill.LayoutOrder = order
