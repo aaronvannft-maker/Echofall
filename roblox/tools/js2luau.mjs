@@ -249,7 +249,7 @@ if (errs.length) { console.error('erreurs de traduction :\n' + errs.join('\n'));
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-const head = '--!nocheck\n--!nolint\n-- Généré par roblox/tools/js2luau.mjs depuis src/%s.js : ne pas modifier à la main.\n';
+const head = '--!nocheck\n--!nolint\n--!native\n-- Généré par roblox/tools/js2luau.mjs depuis src/%s.js : ne pas modifier à la main.\n';
 for (const file of readdirSync(join(tmp, 'out'))) {
   let lua = readFileSync(join(tmp, 'out', file), 'utf8');
   lua = lua.replace(/require\("([\w.]+)"\)/g, (_, p) => `require("./${p.replace(/\./g, '/')}")`);

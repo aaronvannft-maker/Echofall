@@ -1,4 +1,5 @@
 --!nonstrict
+--!native
 -- Carte générée (World traduit du jeu web) → colonnes de voxels pour le terrain Roblox.
 -- Module pur (aucune API Roblox) : testé avec Lune. Les matériaux sont des clés texte,
 -- converties en Enum.Material par le constructeur (src/server/World/Builder.luau).

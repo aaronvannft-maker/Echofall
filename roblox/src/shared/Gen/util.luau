@@ -1,5 +1,6 @@
 --!nocheck
 --!nolint
+--!native
 -- Généré par roblox/tools/js2luau.mjs depuis src/util.js : ne pas modifier à la main.
 local __bit = require("./jsbit")
 local ____lualib = require("./lualib_bundle")
