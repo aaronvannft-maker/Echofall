@@ -27,6 +27,13 @@ function Teleport.toNewMatch(players: { Player }, data: any): boolean
 	return send(players, opts, data)
 end
 
+-- Vers le serveur de partie formé par la recherche (plusieurs groupes, même identifiant).
+function Teleport.toMatch(players: { Player }, matchId: string, data: any): boolean
+	local opts = Instance.new("TeleportOptions")
+	opts.ReservedServerId = matchId
+	return send(players, opts, data)
+end
+
 -- Vers un serveur précis (celui du groupe qu'on rejoint).
 function Teleport.toServer(players: { Player }, jobId: string, data: any): boolean
 	local opts = Instance.new("TeleportOptions")

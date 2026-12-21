@@ -9,7 +9,7 @@ local Lang = require(ReplicatedStorage.Shared.Lang)
 local Style = require(script.Parent.Parent.Ui.Style)
 
 type Member = { id: number, name: string }
-type State = { code: string, leader: number, members: { Member }, max: number }
+type State = { code: string, leader: number, members: { Member }, max: number, search: number? }
 
 local WIDTH = 340
 local me = Players.LocalPlayer
@@ -162,6 +162,23 @@ function PartyGui.init()
 		playHold.Visible = leader
 		waitLabel.Visible = not leader
 	end
+
+	-- recherche en cours : le bouton affiche le temps d'attente (appuyer à nouveau annule)
+	task.spawn(function()
+		while true do
+			local s = state
+			local search = s and s.search
+			if search then
+				local secs = math.max(0, math.floor(DateTime.now().UnixTimestampMillis / 1000 - search))
+				playBtn.Text = Lang.t("searching", secs)
+				waitLabel.Text = Lang.t("searching", secs)
+			else
+				playBtn.Text = Lang.t("play")
+				waitLabel.Text = Lang.t("wait_leader")
+			end
+			task.wait(0.5)
+		end
+	end)
 
 	inviteBtn.MouseButton1Click:Connect(function()
 		local okCan, can = pcall(function()

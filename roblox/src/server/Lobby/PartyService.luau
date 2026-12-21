@@ -15,6 +15,7 @@ local Party = require(ReplicatedStorage.Shared.Logic.Party)
 local Remotes = require(script.Parent.Parent.Remotes)
 local Role = require(script.Parent.Parent.Role)
 local Teleport = require(script.Parent.Parent.Teleport)
+local Matchmaker = require(script.Parent.Matchmaker)
 
 type Group = Party.Group
 
@@ -47,7 +48,7 @@ local function snapshot(g: Group)
 	for _, uid in g.members do
 		table.insert(members, { id = uid, name = nameOf(uid) })
 	end
-	return { code = g.code, leader = g.leader, members = members, max = Party.MAX }
+	return { code = g.code, leader = g.leader, members = members, max = Party.MAX, search = Matchmaker.since(g.code) }
 end
 
 local function push(g: Group?)
@@ -157,7 +158,19 @@ local function joinCode(p: Player, code: string, mayTeleport: boolean): (boolean
 	return false, "teleport"
 end
 
--- Le chef lance : tout le groupe part ensemble sur un nouveau serveur de partie.
+local function presentMembers(g: Group): { Player }
+	local players = {}
+	for _, uid in g.members do
+		local m = Players:GetPlayerByUserId(uid)
+		if m then
+			table.insert(players, m)
+		end
+	end
+	return players
+end
+
+-- Le chef appuie sur JOUER : le groupe entre dans la recherche de partie (ou la quitte s'il y était).
+-- La partie est formée avec d'autres groupes (Matchmaker), puis les bots complètent.
 local function play(p: Player): (boolean, string?)
 	local g = R.of[p.UserId]
 	if not g or g.leader ~= p.UserId then
@@ -166,24 +179,41 @@ local function play(p: Player): (boolean, string?)
 	if launching[g] then
 		return true, nil
 	end
+	if Matchmaker.since(g.code) then
+		Matchmaker.cancel(g.code)
+		push(g)
+		return true, nil
+	end
 	if RunService:IsStudio() then
 		return false, "studio"
 	end
-	launching[g] = true
-	local players = {}
-	for _, uid in g.members do
-		local m = Players:GetPlayerByUserId(uid)
-		if m then
-			table.insert(players, m)
-		end
+	if not Matchmaker.start(g.code, function()
+		return #g.members
+	end) then
+		return false, "teleport"
 	end
+	toastGroup(g, "t_search")
+	push(g)
+	return true, nil
+end
+
+-- Partie trouvée pour ce groupe : tous ses membres présents partent ensemble sur ce serveur de partie.
+local function launch(code: string, matchId: string)
+	local g = R.byCode[code]
+	if not g or launching[g] then
+		return
+	end
+	launching[g] = true
 	toastGroup(g, "t_launch")
-	local ok = Teleport.toNewMatch(players, {
+	local ok = Teleport.toMatch(presentMembers(g), matchId, {
 		party = { code = g.code, leader = g.leader, members = table.clone(g.members) },
 		mode = "br",
 	})
 	launching[g] = nil
-	return ok, if ok then nil else "teleport"
+	if not ok then
+		toastGroup(g, "err_teleport")
+	end
+	push(g)
 end
 
 -- ---------- actions des clients ----------
@@ -279,6 +309,8 @@ end
 
 function PartyService.init()
 	actionFn.OnServerInvoke = act
+	Matchmaker.onLaunch(launch)
+	Matchmaker.init()
 	Players.PlayerAdded:Connect(arrive)
 	Players.PlayerRemoving:Connect(depart)
 	for _, p in Players:GetPlayers() do
