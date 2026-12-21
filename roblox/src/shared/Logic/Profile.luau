@@ -11,6 +11,7 @@ local Cases = require("./Cases")
 local Ranked = require("./Ranked")
 
 local Profile = {}
+local VIP_BONUS = 1.25 -- Pass VIP (Roblox) : XP et Éclats +25 %
 Profile.__index = Profile
 
 local MAX_LVL, MAX_CASES = PD.MAX_LVL, PD.MAX_CASES
@@ -590,7 +591,7 @@ function Profile:award(m: any): any
 		coins += COINS.allDaily
 	end
 	if p.vip then
-		coins *= 2
+		coins = round(coins * VIP_BONUS)
 	end
 	p.coins += coins
 	local ranked = nil
@@ -607,8 +608,9 @@ function Profile:award(m: any): any
 		gained += l[2]
 	end
 	if p.vip then
-		table.insert(lines, { "Bonus VIP (XP ×2)", gained })
-		gained *= 2
+		local bonus = round(gained * (VIP_BONUS - 1))
+		table.insert(lines, { "Bonus VIP (XP +25 %)", bonus })
+		gained += bonus
 	end
 	p.xp += gained
 	local after = Profile.levelInfo(p.xp)

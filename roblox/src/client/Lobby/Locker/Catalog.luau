@@ -8,8 +8,10 @@ local Cases = require(ReplicatedStorage.Shared.Logic.Cases)
 local Cosmetics = require(ReplicatedStorage.Shared.Data.Cosmetics)
 local SkinsData = require(ReplicatedStorage.Shared.Data.Skins)
 local Lang = require(ReplicatedStorage.Shared.Lang)
+local Products = require(ReplicatedStorage.Shared.Data.Products)
 
 local Catalog = {}
+local Style_GOLD = Color3.fromHex("#ffcf3d")
 
 local function colorOf(rar: string): Color3
 	local R = Cosmetics.COS_RAR[rar] or SkinsData.RARITIES[rar] or Cosmetics.COS_RAR.commun
@@ -100,6 +102,31 @@ function Catalog.knives(prof): { any }
 		table.insert(out, e)
 	end
 	return out
+end
+
+-- boutique Robux : Pass VIP, passe de combat, packs d'Éclats, caisses (les skins s'achètent depuis l'onglet Héros)
+local SHOP = { "pass1", "coins500", "coins1400", "coins3400", "coins8000", "caseArmes", "caseHeros", "caseLegend", "caseCouteaux" }
+function Catalog.shop(prof): { any }
+	local vip = Products.passes.vip
+	local out = { { product = vip.id, pass = true, name = vip.name, color = Style_GOLD, robux = vip.price, desc = Lang.t("vip_desc"), owned = prof.p.vip == true } }
+	for _, key in SHOP do
+		local pr = Products.products[key]
+		local color = if pr.case then Color3.fromHex(Cosmetics.CASES[pr.case].color) elseif pr.pass then Color3.fromHex("#ff5ea8") else Color3.fromHex("#5ec8ff")
+		local desc = if pr.case then Cosmetics.CASES[pr.case].desc elseif pr.pass then Lang.t("pass_desc") else Lang.t("coins_desc", pr.coins)
+		local owned = pr.pass ~= nil and prof.p.bp ~= nil and prof.p.bp[tostring(pr.pass)] ~= nil and prof.p.bp[tostring(pr.pass)].paid == true
+		table.insert(out, { product = pr.id, name = pr.name, color = color, robux = pr.price, desc = desc, owned = owned })
+	end
+	return out
+end
+
+-- produit Robux d'achat direct d'un skin de héros (selon sa rareté), s'il existe
+function Catalog.skinRobux(sk): number?
+	for _, pr in Products.products do
+		if sk.shop and pr.skin == sk.rar then
+			return pr.price
+		end
+	end
+	return nil
 end
 
 return Catalog

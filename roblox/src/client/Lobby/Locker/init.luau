@@ -3,6 +3,8 @@
 -- (Caisses, Héros, Armes, Couteaux). À gauche la liste, à droite l'objet choisi en 3D et son action.
 -- Le serveur applique tout (Locker) et renvoie le profil ; la fenêtre se redessine à chaque réponse.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
 local Lang = require(ReplicatedStorage.Shared.Lang)
 local Cases = require(ReplicatedStorage.Shared.Logic.Cases)
 local Profile = require(ReplicatedStorage.Shared.Logic.Profile)
@@ -12,7 +14,7 @@ local Catalog = require(script.Catalog)
 local Reveal = require(script.Reveal)
 
 local Locker = {}
-local TABS = { { "cases", "tab_cases" }, { "heroes", "tab_heroes" }, { "weapons", "tab_ws" }, { "knives", "tab_knives" } }
+local TABS = { { "cases", "tab_cases" }, { "heroes", "tab_heroes" }, { "weapons", "tab_ws" }, { "knives", "tab_knives" }, { "shop", "tab_shop" } }
 local GREEN = Color3.fromHex("#84ff94")
 
 local function sep(n: number): string
@@ -30,6 +32,8 @@ end
 function Locker.init()
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local fn = remotes:WaitForChild("Locker") :: RemoteFunction
+	local shopFn = remotes:WaitForChild("Shop") :: RemoteFunction
+	local profileEv = remotes:WaitForChild("Profile") :: RemoteEvent
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Casier"
 	gui.ResetOnSpawn = false
@@ -91,7 +95,7 @@ function Locker.init()
 	win.Visible = false
 	win.AnchorPoint = Vector2.new(0.5, 0.5)
 	win.Position = UDim2.fromScale(0.5, 0.5)
-	win.Size = UDim2.fromOffset(980, 600)
+	win.Size = UDim2.fromOffset(1020, 600)
 	win.BackgroundColor3 = Style.C.p3
 	Style.corner(win, 18)
 	Style.stroke(win, Style.C.ink, 4)
@@ -138,7 +142,7 @@ function Locker.init()
 
 	local tabButtons = {}
 	for i, t in TABS do
-		local b, h = Style.button(tabRow, Lang.t(t[2]), "base", UDim2.fromOffset(150, 46), 18)
+		local b, h = Style.button(tabRow, Lang.t(t[2]), if t[1] == "shop" then "green" else "base", UDim2.fromOffset(150, 46), 18)
 		h.LayoutOrder = i
 		tabButtons[t[1]] = b
 		b.Activated:Connect(function()
@@ -151,15 +155,17 @@ function Locker.init()
 		if not prof then
 			return {}
 		end
-		return if tab == "cases" then Catalog.cases(prof) elseif tab == "heroes" then Catalog.heroes(prof) elseif tab == "weapons" then Catalog.weapons(prof) else Catalog.knives(prof)
+		return if tab == "cases" then Catalog.cases(prof) elseif tab == "heroes" then Catalog.heroes(prof) elseif tab == "weapons" then Catalog.weapons(prof) elseif tab == "shop" then Catalog.shop(prof) else Catalog.knives(prof)
 	end
 	local function keyOf(e): string
-		return if e.case then "case:" .. e.case else e.item.kind .. ":" .. e.item.id
+		return if e.case then "case:" .. e.case elseif e.product then "product:" .. e.product else e.item.kind .. ":" .. e.item.id
 	end
 
 	local function stateText(e): (string, Color3)
 		if e.case then
 			return Lang.t("case_count", e.count), Style.C.gold
+		elseif e.product then
+			return if e.owned then Lang.t("active") else Lang.t("robux", e.robux), if e.owned then GREEN else GREEN
 		elseif e.state == "equipped" then
 			return Lang.t("equipped"), GREEN
 		elseif e.state == "buy" then
@@ -230,18 +236,38 @@ function Locker.init()
 			d.TextYAlignment = Enum.TextYAlignment.Top
 		end
 		local text, variant = nil, "green"
-		if e.case then
+		if e.product then
+			if not e.owned then
+				text = Lang.t("robux", e.robux)
+			end
+		elseif e.case then
 			text, variant = Lang.t("open"), "primary"
 		elseif e.state == "equip" then
 			text = Lang.t("equip")
 		elseif e.state == "buy" then
 			text, variant = Lang.t("buy", e.price), "primary"
 		end
+		local sk = e.item and e.item.kind == "skin" and e.state == "buy" and Cases.skinById(e.item.id)
+		local robux = sk and Catalog.skinRobux(sk)
+		if robux then
+			local rb, rh = Style.button(detail, Lang.t("robux", robux), "green", UDim2.new(1, -32, 0, 48), 22)
+			rh.Position = UDim2.new(0, 16, 1, -130)
+			rb.Activated:Connect(function()
+				local ok, id = pcall(shopFn.InvokeServer, shopFn, e.item.id)
+				if ok and id then
+					MarketplaceService:PromptProductPurchase(Players.LocalPlayer, id)
+				end
+			end)
+		end
 		if text then
 			local b, h = Style.button(detail, text, variant, UDim2.new(1, -32, 0, 56), 24)
 			h.Position = UDim2.new(0, 16, 1, -70)
 			b.Activated:Connect(function()
-				if e.case then
+				if e.product and e.pass then
+					MarketplaceService:PromptGamePassPurchase(Players.LocalPlayer, e.product)
+				elseif e.product then
+					MarketplaceService:PromptProductPurchase(Players.LocalPlayer, e.product)
+				elseif e.case then
 					openCase(e.case)
 				elseif e.state == "equip" then
 					call("equip", e.item.kind, e.item.id, e.weapon)
@@ -313,6 +339,11 @@ function Locker.init()
 	end)
 	closeBtn.Activated:Connect(function()
 		win.Visible = false
+	end)
+	-- profil changé par le serveur (achat Robux, VIP)
+	profileEv.OnClientEvent:Connect(function(snap)
+		prof = Profile.new(snap.raw, { all = snap.all })
+		redraw()
 	end)
 	task.spawn(call, "get")
 end

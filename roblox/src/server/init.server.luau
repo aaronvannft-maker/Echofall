@@ -10,6 +10,8 @@ ReplicatedStorage:SetAttribute("Role", role)
 print(string.format("[ECHOFALL] serveur v%s démarré (%s)", Config.VERSION, if role == "match" then "partie" else "salon"))
 local ProfileService = require(script.ProfileService) :: any
 ProfileService.init()
+local Purchases = require(script.Shop.Purchases) :: any
+Purchases.init()
 if role == "match" then
 	(require(script.Match) :: any).init()
 else

@@ -6,11 +6,14 @@ local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Profile = require(ReplicatedStorage.Shared.Logic.Profile)
+local Remotes = require(script.Parent.Remotes)
 
 local ProfileService = {}
 local store = DataStoreService:GetDataStore("EchofallProfils")
 local profiles: { [Player]: any } = {}
 local loaded = Instance.new("BindableEvent")
+local changed = Remotes.event("Profile")
+local loadHooks: { (Player, any) -> () } = {}
 
 local function key(p: Player): string
 	return "u" .. p.UserId
@@ -49,13 +52,16 @@ local function load(p: Player)
 	local prof = Profile.new(if ok then raw else nil, { all = isCreator(p) })
 	prof.readOnly = not ok -- en cas d'échec de lecture, on n'écrase pas la sauvegarde
 	profiles[p] = prof
+	for _, fn in loadHooks do
+		task.spawn(fn, p, prof)
+	end
 	loaded:Fire(p)
 end
 
-function ProfileService.save(p: Player)
+function ProfileService.save(p: Player): boolean
 	local prof = profiles[p]
 	if not prof or prof.readOnly then
-		return
+		return false
 	end
 	local ok, err = pcall(store.UpdateAsync, store, key(p), function()
 		return prof.p
@@ -63,6 +69,20 @@ function ProfileService.save(p: Player)
 	if not ok then
 		warn("[ECHOFALL] sauvegarde du profil refusée : " .. tostring(err))
 	end
+	return ok
+end
+
+-- envoie le profil à jour au joueur (après un achat, par exemple)
+function ProfileService.push(p: Player)
+	local snap = ProfileService.snapshot(p)
+	if snap then
+		changed:FireClient(p, snap)
+	end
+end
+
+-- appelé à chaque profil chargé (le VIP vérifie son pass, par exemple)
+function ProfileService.onLoad(fn: (Player, any) -> ())
+	table.insert(loadHooks, fn)
 end
 
 -- état envoyé au client (il recalcule niveaux et déblocages avec la même logique partagée)
