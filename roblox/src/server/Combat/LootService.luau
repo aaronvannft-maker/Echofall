@@ -189,6 +189,31 @@ function LootService.dropHex(i: number)
 	end
 end
 
+-- Pour les bots : l'objet ou le coffre le plus intéressant autour de (x, z) en mètres.
+-- want(item) note un objet (0 : ignoré) ; un coffre fermé vaut 7 ; la distance fait baisser la note.
+function LootService.best(x: number, z: number, radius: number, want: (Loot.Item) -> number): (string?, number?, Vector3?)
+	local bestKind, bestId, bestPos, bestScore = nil, nil, nil, 0
+	local function consider(kind: string, id: number, px: number, py: number, pz: number, value: number)
+		local d = math.sqrt((px - x) ^ 2 + (pz - z) ^ 2)
+		if value <= 0 or d > radius then
+			return
+		end
+		local score = value / (1 + d / 12)
+		if score > bestScore then
+			bestKind, bestId, bestPos, bestScore = kind, id, Vector3.new(px, py, pz), score
+		end
+	end
+	for id, e in loot do
+		consider("take", id, e.x, e.y, e.z, want(e.item))
+	end
+	for id, c in crates do
+		if not c.opened then
+			consider("open", id, c.c.x, c.c.y, c.c.z, if c.relic then 12 else 7)
+		end
+	end
+	return bestKind, bestId, bestPos
+end
+
 function LootService.count(): (number, number)
 	local a, b = 0, 0
 	for _ in loot do

@@ -33,7 +33,7 @@ end
 local function posOf(inst: Instance): Vector3
 	local x, y, z = inst:GetAttribute("X"), inst:GetAttribute("Y"), inst:GetAttribute("Z")
 	if x and y and z then
-		return Vector3.new(x, y, z) * S
+		return Vector3.new(x, y, z) -- coffres : position en studs posée par le serveur
 	end
 	return (inst :: any):GetPivot().Position
 end

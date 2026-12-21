@@ -23,10 +23,12 @@ local CombatService = require(script.Parent.Combat.CombatService)
 local Actors = require(script.Parent.Combat.Actors)
 local Damage = require(script.Parent.Combat.Damage)
 local LootService = require(script.Parent.Combat.LootService)
+local Bots = require(script.Parent.Bots)
 
 local S = Scale.S
 local VOID_Y = -120 -- en dessous (mètres), on est tombé dans le vide
 local COUNTDOWN = 5 -- secondes entre la fin de la construction et le départ du vaisseau
+local MAX_FIGHTERS = 30 -- les bots complètent jusqu'à ce nombre, comme le web
 local Match = {}
 
 local current = nil
@@ -139,12 +141,6 @@ local function hazards(m, t: number)
 	end
 end
 
--- Remplissage par des bots (branché par le module des bots) : fill(monde, nombre)
-local fillWithBots: ((any, number) -> ())? = nil
-function Match.onFill(fn: (any, number) -> ())
-	fillWithBots = fn
-end
-
 function Match.start()
 	local rnd = Random.new()
 	local mapKey = Config.MAP_KEYS[rnd:NextInteger(1, #Config.MAP_KEYS)]
@@ -177,9 +173,7 @@ function Match.start()
 		task.spawn(enlist, p)
 	end
 	task.wait(COUNTDOWN)
-	if fillWithBots then
-		fillWithBots(world, math.max(0, 30 - #Actors.alive()))
-	end
+	Bots.fill(world, math.max(0, MAX_FIGHTERS - #Actors.alive()), Match.newTeam, m.start)
 	m.total = #Actors.alive()
 	ReplicatedStorage:SetAttribute("Total", m.total)
 	setPhase("playing")

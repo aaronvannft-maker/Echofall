@@ -1,0 +1,2 @@
+-- Remplace le script « Health » de Roblox : pas de régénération des PV pendant une partie (comme le web).
+-- On ne récupère des PV qu'avec les pansements et les kits de soin.
