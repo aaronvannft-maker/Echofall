@@ -421,12 +421,13 @@ function Profile:knife(): any
 end
 
 -- ouvre la caisse n° i (à partir de 1) ; un doublon est remboursé en Éclats
-function Profile:openCase(i: number, rnd: (() -> number)?): any
+-- forced : objet déjà tiré à part (couteau « Légende »), à la place du tirage de la caisse
+function Profile:openCase(i: number, rnd: (() -> number)?, forced: any?): any
 	local c = self.p.cases[i]
 	if not c then
 		return nil
 	end
-	local item = Cases.roll(c.kind, rnd)
+	local item = forced or Cases.roll(c.kind, rnd)
 	local list = if item.kind == "ws" then self.p.owned.ws elseif item.kind == "skin" then self.p.owned.skins else self.p.owned.knives
 	local dupe = has(list, item.id)
 	local refund = if dupe then DUPE_REFUND[item.rar] or 0 else 0
@@ -436,7 +437,7 @@ function Profile:openCase(i: number, rnd: (() -> number)?): any
 		table.insert(list, item.id)
 	end
 	table.remove(self.p.cases, i)
-	return { kind = item.kind, id = item.id, rar = item.rar, grade = item.grade, dupe = dupe, refund = refund, caseKind = c.kind }
+	return { kind = item.kind, id = item.id, rar = item.rar, grade = item.grade, legend = item.legend, dupe = dupe, refund = refund, caseKind = c.kind }
 end
 
 function Profile:nextUnlock(): any

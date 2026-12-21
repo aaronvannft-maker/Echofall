@@ -37,7 +37,7 @@ function ACTIONS.open(prof, i)
 	end
 	local r = prof:openCase(i, function()
 		return rnd:NextNumber()
-	end)
+	end, Cases.legend(rnd:NextNumber()))
 	if not r then
 		return false, "Caisse introuvable."
 	end
@@ -110,6 +110,7 @@ end
 -- onSkin : appelé quand un joueur change de héros (pour l'habiller tout de suite)
 function LockerService.init(onSkin: ((Player) -> ())?)
 	local fn = Remotes.func("Locker")
+	local toast = Remotes.event("Toast")
 	fn.OnServerInvoke = function(p: Player, action, ...)
 		local now = os.clock()
 		if now - (last[p] or 0) < MIN_GAP then
@@ -127,6 +128,14 @@ function LockerService.init(onSkin: ((Player) -> ())?)
 		local kind = select(1, ...)
 		if ok and action == "equip" and (kind == "skin" or kind == "knife") and onSkin then
 			task.spawn(onSkin, p)
+		end
+		-- couteau « Légende » : annoncé à tout le salon (la révélation est retardée par la cinématique)
+		if ok and action == "open" and result and result.legend then
+			local k = Cases.knifeById(result.id)
+			local text = string.format("%s — %s (1 / %d)", p.DisplayName, Cases.knifeName(k), k.odds)
+			task.delay(12, function()
+				toast:FireAllClients("t_legend", text)
+			end)
 		end
 		return { ok = ok, err = err, result = result, profile = ProfileService.snapshot(p) }
 	end

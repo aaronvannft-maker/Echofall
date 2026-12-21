@@ -11,6 +11,11 @@ local Lang = require(ReplicatedStorage.Shared.Lang)
 local Products = require(ReplicatedStorage.Shared.Data.Products)
 
 local Catalog = {}
+
+local function sep(n: number): string
+	local s = tostring(math.floor(n))
+	return (s:reverse():gsub("(%d%d%d)", "%1 "):reverse():gsub("^ ", ""))
+end
 local Style_GOLD = Color3.fromHex("#ffcf3d")
 
 local function colorOf(rar: string): Color3
@@ -97,7 +102,7 @@ function Catalog.knives(prof): { any }
 		elseif (k.price or 0) > 0 then
 			e.state, e.price = "buy", k.price
 		else
-			e.state, e.hint = "locked", if (k.lvl or 0) > 0 then Lang.t("unlock_lvl", k.lvl) else Lang.t("case_only")
+			e.state, e.hint = "locked", if k.legend then Lang.t("legend_hint", sep(k.odds)) elseif (k.lvl or 0) > 0 then Lang.t("unlock_lvl", k.lvl) else Lang.t("case_only")
 		end
 		table.insert(out, e)
 	end

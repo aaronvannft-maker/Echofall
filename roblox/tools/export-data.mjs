@@ -61,7 +61,14 @@ const webSkins = await import(join(root, 'src/skins.js'));
 const robloxSkins = await import(join(root, 'roblox/data/roblox-skins.mjs'));
 // skins du web puis skins propres à Roblox (passe de combat, VIP), IDs à partir de 1000
 const skins = { ...webSkins, SKINS: [...webSkins.SKINS, ...robloxSkins.SKINS] };
-const cosmetics = await import(join(root, 'src/cosmetics.js'));
+const webCosmetics = await import(join(root, 'src/cosmetics.js'));
+const robloxKnives = await import(join(root, 'roblox/data/roblox-knives.mjs'));
+// couteaux et finitions du web puis couteaux « Légende » propres à Roblox (IDs à partir de 1000)
+const cosmetics = {
+  ...webCosmetics,
+  FINISHES: { ...webCosmetics.FINISHES, ...robloxKnives.FINISHES },
+  KNIVES: [...webCosmetics.KNIVES, ...robloxKnives.KNIVES],
+};
 const ranked = await import(join(root, 'src/ranked.js'));
 const world = await import(join(root, 'src/world.js'));
 const vehicles = await import(join(root, 'src/vehicles.js'));

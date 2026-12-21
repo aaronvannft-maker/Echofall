@@ -16,6 +16,7 @@ local Lang = require(ReplicatedStorage.Shared.Lang)
 local Style = require(script.Parent.Parent.Parent.Ui.Style)
 local Showcase = require(script.Parent.Parent.Parent.Ui.Showcase)
 local Catalog = require(script.Parent.Catalog)
+local Cinematic = require(script.Parent.Cinematic)
 
 local Reveal = {}
 
@@ -27,11 +28,16 @@ local TIER = {
 	{ flash = 1, rings = 4, sparks = 56, shake = 14, rays = 2, title = "t_mythic", tense = true, black = 0.5 },
 	{ flash = 1, rings = 5, sparks = 64, shake = 16, rays = 3, title = "t_knife", tense = true, black = 0.65, cracks = 1.4, vortex = 1.2 },
 	{ flash = 1, rings = 7, sparks = 72, shake = 20, rays = 3, title = "t_ultra", tense = true, black = 0.7, cracks = 1.6, vortex = 1.4, rainbow = true },
+	-- couteau « Légende » : la cinématique 3D a déjà tout dit, révélation maximale
+	{ flash = 1, rings = 9, sparks = 90, shake = 24, rays = 4, title = "t_legend_knife", tense = true, black = 0.8, rainbow = true },
 }
 local CARD_W, CARD_GAP, N_CARDS, WIN_AT = 150, 10, 44, 38
 
 -- palier d'un objet tiré (comme le web : couteau ultra 6, couteau 5, sinon le rang de la rareté)
 function Reveal.tier(r): number
+	if r.legend then
+		return 7
+	end
 	if r.kind == "knife" then
 		return if r.grade == "ultra" then 6 else 5
 	end
@@ -221,6 +227,8 @@ function Reveal.play(gui: ScreenGui, r, done: (() -> ())?)
 		end
 	end
 
+	-- couteau « Légende » : la bande défile, puis l'écran plonge dans la cinématique 3D
+	local legend = r.legend ~= nil and Cinematic.has(r)
 	-- 1. la bande : objets au hasard de la caisse, l'objet tiré à la place WIN_AT
 	local pool = Cases.pool(r.caseKind)
 	local strip = Instance.new("Frame")
@@ -290,6 +298,12 @@ function Reveal.play(gui: ScreenGui, r, done: (() -> ())?)
 		task.delay(0.3, black.Destroy, black)
 	end
 	view.Visible = false
+	if legend then
+		root.Visible = false
+		Cinematic.play(gui, r)
+		root.Visible = true
+		skip = false
+	end
 
 	-- 3. révélation
 	local flash = frame(root, Color3.new(1, 1, 1), 1 - T.flash, 45)

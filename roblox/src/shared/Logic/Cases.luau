@@ -70,7 +70,7 @@ local function poolItems(t: string, r: string): { Item }
 		end
 	else
 		for _, k in Cosmetics.KNIVES do
-			if (k.lvl or 0) == 0 and knGrade(k, r) then
+			if (k.lvl or 0) == 0 and not k.legend and knGrade(k, r) then
 				table.insert(out, { kind = "knife", id = k.id, rar = "couteau", grade = k.grade })
 			end
 		end
@@ -126,8 +126,35 @@ function Cases.odds(kind: string): { { any } }
 	return out
 end
 
+-- Couteaux « Légende » (Roblox) : un tirage à part à chaque caisse, du plus rare au plus courant.
+-- u : nombre au hasard dans [0, 1[. Rend l'objet gagné ou nil (≈ 0,27 % des caisses en tout).
+local LEGENDS: { any } = {}
+for _, k in Cosmetics.KNIVES do
+	if k.legend then
+		table.insert(LEGENDS, k)
+	end
+end
+table.sort(LEGENDS, function(a: any, b: any): boolean
+	return (a.odds :: number) > (b.odds :: number)
+end)
+Cases.LEGENDS = LEGENDS
+function Cases.legend(u: number): Item?
+	local acc = 0
+	for _, k in LEGENDS do
+		acc += 1 / (k.odds :: number)
+		if u < acc then
+			return { kind = "knife", id = k.id, rar = "couteau", grade = k.grade, legend = k.legend } :: any
+		end
+	end
+	return nil
+end
+
 -- chances d'un objet tiré dans une caisse : sa catégorie et cet objet précis (entre 0 et 1), comme le web
 function Cases.chance(kind: string, item: Item): (number, number)
+	local k = if item.kind == "knife" then KN_BY_ID[item.id] else nil
+	if k and k.legend then
+		return 1 / k.odds, 1 / k.odds
+	end
 	for _, P in Cases.pools(kind) do
 		for _, it in P.items do
 			if it.kind == item.kind and it.id == item.id then
