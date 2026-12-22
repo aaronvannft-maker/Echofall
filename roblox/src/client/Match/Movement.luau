@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.Shared.Data.Config)
 local Scale = require(ReplicatedStorage.Shared.World.Scale)
 local Controls = require(script.Parent.Controls)
 local Sfx = require(script.Parent.Parent.Sfx)
+local Settings = require(script.Parent.Parent.Settings)
 
 local S = Scale.S
 local P = Config.P
@@ -22,6 +23,19 @@ local slide = 0 -- secondes de glissade restantes
 local slideVel = Vector3.zero -- m/s, horizontale
 local lv: LinearVelocity? = nil
 local touchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+-- accroupi et course « en bascule » (paramètres) : un appui allume, le suivant éteint
+local latch = { crouch = false, sprint = false }
+for _, action in { "crouch", "sprint" } do
+	Controls.on(action, function(down)
+		if down and Settings.get(action .. "Toggle") then
+			latch[action] = not latch[action]
+		end
+	end)
+end
+
+local function wants(action: string): boolean
+	return if Settings.get(action .. "Toggle") then latch[action] else Controls.held(action)
+end
 
 local function stopSlide()
 	slide = 0
@@ -64,6 +78,7 @@ function Movement.update(dt: number, ctx)
 		return
 	end
 	if not ctx.on then
+		latch.crouch, latch.sprint = false, false
 		if crouch or slide > 0 then
 			crouch = false
 			stopSlide()
@@ -78,7 +93,7 @@ function Movement.update(dt: number, ctx)
 	local onGround = hum.FloorMaterial ~= Enum.Material.Air
 	local v = root.AssemblyLinearVelocity / S
 	local hv = Vector3.new(v.X, 0, v.Z)
-	local wantCrouch = Controls.held("crouch")
+	local wantCrouch = wants("crouch")
 	-- glissade : s'accroupir en courant vite au sol
 	if wantCrouch and not crouch and onGround and hv.Magnitude > SLIDE_MIN and slide <= 0 then
 		startSlide(root, hv)
@@ -94,7 +109,10 @@ function Movement.update(dt: number, ctx)
 			lv.PlaneVelocity = Vector2.new(slideVel.X, slideVel.Z) * S
 		end
 	end
-	local sprint = (Controls.held("sprint") or (touchOnly and fwd > 0.7)) and fwd > 0.2 and not ctx.ads
+	if fwd <= 0.2 then
+		latch.sprint = false -- la course en bascule s'arrête avec le joueur
+	end
+	local sprint = (wants("sprint") or ((touchOnly or Settings.get("autoSprint")) and fwd > 0.7)) and fwd > 0.2 and not ctx.ads
 	local speed = if crouch then P.crouch elseif sprint then P.sprint else P.walk
 	speed *= (ctx.move or 1) * (if ctx.ads then 0.62 else 1) * (if ctx.using then 0.5 else 1) * (char:GetAttribute("SpeedK") or 1)
 	hum.WalkSpeed = speed * S

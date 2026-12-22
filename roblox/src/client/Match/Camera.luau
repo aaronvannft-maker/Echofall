@@ -3,6 +3,7 @@
 -- vue de dos pendant la chute et le planeur, zoom en visée, recul et secousses ; après la mort, on suit
 -- un coéquipier encore en vie ou celui qui nous a éliminé.
 local Players = game:GetService("Players")
+local Settings = require(script.Parent.Parent.Settings)
 
 local Camera = {}
 local player = Players.LocalPlayer
@@ -55,7 +56,10 @@ end
 -- à chaque image, après la caméra de Roblox : zoom de visée, recul (radians), secousse
 function Camera.update(dt: number, zoom: number, recoil: number, shake: number, firstPerson: boolean)
 	local cam = workspace.CurrentCamera
-	local target = 70 / math.max(zoom, 1)
+	local target = Settings.get("fov") / math.max(zoom, 1)
+	if Settings.get("reduceMotion") then
+		shake = 0
+	end
 	fov += (target - fov) * (1 - math.exp(-dt * 14))
 	cam.FieldOfView = fov
 	if firstPerson then

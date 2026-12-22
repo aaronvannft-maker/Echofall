@@ -3,60 +3,49 @@
 -- Chaque entrée devient une action nommée ; les modules s'y abonnent avec Controls.on(action, fn(appuyé)).
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Settings = require(script.Parent.Parent.Settings)
 
 local Controls = {}
 local handlers: { [string]: { (boolean) -> () } } = {}
 local held: { [string]: boolean } = {}
 
--- touches par défaut du web (src/settings.js, DEFAULT_BINDS)
-local KEYS: { [Enum.KeyCode]: string } = {
-	[Enum.KeyCode.R] = "reload",
-	[Enum.KeyCode.E] = "interact",
-	[Enum.KeyCode.One] = "slot1",
-	[Enum.KeyCode.Two] = "slot2",
-	[Enum.KeyCode.Three] = "slot3",
-	[Enum.KeyCode.X] = "swap",
-	[Enum.KeyCode.Four] = "heal1",
-	[Enum.KeyCode.Five] = "heal2",
-	[Enum.KeyCode.Six] = "shield1",
-	[Enum.KeyCode.Seven] = "shield2",
-	[Enum.KeyCode.G] = "grenade",
-	[Enum.KeyCode.T] = "smoke",
-	[Enum.KeyCode.Space] = "jump",
-	[Enum.KeyCode.C] = "crouch",
-	[Enum.KeyCode.LeftControl] = "crouch",
-	[Enum.KeyCode.M] = "map",
-	[Enum.KeyCode.V] = "emote",
-	[Enum.KeyCode.LeftShift] = "sprint",
-	[Enum.KeyCode.F] = "grapple",
-	[Enum.KeyCode.Q] = "pulse",
-	[Enum.KeyCode.Tab] = "inventory",
-	[Enum.KeyCode.Y] = "inspect",
-	[Enum.KeyCode.B] = "creative",
-}
+-- touches : celles du web (src/settings.js, DEFAULT_BINDS), remplacées par les paramètres du joueur ;
+-- Ctrl gauche s'accroupit aussi tant qu'elle ne sert à rien d'autre
+local KEYS: { [Enum.KeyCode]: string } = {}
 local MOUSE: { [Enum.UserInputType]: string } = {
 	[Enum.UserInputType.MouseButton1] = "fire",
 	[Enum.UserInputType.MouseButton2] = "ads",
 	[Enum.UserInputType.MouseButton3] = "ping",
 }
--- manette (disposition standard du web : DEFAULT_PAD)
-local PAD: { [Enum.KeyCode]: string } = {
-	[Enum.KeyCode.ButtonR2] = "fire",
-	[Enum.KeyCode.ButtonL2] = "ads",
-	[Enum.KeyCode.ButtonX] = "padAction", -- ramasser s'il y a quelque chose, sinon recharger
-	[Enum.KeyCode.ButtonY] = "swap",
-	[Enum.KeyCode.ButtonR1] = "grenade",
-	[Enum.KeyCode.ButtonA] = "jump",
-	[Enum.KeyCode.ButtonB] = "crouch",
-	[Enum.KeyCode.DPadUp] = "healBest",
-	[Enum.KeyCode.DPadDown] = "shieldBest",
-	[Enum.KeyCode.ButtonSelect] = "map",
-	[Enum.KeyCode.ButtonL1] = "grapple",
-	[Enum.KeyCode.ButtonL3] = "sprint",
-	[Enum.KeyCode.ButtonR3] = "pulse",
-	[Enum.KeyCode.DPadLeft] = "padPing", -- appui court : ping ; appui long : roue des émotes
-	[Enum.KeyCode.DPadRight] = "padInv", -- appui court : inventaire ; appui long : menu créatif
-}
+-- manette (disposition standard du web : DEFAULT_PAD), remplacée par les paramètres du joueur
+local PAD: { [Enum.KeyCode]: string } = {}
+
+local function codes(defaults: { [string]: string }, binds: { [string]: string }): { [Enum.KeyCode]: string }
+	local out = {}
+	for name, action in Settings.Logic.keymap(defaults, binds or {}) do
+		local ok, kc = pcall(function()
+			return (Enum.KeyCode :: any)[name]
+		end)
+		if ok and kc then
+			out[kc] = action
+		end
+	end
+	return out
+end
+
+local function rebuild()
+	KEYS = codes(Settings.Logic.KEYS, Settings.get("binds"))
+	if not KEYS[Enum.KeyCode.LeftControl] then
+		KEYS[Enum.KeyCode.LeftControl] = "crouch"
+	end
+	PAD = codes(Settings.Logic.PAD, Settings.get("padBinds"))
+end
+rebuild()
+Settings.changed:Connect(function(k)
+	if k == "*" or k == "binds" or k == "padBinds" then
+		rebuild()
+	end
+end)
 
 function Controls.on(action: string, fn: (boolean) -> ())
 	handlers[action] = handlers[action] or {}
@@ -120,7 +109,7 @@ end
 
 UserInputService.InputBegan:Connect(function(input, processed)
 	local action = actionOf(input)
-	if action and (not processed or MOUSE[input.UserInputType] ~= nil and UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter) then
+	if action and not Settings.capturing and (not processed or MOUSE[input.UserInputType] ~= nil and UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter) then
 		Controls.press(action, true)
 	end
 end)

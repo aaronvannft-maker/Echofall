@@ -15,6 +15,19 @@ local ID = "rbxassetid://" .. Data.id
 local last: { [string]: number } = {}
 local music: Sound? = nil
 
+-- volumes réglables (paramètres) : un groupe pour les effets, un pour la musique
+local function group(name: string): SoundGroup
+	local g = SoundService:FindFirstChild(name)
+	if not g then
+		g = Instance.new("SoundGroup")
+		g.Name = name
+		g.Parent = SoundService
+	end
+	return g :: SoundGroup
+end
+local fxGroup = group("EchofallEffets")
+local musicGroup = group("EchofallMusique")
+
 local function sound(name: string, vol: number): Sound?
 	local d = Data.sounds[name]
 	if not d then
@@ -25,7 +38,14 @@ local function sound(name: string, vol: number): Sound?
 	s.PlaybackRegionsEnabled = true
 	s.PlaybackRegion = NumberRange.new(d.start, d.start + d.len)
 	s.Volume = vol
+	s.SoundGroup = if name == "music" then musicGroup else fxGroup
 	return s
+end
+
+-- volumes des paramètres (0..1) ; aux valeurs par défaut (0,8 · 1 · 0,35), les sons restent ceux du web
+function Sfx.volumes(master: number, effects: number, mus: number)
+	fxGroup.Volume = master / 0.8 * effects
+	musicGroup.Volume = master / 0.8 * mus / 0.35
 end
 
 -- at : position (studs) d'où vient le son ; vol : 0..1 (1 par défaut)

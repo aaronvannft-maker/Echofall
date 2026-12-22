@@ -6,10 +6,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lang = require(ReplicatedStorage.Shared.Lang)
 local Style = require(script.Parent.Parent.Parent.Ui.Style)
 local Controls = require(script.Parent.Parent.Controls)
+local Settings = require(script.Parent.Parent.Parent.Settings)
 
 local Touch = {}
 local buttons: { [string]: GuiObject } = {}
-local all: { { action: string, b: TextButton } } = {} -- tous les boutons (une action peut en avoir deux)
+local all: { { action: string, b: TextButton, size: number } } = {} -- tous les boutons (une action peut en avoir deux)
 
 local function round(gui: ScreenGui, action: string, label: string, size: number, pos: UDim2, color: Color3)
 	local b = Instance.new("TextButton")
@@ -17,7 +18,7 @@ local function round(gui: ScreenGui, action: string, label: string, size: number
 	b.Position = pos
 	b.Size = UDim2.fromOffset(size, size)
 	b.BackgroundColor3 = color
-	b.BackgroundTransparency = 0.25
+	b.BackgroundTransparency = 1 - Settings.get("touchOpacity")
 	b.Text = label
 	b.Font = Style.FONT
 	b.TextSize = math.floor(size * 0.32)
@@ -35,13 +36,24 @@ local function round(gui: ScreenGui, action: string, label: string, size: number
 	end)
 	b.InputEnded:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch then
-			b.BackgroundTransparency = 0.25
+			b.BackgroundTransparency = 1 - Settings.get("touchOpacity")
 			Controls.press(action, false)
 		end
 	end)
 	buttons[action] = b
-	table.insert(all, { action = action, b = b })
+	table.insert(all, { action = action, b = b, size = size })
 	return b
+end
+
+-- opacité et taille des boutons (paramètres)
+local function restyle()
+	local alpha, k = Settings.get("touchOpacity"), Settings.get("buttonSize")
+	for _, e in all do
+		e.b.BackgroundTransparency = 1 - alpha
+		e.b.TextTransparency = math.max(0, 0.6 - alpha)
+		e.b.Size = UDim2.fromOffset(e.size * k, e.size * k)
+		e.b.TextSize = math.floor(e.size * k * 0.32)
+	end
 end
 
 function Touch.build(gui: ScreenGui)
@@ -71,6 +83,12 @@ function Touch.build(gui: ScreenGui)
 	buttons.heliUp, buttons.heliDown = up, down
 	up.Visible, down.Visible = false, false
 	round(gui, "crouch", "⤓", 56, UDim2.new(1, -200, 1, -130), blue) -- à pied (même place que « descendre »)
+	restyle()
+	Settings.changed:Connect(function(k)
+		if k == "*" or k == "touchOpacity" or k == "buttonSize" then
+			restyle()
+		end
+	end)
 end
 
 -- en hélicoptère : monter et descendre

@@ -15,6 +15,7 @@ local Controls = require(script.Parent.Controls)
 local Viewmodel = require(script.Parent.Viewmodel)
 local Fx = require(script.Parent.Fx)
 local Sfx = require(script.Parent.Parent.Sfx)
+local Settings = require(script.Parent.Parent.Settings)
 
 local S = Scale.S
 local Shooter = {}
@@ -201,7 +202,11 @@ function Shooter.init()
 		end
 	end)
 	Controls.on("ads", function(down)
-		Shooter.ads = down and Shooter.enabled
+		if Settings.get("adsHold") then
+			Shooter.ads = down and Shooter.enabled
+		elseif down then -- visée en bascule (paramètres)
+			Shooter.ads = not Shooter.ads and Shooter.enabled
+		end
 	end)
 	Controls.on("reload", function(down)
 		if down and Shooter.enabled then

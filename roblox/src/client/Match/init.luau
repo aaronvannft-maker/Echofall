@@ -44,6 +44,7 @@ local Touch = require(script.Hud.Touch)
 local EndScreen = require(script.Hud.EndScreen)
 local Sfx = require(script.Parent.Sfx)
 local Sandbox = require(script.Sandbox)
+local SettingsScreen = require(script.Parent.Ui.SettingsScreen)
 
 local Match = {}
 local player = Players.LocalPlayer
@@ -132,6 +133,15 @@ local function wireCombat()
 		Net.act("drop", kind, arg)
 	end, function()
 		Net.event("Leave"):FireServer()
+	end, function()
+		SettingsScreen.toggle(true)
+	end)
+	-- [P] : paramètres (la touche « pause » du web), par-dessus le reste
+	Controls.on("settings", function(down)
+		if down then
+			InventoryScreen.toggle(false)
+			SettingsScreen.toggle()
+		end
 	end)
 	Controls.on("inventory", function(down)
 		if down and not Map.isOpen() and not EmoteWheel.isOpen() and not Sandbox.menuOpen() and (InventoryScreen.isOpen() or alive()) then

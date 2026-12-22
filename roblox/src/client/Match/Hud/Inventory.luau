@@ -17,7 +17,7 @@ local left: Frame
 local right: Frame
 local closeBtn: TextButton
 local open = false
-local actions: { use: (string) -> (), drop: (string, any) -> (), leave: () -> () }
+local actions: { use: (string) -> (), drop: (string, any) -> (), leave: () -> (), settings: () -> () }
 local leaveHold: Frame
 
 local function rarityColor(r: number): Color3
@@ -167,9 +167,10 @@ local function render()
 	end
 end
 
--- use(objet) : se soigner ; drop(genre, emplacement ou clé) : lâcher ; leave : retour au salon (bac à sable)
-function Inventory.build(gui: ScreenGui, use: (string) -> (), drop: (string, any) -> (), leave: () -> ())
-	actions = { use = use, drop = drop, leave = leave }
+-- use(objet) : se soigner ; drop(genre, emplacement ou clé) : lâcher ; leave : retour au salon (bac à
+-- sable) ; settings : ouvrir les paramètres (le seul accès au tactile et à la manette en partie)
+function Inventory.build(gui: ScreenGui, use: (string) -> (), drop: (string, any) -> (), leave: () -> (), settings: () -> ())
+	actions = { use = use, drop = drop, leave = leave, settings = settings }
 	overlay = Instance.new("Frame")
 	overlay.Size = UDim2.fromScale(1, 1)
 	overlay.BackgroundColor3 = Color3.new(0, 0, 0)
@@ -214,6 +215,12 @@ function Inventory.build(gui: ScreenGui, use: (string) -> (), drop: (string, any
 	closeBtn = b
 	b.Activated:Connect(function()
 		Inventory.toggle(false)
+	end)
+	local sb, sh = Style.button(row, Lang.t("st_open"), "base", UDim2.fromOffset(170, 44), 16)
+	sh.LayoutOrder = 0
+	sb.Activated:Connect(function()
+		Inventory.toggle(false)
+		actions.settings()
 	end)
 	-- bac à sable : la partie ne finit jamais, on repart au salon d'ici (la souris est libre)
 	local lb
