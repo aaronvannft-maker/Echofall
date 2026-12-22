@@ -2,6 +2,7 @@
 -- Commandes de la partie : clavier et souris (touches du web), manette, boutons tactiles.
 -- Chaque entrée devient une action nommée ; les modules s'y abonnent avec Controls.on(action, fn(appuyé)).
 local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Controls = {}
 local handlers: { [string]: { (boolean) -> () } } = {}
@@ -31,6 +32,7 @@ local KEYS: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.Q] = "pulse",
 	[Enum.KeyCode.Tab] = "inventory",
 	[Enum.KeyCode.Y] = "inspect",
+	[Enum.KeyCode.B] = "creative",
 }
 local MOUSE: { [Enum.UserInputType]: string } = {
 	[Enum.UserInputType.MouseButton1] = "fire",
@@ -53,7 +55,7 @@ local PAD: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.ButtonL3] = "sprint",
 	[Enum.KeyCode.ButtonR3] = "pulse",
 	[Enum.KeyCode.DPadLeft] = "padPing", -- appui court : ping ; appui long : roue des émotes
-	[Enum.KeyCode.DPadRight] = "inventory",
+	[Enum.KeyCode.DPadRight] = "padInv", -- appui court : inventaire ; appui long : menu créatif
 }
 
 function Controls.on(action: string, fn: (boolean) -> ())
@@ -75,6 +77,42 @@ end
 function Controls.held(action: string): boolean
 	return held[action] == true
 end
+
+local function tap(action: string)
+	Controls.press(action, true)
+	Controls.press(action, false)
+end
+
+-- une touche, deux actions (manette) : appui court → tapAction, appui long (0,35 s) → holdAction ;
+-- quand canHold() est faux, tapAction part dès l'appui
+function Controls.tapHold(action: string, tapAction: string, holdAction: string, canHold: () -> boolean)
+	local at, long = 0, false
+	Controls.on(action, function(down)
+		if down and not canHold() then
+			at = 0
+			tap(tapAction)
+		elseif down then
+			local t = os.clock()
+			at, long = t, false
+			task.delay(0.35, function()
+				if at == t and held[action] then
+					long = true
+					tap(holdAction)
+				end
+			end)
+		elseif at ~= 0 and not long then
+			at = 0
+			tap(tapAction)
+		end
+	end)
+end
+
+Controls.tapHold("padPing", "ping", "emote", function()
+	return true
+end)
+Controls.tapHold("padInv", "inventory", "creative", function()
+	return ReplicatedStorage:GetAttribute("Creative") == true
+end)
 
 local function actionOf(input: InputObject): string?
 	return MOUSE[input.UserInputType] or KEYS[input.KeyCode] or PAD[input.KeyCode]

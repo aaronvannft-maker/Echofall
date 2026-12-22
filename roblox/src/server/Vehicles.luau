@@ -305,6 +305,15 @@ function Vehicles.start(w, arena: boolean?)
 	end)
 end
 
+-- nouveau véhicule garé en (x, z), tourné de yaw (bac à sable créatif) ; annoncé à tous
+function Vehicles.spawn(k: string, x: number, z: number, yaw: number): boolean
+	local v = world and add(k, x, z, yaw)
+	if v then
+		vehEvent:FireAllClients("new", info(v))
+	end
+	return v ~= nil
+end
+
 -- un secteur tombe : les véhicules garés dessus disparaissent
 function Vehicles.dropHex(i: number)
 	if not world then

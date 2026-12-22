@@ -22,26 +22,57 @@ function VehWorld.new(cols: { any }, hexes: { any }, ponds: { any }, ground: (nu
 	self.grid = {}
 	self._q = {}
 	self._stamp = 0
+	self.extra = {} -- collisions ajoutées en cours de partie (constructions du bac à sable), par identifiant
 	for _, c in cols do
-		local x0, x1, z0, z1
-		if c.type == "cyl" then
-			x0, x1, z0, z1 = c.x - c.r, c.x + c.r, c.z - c.r, c.z + c.r
-		else
-			x0, x1, z0, z1 = c.minX, c.maxX, c.minZ, c.maxZ
-		end
-		for ix = math.floor(x0 / CELL), math.floor(x1 / CELL) do
-			for iz = math.floor(z0 / CELL), math.floor(z1 / CELL) do
-				local k = (ix + 512) * 1024 + (iz + 512)
-				local l = self.grid[k]
-				if not l then
-					l = {}
-					self.grid[k] = l
-				end
-				table.insert(l, c)
-			end
-		end
+		self:_each(c, table.insert)
 	end
 	return self
+end
+
+-- applique fn(liste de la case, c) à chaque case de la grille couverte par la collision c
+function VehWorld:_each(c, fn)
+	local x0, x1, z0, z1
+	if c.type == "cyl" then
+		x0, x1, z0, z1 = c.x - c.r, c.x + c.r, c.z - c.r, c.z + c.r
+	else
+		x0, x1, z0, z1 = c.minX, c.maxX, c.minZ, c.maxZ
+	end
+	for ix = math.floor(x0 / CELL), math.floor(x1 / CELL) do
+		for iz = math.floor(z0 / CELL), math.floor(z1 / CELL) do
+			local k = (ix + 512) * 1024 + (iz + 512)
+			local l = self.grid[k]
+			if not l then
+				l = {}
+				self.grid[k] = l
+			end
+			fn(l, c)
+		end
+	end
+end
+
+-- ajoute les collisions d'une construction (comme world.addPiece du web)
+function VehWorld:add(id: number, cols: { any })
+	self:remove(id)
+	self.extra[id] = cols
+	for _, c in cols do
+		self:_each(c, table.insert)
+	end
+end
+
+function VehWorld:remove(id: number)
+	local cols = self.extra[id]
+	if not cols then
+		return
+	end
+	self.extra[id] = nil
+	for _, c in cols do
+		self:_each(c, function(l, col)
+			local i = table.find(l, col)
+			if i then
+				table.remove(l, i)
+			end
+		end)
+	end
 end
 
 -- état des secteurs à l'instant t de la partie (même chute que updateHexes du web)

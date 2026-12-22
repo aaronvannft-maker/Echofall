@@ -44,6 +44,7 @@ local Resonance = require(script.Parent.Resonance)
 local GrappleRelay = require(script.Parent.Grapple)
 local Ping = require(script.Parent.Ping)
 local Sandbox = require(script.Parent.Sandbox)
+local Build = require(script.Parent.Build)
 
 local S = Scale.S
 local VOID_Y = -120 -- en dessous (mètres), on est tombé dans le vide
@@ -280,6 +281,7 @@ local function startSandbox(m, rnd: Random, opts)
 	CombatService.init(m.world, m.builder, m.seed, false)
 	Vehicles.start(m.world, false)
 	LootService.populate(false)
+	Build.start(m.world, opts.creative) -- avant MatchStart : les canaux Build et RaceFin existent quand les joueurs branchent le combat
 	m.start = workspace:GetServerTimeNow() + COUNTDOWN
 	ReplicatedStorage:SetAttribute("MatchStart", m.start)
 	ReplicatedStorage:SetAttribute("MapInfo", HttpService:JSONEncode(MapInfo.of(m.world, m.schedule)))

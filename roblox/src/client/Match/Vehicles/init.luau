@@ -21,6 +21,8 @@ local folder: Folder? = nil
 local vw = nil
 local pads = {}
 local mine = nil
+local Pieces = require(Shared.Logic.Pieces)
+local built: { [number]: any } = {} -- constructions du bac à sable (gardées jusqu'à ce que le monde soit prêt)
 
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Include
@@ -161,6 +163,8 @@ function Vehicles.init()
 			for _, d in a do
 				add(d)
 			end
+		elseif kind == "new" then
+			add(a)
 		elseif kind == "drv" then
 			onDriver(a, b, c)
 		elseif kind == "del" then
@@ -185,6 +189,9 @@ function Vehicles.init()
 			if ok and typeof(packed) == "buffer" then
 				vw = VehWorld.new(ColPack.unpack(packed), info.hexes, extra.ponds, ground)
 				pads = extra.pads or {}
+				for _, p in built do
+					Vehicles.addPiece(p)
+				end
 				for _, d in snap do
 					add(d)
 				end
@@ -193,6 +200,33 @@ function Vehicles.init()
 			task.wait(2)
 		end
 	end)
+end
+
+-- construction posée ou retirée (bac à sable créatif) : collisions et tremplins turbo des voitures
+function Vehicles.addPiece(p)
+	built[p.id] = p
+	if not vw then
+		return
+	end
+	vw:add(p.id, Pieces.cols(p, p.hex))
+	local pad = Pieces.pad(p, p.hex)
+	if pad then
+		pad.piece = p.id
+		table.insert(pads, pad)
+	end
+end
+
+function Vehicles.removePiece(id: number)
+	built[id] = nil
+	if not vw then
+		return
+	end
+	vw:remove(id)
+	for i = #pads, 1, -1 do
+		if pads[i].piece == id then
+			table.remove(pads, i)
+		end
+	end
 end
 
 function Vehicles.driving()

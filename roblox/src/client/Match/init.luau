@@ -43,6 +43,7 @@ local Controls = require(script.Controls)
 local Touch = require(script.Hud.Touch)
 local EndScreen = require(script.Hud.EndScreen)
 local Sfx = require(script.Parent.Sfx)
+local Sandbox = require(script.Sandbox)
 
 local Match = {}
 local player = Players.LocalPlayer
@@ -123,7 +124,7 @@ local function wireCombat()
 	end)
 	State.changed:Connect(onInventory)
 	Controls.on("map", function(down)
-		if down and not InventoryScreen.isOpen() then
+		if down and not InventoryScreen.isOpen() and not Sandbox.menuOpen() then
 			Map.toggle()
 		end
 	end)
@@ -133,7 +134,7 @@ local function wireCombat()
 		Net.event("Leave"):FireServer()
 	end)
 	Controls.on("inventory", function(down)
-		if down and not Map.isOpen() and not EmoteWheel.isOpen() and (InventoryScreen.isOpen() or alive()) then
+		if down and not Map.isOpen() and not EmoteWheel.isOpen() and not Sandbox.menuOpen() and (InventoryScreen.isOpen() or alive()) then
 			InventoryScreen.toggle()
 		end
 	end)
@@ -151,28 +152,14 @@ local function wireCombat()
 		Emotes.play(k, canEmote())
 	end)
 	Controls.on("emote", function(down)
-		if down and not Map.isOpen() and not InventoryScreen.isOpen() and (EmoteWheel.isOpen() or canEmote()) then
+		if down and not Map.isOpen() and not InventoryScreen.isOpen() and not Sandbox.menuOpen() and (EmoteWheel.isOpen() or canEmote()) then
 			EmoteWheel.toggle()
 		end
 	end)
-	-- manette, croix gauche : appui court = ping, appui long (0,35 s) = roue des émotes
-	local padAt, padLong = 0, false
-	Controls.on("padPing", function(down)
-		if down then
-			local at = os.clock()
-			padAt, padLong = at, false
-			task.delay(0.35, function()
-				if padAt == at and Controls.held("padPing") then
-					padLong = true
-					Controls.press("emote", true)
-					Controls.press("emote", false)
-				end
-			end)
-		elseif not padLong then
-			padAt = 0
-			Controls.press("ping", true)
-			Controls.press("ping", false)
-		end
+	Sandbox.init(player.PlayerGui:WaitForChild("MatchHud") :: ScreenGui, function()
+		return acting
+	end, function()
+		return alive() and not Map.isOpen() and not InventoryScreen.isOpen() and not EmoteWheel.isOpen()
 	end)
 	Net.event("Hit").OnClientEvent:Connect(function(h)
 		if type(h) == "table" then
@@ -209,6 +196,7 @@ local function wireCombat()
 		elseif e.me and not dead then
 			dead = true
 			InventoryScreen.toggle(false)
+			Sandbox.close()
 			if ReplicatedStorage:GetAttribute("Mode") == "sandbox" then
 				Feed.toast(Lang.t("sb_dead"), Style.C.danger)
 			elseif ReplicatedStorage:GetAttribute("Mode") == "arena" then
@@ -289,7 +277,7 @@ function Match.init()
 		local emoting = Emotes.active()
 		local fighting = ready and alive() and mode == nil and not echo and not driving and not emoting and ReplicatedStorage:GetAttribute("Phase") ~= "ending"
 		acting = fighting
-		Shooter.enabled = fighting
+		Shooter.enabled = fighting and not Sandbox.building()
 		Interact.enabled = fighting or driving ~= nil
 		if not fighting then
 			Shooter.ads = false
@@ -314,7 +302,8 @@ function Match.init()
 		Emotes.update()
 		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 		local moving = hum ~= nil and hum.MoveDirection.Magnitude > 0.1
-		Viewmodel.hide(not fighting)
+		Viewmodel.hide(not fighting or Sandbox.building())
+		Sandbox.update(not fighting)
 		local reload = 0
 		local left = (State.inv.reloadEnd or 0) - os.clock()
 		if left > 0 and W then

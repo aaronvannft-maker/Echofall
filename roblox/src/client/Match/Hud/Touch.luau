@@ -63,6 +63,7 @@ function Touch.build(gui: ScreenGui)
 	round(gui, "pulse", "◉", 48, UDim2.new(1, -180, 0.56, 62), Color3.fromHex("#d94fbf"))
 	round(gui, "ping", "◆", 42, UDim2.new(1, -180, 0.56, -58), Color3.fromHex("#5b6bd6"))
 	round(gui, "inventory", "🎒", 44, UDim2.new(1, -250, 0, 110), Color3.fromHex("#8f7ade"))
+	round(gui, "creative", "🛠", 44, UDim2.new(1, -300, 0, 110), Color3.fromHex("#ff7ae0")) -- bac à sable créatif seulement
 	-- hélicoptère : boutons « monter » et « descendre » (mêmes actions que saut et accroupi)
 	local up = round(gui, "jump", "▲", 70, UDim2.new(1, -110, 1, -200), blue)
 	local down = round(gui, "crouch", "▼", 60, UDim2.new(1, -200, 1, -130), blue)
@@ -96,7 +97,8 @@ function Touch.setVisible(on: boolean)
 	for _, e in all do
 		local b = e.b
 		if b ~= buttons.heliUp and b ~= buttons.heliDown then
-			b.Visible = on and b ~= buttons.interact -- « ramasser » : montré par showInteract
+			local shown = if b == buttons.creative then ReplicatedStorage:GetAttribute("Creative") == true else b ~= buttons.interact
+			b.Visible = on and shown -- « ramasser » : montré par showInteract
 		end
 	end
 end
