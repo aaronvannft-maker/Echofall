@@ -25,6 +25,8 @@ local mini, big
 local open = false
 local events = {}
 local dark = 0
+local bounty = nil
+local relics = {}
 local EV = (require(ReplicatedStorage.Shared.Gen.config) :: any).SECTOR_EVENTS
 
 local function hexShape(parent: Instance, R: number, color: Color3, alpha: number): Frame
@@ -227,6 +229,22 @@ local function shipPath()
 	}
 end
 
+-- repère accroché au bord de la minicarte quand il sort du cadre
+local function clampEdge(v, e)
+	if v.big or not e.edge then
+		return e.x, e.z
+	end
+	local c = v.size / 2
+	local R = c - 14
+	local px = v.plane.Position.X.Offset + e.x * v.s - c
+	local py = v.plane.Position.Y.Offset + e.z * v.s - c
+	local d = math.sqrt(px * px + py * py)
+	if d > R then
+		px, py = px * R / d, py * R / d
+	end
+	return (c + px - v.plane.Position.X.Offset) / v.s, (c + py - v.plane.Position.Y.Offset) / v.s
+end
+
 local function dotsFor(v, list)
 	-- réutilise les points d'une image à l'autre
 	for i, d in v.dots do
@@ -242,7 +260,8 @@ local function dotsFor(v, list)
 			d:SetAttribute("Sym", e.sym or "")
 			v.dots[i] = d
 		end
-		d.Position = UDim2.fromOffset(e.x * v.s, e.z * v.s)
+		local x, z = clampEdge(v, e)
+		d.Position = UDim2.fromOffset(x * v.s, z * v.s)
 		d.Visible = true
 	end
 end
@@ -367,6 +386,14 @@ function Map.setDark(k: number)
 	dark = k
 end
 
+function Map.setBounty(b)
+	bounty = b
+end
+
+function Map.addRelic(r)
+	relics[r.id] = r
+end
+
 function Map.toggle(on: boolean?)
 	if not big then
 		return
@@ -408,6 +435,23 @@ function Map.update()
 		if sh:IsA("BasePart") and sh:GetAttribute("Owner") == myId then
 			table.insert(marks, { x = sh.Position.X / S, z = sh.Position.Z / S, color = Color3.fromHex("#9ff6ff"), r = 5, sym = "✧" })
 		end
+	end
+	-- reliquaires : en approche puis posés et pas encore ouverts
+	for id, r in relics do
+		if workspace:GetServerTimeNow() > r.landAt + 1 then
+			relics[id] = nil
+		else
+			table.insert(marks, { x = r.x, z = r.z, color = Color3.fromHex("#ffc24a"), r = 6, sym = "✦" })
+		end
+	end
+	for _, cr in CollectionService:GetTagged("Crate") do
+		if cr:GetAttribute("Relic") and not cr:GetAttribute("Opened") then
+			table.insert(marks, { x = (cr:GetAttribute("X") or 0) / S, z = (cr:GetAttribute("Z") or 0) / S, color = Color3.fromHex("#ffc24a"), r = 6, sym = "✦" })
+		end
+	end
+	-- prime adverse (accrochée au bord de la minicarte)
+	if bounty and bounty.team ~= myTeam then
+		table.insert(marks, { x = bounty.x, z = bounty.z, color = Color3.fromHex("#ff5a6e"), r = 6, sym = "🎯", edge = true })
 	end
 	-- véhicules libres (à moins de 260 m sur la minicarte, tous sur la grande carte)
 	local nearMarks = table.clone(marks)

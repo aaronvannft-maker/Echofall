@@ -15,6 +15,7 @@ local LootService = require(script.Parent.Parent.Combat.LootService)
 
 local S = Scale.S
 local Brain = {}
+Brain.visK = 1 -- portée de vue (brume : réduite)
 
 export type Mind = {
 	lvl: number,
@@ -159,7 +160,7 @@ end
 local function fire(a, mind: Mind, v, d: number, now: number)
 	local key = Inventory.activeKey(a.inv)
 	local W = Config.WEAPONS[key]
-	local range = BotLogic.fireRange(key, mind.lvl)
+	local range = BotLogic.fireRange(key, mind.lvl) * Brain.visK
 	if d / S > range or now < mind.fireCd or now < mind.reactT then
 		return
 	end
@@ -213,7 +214,7 @@ local function fight(a, mind: Mind, v, d: number, now: number, dt: number)
 	face(a, mind, v.root.Position, dt)
 	local key = Inventory.activeKey(a.inv)
 	local W = Config.WEAPONS[key]
-	local range = BotLogic.fireRange(key, mind.lvl) * S
+	local range = BotLogic.fireRange(key, mind.lvl) * S * Brain.visK
 	-- distance : s'approcher si trop loin, reculer si trop près (sauf corps à corps), pas de côté
 	if now > mind.strafeT then
 		mind.strafe = -mind.strafe

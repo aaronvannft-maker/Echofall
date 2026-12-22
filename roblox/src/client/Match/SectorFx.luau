@@ -267,7 +267,23 @@ local function stormParticles(k: number)
 	stormPart.CFrame = CFrame.new(workspace.CurrentCamera.CFrame.Position + Vector3.new(-20, 30, 0))
 end
 
+-- brume (anomalie) : la vue s'arrête à 90 m, en permanence
+local function brume()
+	if ReplicatedStorage:GetAttribute("Anomaly") ~= "brume" then
+		return
+	end
+	if not base then
+		applyLight()
+	end
+	base.FogEnd = Config.ANOM.fogFar * S
+	base.FogStart = 8 * S
+	base.FogColor = Color3.fromHex("#d4dceb")
+	active = true -- la prochaine image calme remet ces réglages
+end
+
 function SectorFx.init()
+	brume()
+	ReplicatedStorage:GetAttributeChangedSignal("Anomaly"):Connect(brume)
 	local f = Instance.new("Folder")
 	f.Name = "SectorFx"
 	f.Parent = workspace
