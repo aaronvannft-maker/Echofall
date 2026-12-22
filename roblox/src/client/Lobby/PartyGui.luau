@@ -9,7 +9,7 @@ local Lang = require(ReplicatedStorage.Shared.Lang)
 local Style = require(script.Parent.Parent.Ui.Style)
 
 type Member = { id: number, name: string }
-type State = { code: string, leader: number, members: { Member }, max: number, search: number?, mode: string?, aSize: number?, rounds: number? }
+type State = { code: string, leader: number, members: { Member }, max: number, search: number?, mode: string?, aSize: number?, rounds: number?, sbCount: number?, creative: boolean? }
 
 local WIDTH = 340
 local me = Players.LocalPlayer
@@ -97,9 +97,10 @@ function PartyGui.init()
 	modeRow.LayoutOrder = 8
 	modeRow.Parent = panel
 	local modeBtns = {}
-	for i, md in { "br", "ranked", "arena" } do
-		local b, hold = Style.button(modeRow, Lang.t("mode_" .. md), "base", UDim2.new(1 / 3, -6, 1, 0), 14)
-		hold.Position = UDim2.new((i - 1) / 3, (i - 1) * 3, 0, 0)
+	for i, md in { "br", "ranked", "arena", "sandbox" } do
+		local b, hold = Style.button(modeRow, Lang.t("mode_" .. md), "base", UDim2.new(1 / 4, -6, 1, 0), 12)
+		hold.Position = UDim2.new((i - 1) / 4, (i - 1) * 2, 0, 0)
+		b.TextWrapped = true
 		modeBtns[md] = { b = b, hold = hold }
 	end
 	-- arène : taille des équipes et nombre de manches (rangées visibles seulement en arène)
@@ -128,10 +129,29 @@ function PartyGui.init()
 	roundsLabel.Size = UDim2.new(1, 0, 0, 16)
 	roundsLabel.LayoutOrder = 10
 	roundsLabel.Visible = false
+	-- bac à sable : nombre de bots, mode créatif (rangées visibles seulement en bac à sable)
+	local function label(order: number, text: string): TextLabel
+		local l = Style.text(panel, text, 14, Style.C.muted)
+		l.Size = UDim2.new(1, 0, 0, 16)
+		l.TextWrapped = true
+		l.LayoutOrder = order
+		l.Visible = false
+		return l
+	end
+	local botsLabel = label(12, Lang.t("sb_bots"))
+	local botsRow, botsBtns = optionRow(13, { 0, 4, 8, 12, 24 }, function(n)
+		return if n == 0 then Lang.t("sb_nobots") else tostring(n)
+	end)
+	local creativeLabel = label(14, Lang.t("sb_creative"))
+	local creativeRow, creativeBtns = optionRow(15, { 0, 1 }, function(n)
+		return Lang.t(if n == 1 then "sb_yes" else "sb_no")
+	end)
+	local sbHint = label(16, Lang.t("sb_hint"))
+	sbHint.Size = UDim2.new(1, 0, 0, 32)
 	local playBtn, playHold = Style.button(panel, Lang.t("play"), "primary", UDim2.new(1, 0, 0, 64), 34)
-	playHold.LayoutOrder = 12
+	playHold.LayoutOrder = 17
 	local waitLabel = Style.text(panel, Lang.t("wait_leader"), 18, Style.C.muted)
-	waitLabel.LayoutOrder = 13
+	waitLabel.LayoutOrder = 18
 
 	-- ---------- actions ----------
 	local state: State? = nil
@@ -222,6 +242,22 @@ function PartyGui.init()
 			b.BackgroundTransparency = if on then 0 else 0.5
 			b.Active = leader
 		end
+		local sandbox = s.mode == "sandbox"
+		for _, o in { botsLabel, botsRow, creativeLabel, creativeRow, sbHint } do
+			o.Visible = sandbox
+		end
+		for v, b in botsBtns do
+			local on = (s.sbCount or 12) == v
+			b.TextColor3 = if on then Style.C.gold else Style.C.muted
+			b.BackgroundTransparency = if on then 0 else 0.5
+			b.Active = leader
+		end
+		for v, b in creativeBtns do
+			local on = (if s.creative then 1 else 0) == v
+			b.TextColor3 = if on then Style.C.gold else Style.C.muted
+			b.BackgroundTransparency = if on then 0 else 0.5
+			b.Active = leader
+		end
 		waitLabel.Visible = not leader
 	end
 
@@ -298,6 +334,20 @@ function PartyGui.init()
 		b.MouseButton1Click:Connect(function()
 			if state and state.leader == me.UserId and (state.rounds or 3) ~= v then
 				call("rounds", v)
+			end
+		end)
+	end
+	for v, b in botsBtns do
+		b.MouseButton1Click:Connect(function()
+			if state and state.leader == me.UserId and (state.sbCount or 12) ~= v then
+				call("sbcount", v)
+			end
+		end)
+	end
+	for v, b in creativeBtns do
+		b.MouseButton1Click:Connect(function()
+			if state and state.leader == me.UserId then
+				call("creative", v == 1)
 			end
 		end)
 	end

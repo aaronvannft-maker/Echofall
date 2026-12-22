@@ -52,6 +52,14 @@ function Timer.update()
 	local sc = schedule()
 	local start = ReplicatedStorage:GetAttribute("MatchStart")
 	local playing = ReplicatedStorage:GetAttribute("Phase") == "playing"
+	if ReplicatedStorage:GetAttribute("Mode") == "sandbox" then
+		-- bac à sable : pas de Chute, pas de fin (comme le web : « ∞ »)
+		host.Visible = playing
+		label.Text = Lang.t(if ReplicatedStorage:GetAttribute("Creative") then "sb_label_cr" else "sb_label")
+		value.Text = "∞"
+		value.TextColor3 = COLORS.calm
+		return
+	end
 	host.Visible = sc ~= nil and start ~= nil and playing
 	if not host.Visible then
 		return

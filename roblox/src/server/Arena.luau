@@ -13,11 +13,10 @@ local Scale = require(ReplicatedStorage.Shared.World.Scale)
 local ArenaKit = require(ReplicatedStorage.Shared.Logic.ArenaKit)
 local Actors = require(script.Parent.Combat.Actors)
 local Damage = require(script.Parent.Combat.Damage)
-local Cosmetic = require(script.Parent.Combat.Cosmetic)
-local ProfileService = require(script.Parent.ProfileService)
 local Bots = require(script.Parent.Bots)
 local Brain = require(script.Parent.Bots.Brain)
 local Remotes = require(script.Parent.Remotes)
+local Respawn = require(script.Parent.Respawn)
 
 local S = Scale.S
 local BASE_GRAVITY = 60 -- gravité du projet (default.project.json)
@@ -58,52 +57,6 @@ local function publish(extra)
 	end
 end
 
--- pose le modèle debout, pieds en feet (studs), tourné vers le centre de l'arène
-local function stand(model: Model, feet: Vector3)
-	local hum = model:FindFirstChildOfClass("Humanoid")
-	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local up = (if hum then hum.HipHeight else 2) + (if root then root.Size.Y / 2 else 1)
-	local p = feet + Vector3.new(0, up, 0)
-	model:PivotTo(CFrame.lookAt(p, Vector3.new(0, p.Y, 0)))
-end
-
--- corps neuf du joueur (habillé, aura) posé en feet
-local function body(a, feet: Vector3)
-	if a.bot then
-		Bots.place(a, CFrame.new(feet))
-		if a.model then
-			stand(a.model, feet)
-		end
-		return
-	end
-	local p = a.player
-	if not p or not p.Parent then
-		return
-	end
-	a.model = nil -- l'ancien corps ne doit plus rien signaler (mort à sa destruction)
-	p:LoadCharacterAsync()
-	local char = p.Character
-	if not char then
-		return
-	end
-	if a.cos then
-		Cosmetic.dress(char, a.cos.skin)
-		Cosmetic.aura(char, a.cos)
-	end
-	stand(char, feet)
-	Actors.attach(a, char)
-end
-
-local function equip(a, kit)
-	a.inv = {
-		slots = { kit.slots[1] and table.clone(kit.slots[1]) or false, kit.slots[2] and table.clone(kit.slots[2]) or false },
-		active = if kit.slots[1] then 1 else 3,
-		ammo = table.clone(kit.ammo),
-		items = table.clone(kit.items),
-		armor = kit.armor,
-	}
-end
-
 function Arena.startRound()
 	local world = A.world
 	A.round += 1
@@ -127,9 +80,9 @@ function Arena.startRound()
 		local x, z = h.cx + dx, h.cz + dz
 		a.st, a.dying, a.echoUsed, a.lastAtk = "alive", nil, true, nil
 		a.place = 0
-		equip(a, kit)
+		Respawn.equip(a, kit)
 		task.spawn(function()
-			body(a, Vector3.new(x, world:groundAt(x, z) + 0.2, z) * S)
+			Respawn.body(a, Vector3.new(x, world:groundAt(x, z) + 0.2, z) * S, Vector3.zero)
 			if a.hum then
 				a.hum.Health = a.hum.MaxHealth
 			end
@@ -240,20 +193,12 @@ local function smallerTeam(): number
 	return if n[2] < n[1] then 2 else 1
 end
 
-local function newPlayer(p: Player, team: number)
-	local a = Actors.new(p.DisplayName, team, false, p)
-	local prof = ProfileService.wait(p, 8)
-	a.cos = if prof then Cosmetic.of(prof) else nil
-	a.elo = if prof then prof.p.ranked.elo else 1000
-	return a
-end
-
 -- joueur arrivé après le début : il regarde et rejoint la manche suivante
 function Arena.join(p: Player)
 	if not A or Actors.ofPlayer(p) or not p.Parent then
 		return
 	end
-	local a = newPlayer(p, smallerTeam())
+	local a = Respawn.newPlayer(p, smallerTeam())
 	a.st = "dead"
 end
 
@@ -290,7 +235,7 @@ function Arena.start(opts)
 	local i = 0
 	for _, p in Players:GetPlayers() do
 		i += 1
-		newPlayer(p, ArenaKit.team(i))
+		Respawn.newPlayer(p, ArenaKit.team(i))
 	end
 	local names = table.clone(Config.BOT_NAMES)
 	local center = Vector3.new(0, world:groundAt(0, 0), 0)

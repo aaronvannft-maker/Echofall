@@ -43,6 +43,7 @@ local Arena = require(script.Parent.Arena)
 local Resonance = require(script.Parent.Resonance)
 local GrappleRelay = require(script.Parent.Grapple)
 local Ping = require(script.Parent.Ping)
+local Sandbox = require(script.Parent.Sandbox)
 
 local S = Scale.S
 local VOID_Y = -120 -- en dessous (mètres), on est tombé dans le vide
@@ -54,6 +55,7 @@ local current = nil
 local partyOf = {} -- UserId → groupe d'origine (code, chef, membres), reçu avec la téléportation
 local ranked = false -- partie classée (annoncée par les groupes qui arrivent du salon)
 local arenaOpts = nil -- arène : { size, rounds } (annoncée par le groupe qui arrive du salon)
+local sandboxOpts = nil -- bac à sable : { bots, creative }
 local teamOf = {} -- code de groupe → numéro d'équipe
 local nextTeam = 1
 
@@ -73,6 +75,12 @@ local function readParty(p: Player)
 	if type(td) == "table" and td.mode == "arena" and not arenaOpts and not current then
 		arenaOpts = { size = ArenaKit.valid(ArenaKit.SIZES, td.aSize, 1), rounds = ArenaKit.valid(ArenaKit.ROUNDS, td.rounds, 3) }
 		ReplicatedStorage:SetAttribute("Mode", "arena")
+	end
+	if type(td) == "table" and td.mode == "sandbox" and not sandboxOpts and not current then
+		local n = tonumber(td.sbCount) or 0
+		sandboxOpts = { bots = math.clamp(math.floor(n), 0, 24), creative = td.creative == true }
+		ReplicatedStorage:SetAttribute("Mode", "sandbox")
+		ReplicatedStorage:SetAttribute("Creative", sandboxOpts.creative)
 	end
 end
 
@@ -103,6 +111,10 @@ local function enlist(p: Player)
 	end
 	if m.arena then
 		Arena.join(p) -- avant la première manche, Arena.start prend tous les joueurs présents
+		return
+	end
+	if m.sandbox then
+		Sandbox.join(p) -- avant le départ, Sandbox.start prend tous les joueurs présents
 		return
 	end
 	if workspace:GetServerTimeNow() > m.start + Drop.duration() - 3 then
@@ -261,6 +273,32 @@ local function startArena(m, rnd: Random, opts)
 	end)
 end
 
+-- bac à sable : toute la carte, sans vaisseau, sans Chute et sans fin (Sandbox) ; événements de secteur
+local function startSandbox(m, rnd: Random, opts)
+	m.sandbox = true
+	m.schedule = { final = 0, phases = {}, voidStart = math.huge }
+	CombatService.init(m.world, m.builder, m.seed, false)
+	Vehicles.start(m.world, false)
+	LootService.populate(false)
+	m.start = workspace:GetServerTimeNow() + COUNTDOWN
+	ReplicatedStorage:SetAttribute("MatchStart", m.start)
+	ReplicatedStorage:SetAttribute("MapInfo", HttpService:JSONEncode(MapInfo.of(m.world, m.schedule)))
+	SectorEvents.start(m.world, m.seed, m.map, { start = m.start, sandbox = true })
+	m.ready = true
+	setPhase("countdown")
+	task.wait(COUNTDOWN)
+	Sandbox.start({ world = m.world, start = m.start, bots = opts.bots, rnd = rnd, newTeam = Match.newTeam })
+	m.total = #Actors.all()
+	ReplicatedStorage:SetAttribute("Total", m.total)
+	setPhase("playing")
+	m.conn = RunService.Heartbeat:Connect(function()
+		local t = workspace:GetServerTimeNow() - m.start
+		SectorEvents.tick(t)
+		hazards(m, t)
+		ReplicatedStorage:SetAttribute("Alive", Damage.aliveCount())
+	end)
+end
+
 function Match.start()
 	-- le mode (arène ou battle royale) arrive avec le premier groupe : on l'attend quelques secondes
 	local waitT = os.clock()
@@ -269,6 +307,7 @@ function Match.start()
 	end
 	task.wait(0.3) -- laisse passer readParty du premier arrivé
 	local arena = arenaOpts
+	local sandbox = sandboxOpts
 	local rnd = Random.new()
 	local mapKey = Config.MAP_KEYS[rnd:NextInteger(1, #Config.MAP_KEYS)]
 	local seed = rnd:NextInteger(1, 2 ^ 31 - 2)
@@ -289,6 +328,10 @@ function Match.start()
 	print(string.format("[ECHOFALL] carte %s (graine %d) : génération %.2f s, construction %.2f s", mapKey, seed, tGen, os.clock() - t0 - tGen))
 	if arena then
 		startArena(m, rnd, arena)
+		return
+	end
+	if sandbox then
+		startSandbox(m, rnd, sandbox)
 		return
 	end
 	m.schedule = W.makeSchedule(world, seed, 1)
@@ -392,6 +435,12 @@ function Match.init()
 		end
 	end)
 	Damage.onWin(Match.finish)
+	-- bac à sable : on repart au salon quand on veut (la partie ne finit jamais)
+	Remotes.event("Leave").OnServerEvent:Connect(function(p)
+		if current and current.sandbox then
+			Teleport.toLobby({ p }, { party = partyOf[p.UserId] })
+		end
+	end)
 	Remotes.event("Drop").OnServerEvent:Connect(function(p, what)
 		local a = Actors.ofPlayer(p)
 		if not a or a.st ~= "alive" then

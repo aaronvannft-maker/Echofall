@@ -129,6 +129,8 @@ local function wireCombat()
 	end)
 	InventoryScreen.build(player.PlayerGui:WaitForChild("MatchHud") :: ScreenGui, Shooter.use, function(kind, arg)
 		Net.act("drop", kind, arg)
+	end, function()
+		Net.event("Leave"):FireServer()
 	end)
 	Controls.on("inventory", function(down)
 		if down and not Map.isOpen() and not EmoteWheel.isOpen() and (InventoryScreen.isOpen() or alive()) then
@@ -207,7 +209,9 @@ local function wireCombat()
 		elseif e.me and not dead then
 			dead = true
 			InventoryScreen.toggle(false)
-			if ReplicatedStorage:GetAttribute("Mode") == "arena" then
+			if ReplicatedStorage:GetAttribute("Mode") == "sandbox" then
+				Feed.toast(Lang.t("sb_dead"), Style.C.danger)
+			elseif ReplicatedStorage:GetAttribute("Mode") == "arena" then
 				EndScreen.eliminated(nil, nil, Lang.t("ar_back"))
 			else
 				EndScreen.eliminated((e.left or 0) + 1, ReplicatedStorage:GetAttribute("Total"))

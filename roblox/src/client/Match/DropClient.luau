@@ -195,7 +195,8 @@ local function watch(char: Model)
 end
 
 function DropClient.init(gui: ScreenGui)
-	local shipTpl = if ReplicatedStorage:GetAttribute("Mode") == "arena" then nil else ReplicatedStorage:WaitForChild("Ship", 30)
+	local mode0 = ReplicatedStorage:GetAttribute("Mode")
+	local shipTpl = if mode0 == "arena" or mode0 == "sandbox" then nil else ReplicatedStorage:WaitForChild("Ship", 30)
 	if shipTpl then
 		ship = shipTpl:Clone()
 		ship.Parent = workspace
@@ -224,8 +225,8 @@ function DropClient.init(gui: ScreenGui)
 			local d = char:GetAttribute("Drop")
 			if d == "ship" then
 				setMode("ship")
-			elseif d == "fall" and mode == "ship" then
-				task.wait() -- le serveur vient de nous placer sous le vaisseau
+			elseif d == "fall" and mode ~= "fall" and mode ~= "glide" then
+				task.wait() -- le serveur vient de nous placer sous le vaisseau (ou en hauteur : bac à sable)
 				setMode("fall")
 			elseif d == nil and mode ~= nil then
 				setMode(nil)

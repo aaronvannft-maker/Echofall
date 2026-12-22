@@ -17,7 +17,8 @@ local left: Frame
 local right: Frame
 local closeBtn: TextButton
 local open = false
-local actions: { use: (string) -> (), drop: (string, any) -> () }
+local actions: { use: (string) -> (), drop: (string, any) -> (), leave: () -> () }
+local leaveHold: Frame
 
 local function rarityColor(r: number): Color3
 	local R = Config.RARITY[r + 1]
@@ -166,9 +167,9 @@ local function render()
 	end
 end
 
--- use(objet) : se soigner ; drop(genre, emplacement ou clé) : lâcher
-function Inventory.build(gui: ScreenGui, use: (string) -> (), drop: (string, any) -> ())
-	actions = { use = use, drop = drop }
+-- use(objet) : se soigner ; drop(genre, emplacement ou clé) : lâcher ; leave : retour au salon (bac à sable)
+function Inventory.build(gui: ScreenGui, use: (string) -> (), drop: (string, any) -> (), leave: () -> ())
+	actions = { use = use, drop = drop, leave = leave }
 	overlay = Instance.new("Frame")
 	overlay.Size = UDim2.fromScale(1, 1)
 	overlay.BackgroundColor3 = Color3.new(0, 0, 0)
@@ -198,11 +199,30 @@ function Inventory.build(gui: ScreenGui, use: (string) -> (), drop: (string, any
 	right = column(body, 0)
 	right.AnchorPoint = Vector2.new(1, 0)
 	right.Position = UDim2.fromScale(1, 0)
-	local b, holder = Style.button(panel, Lang.t("inv_close"), "primary", UDim2.fromOffset(180, 44), 18)
-	holder.LayoutOrder = 3
+	local row = Instance.new("Frame")
+	row.BackgroundTransparency = 1
+	row.Size = UDim2.new(1, 0, 0, 44)
+	row.LayoutOrder = 3
+	row.Parent = panel
+	local list = Instance.new("UIListLayout")
+	list.FillDirection = Enum.FillDirection.Horizontal
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.Padding = UDim.new(0, 12)
+	list.Parent = row
+	local b, holder = Style.button(row, Lang.t("inv_close"), "primary", UDim2.fromOffset(180, 44), 18)
+	holder.LayoutOrder = 1
 	closeBtn = b
 	b.Activated:Connect(function()
 		Inventory.toggle(false)
+	end)
+	-- bac à sable : la partie ne finit jamais, on repart au salon d'ici (la souris est libre)
+	local lb
+	lb, leaveHold = Style.button(row, Lang.t("inv_leave"), "danger", UDim2.fromOffset(200, 44), 16)
+	leaveHold.LayoutOrder = 2
+	lb.Activated:Connect(function()
+		lb.Active = false
+		lb.Text = "…"
+		actions.leave()
 	end)
 	State.changed:Connect(function()
 		if open then
@@ -224,6 +244,7 @@ function Inventory.toggle(on: boolean?)
 	overlay.Visible = open
 	Sfx.play("ui")
 	if open then
+		leaveHold.Visible = ReplicatedStorage:GetAttribute("Mode") == "sandbox"
 		render()
 		GuiService.SelectedObject = closeBtn -- manette : la sélection part du bouton Fermer
 	elseif GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(overlay) then

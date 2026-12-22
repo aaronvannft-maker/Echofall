@@ -37,6 +37,7 @@ local lastAction: { [number]: number } = {}
 local launching: { [Group]: boolean } = {}
 
 local PartyService = {}
+local SB_COUNTS = { 0, 4, 8, 12, 24 } -- bac à sable : nombres de bots proposés (0 = sans)
 
 -- ---------- messages aux clients ----------
 local function nameOf(uid: number): string
@@ -49,7 +50,7 @@ local function snapshot(g: Group)
 	for _, uid in g.members do
 		table.insert(members, { id = uid, name = nameOf(uid) })
 	end
-	return { code = g.code, leader = g.leader, members = members, max = Party.MAX, search = Matchmaker.since(g.code), mode = g.mode or "br", aSize = g.aSize or 1, rounds = g.rounds or 3 }
+	return { code = g.code, leader = g.leader, members = members, max = Party.MAX, search = Matchmaker.since(g.code), mode = g.mode or "br", aSize = g.aSize or 1, rounds = g.rounds or 3, sbCount = g.sbCount or 12, creative = g.creative == true }
 end
 
 local function push(g: Group?)
@@ -188,15 +189,17 @@ local function play(p: Player): (boolean, string?)
 	if RunService:IsStudio() then
 		return false, "studio"
 	end
-	if g.mode == "arena" then
-		-- arène : le groupe part seul sur un serveur neuf (les bots complètent les équipes)
+	if g.mode == "arena" or g.mode == "sandbox" then
+		-- arène et bac à sable : le groupe part seul sur un serveur neuf
 		launching[g] = true
 		toastGroup(g, "t_launch")
 		local ok = Teleport.toNewMatch(presentMembers(g), {
 			party = { code = g.code, leader = g.leader, members = table.clone(g.members) },
-			mode = "arena",
+			mode = g.mode,
 			aSize = g.aSize or 1,
 			rounds = g.rounds or 3,
+			sbCount = g.sbCount or 12,
+			creative = g.creative == true,
 		})
 		launching[g] = nil
 		if not ok then
@@ -260,7 +263,7 @@ local function act(p: Player, action: any, arg: any): (boolean, any)
 		if Matchmaker.since(g.code) then
 			return false, "recherche"
 		end
-		g.mode = if arg == "ranked" or arg == "arena" then arg else "br"
+		g.mode = if arg == "ranked" or arg == "arena" or arg == "sandbox" then arg else "br"
 		push(g)
 		return true, nil
 	elseif action == "asize" or action == "rounds" then
@@ -273,6 +276,19 @@ local function act(p: Player, action: any, arg: any): (boolean, any)
 			g.aSize = ArenaKit.valid(ArenaKit.SIZES, arg, g.aSize or 1)
 		else
 			g.rounds = ArenaKit.valid(ArenaKit.ROUNDS, arg, g.rounds or 3)
+		end
+		push(g)
+		return true, nil
+	elseif action == "sbcount" or action == "creative" then
+		-- bac à sable : nombre de bots et mode créatif, choisis par le chef
+		local g = R.of[p.UserId]
+		if not g or g.leader ~= p.UserId then
+			return false, "pas_chef"
+		end
+		if action == "sbcount" then
+			g.sbCount = ArenaKit.valid(SB_COUNTS, arg, g.sbCount or 12)
+		else
+			g.creative = arg == true
 		end
 		push(g)
 		return true, nil

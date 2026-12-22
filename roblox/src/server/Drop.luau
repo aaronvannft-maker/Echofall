@@ -114,6 +114,18 @@ function Drop.jump(a)
 	m:SetAttribute("Drop", "fall")
 end
 
+-- Chute libre sans vaisseau, du corps déjà placé en hauteur (réapparition du bac à sable)
+function Drop.fall(a)
+	if not a.model or not a.root then
+		return
+	end
+	a.drop = "fall"
+	if a.player then
+		a.root:SetNetworkOwner(a.player)
+	end
+	a.model:SetAttribute("Drop", "fall")
+end
+
 -- Le client annonce planeur ouvert / posé au sol
 function Drop.state(a, st: string)
 	if not a.model or (a.drop ~= "fall" and a.drop ~= "glide") then
