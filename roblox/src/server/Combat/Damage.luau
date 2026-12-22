@@ -41,7 +41,21 @@ function Damage.aliveCount(): number
 	return n
 end
 
-local function credit(killer, head: boolean?)
+local onKill, onHit = {}, {}
+
+-- abonnés : élimination créditée (tueur, victime) et dégâts infligés (attaquant, victime, montant)
+function Damage.onKill(fn: (any, any) -> ())
+	table.insert(onKill, fn)
+end
+
+function Damage.onHit(fn: (any, any, number) -> ())
+	table.insert(onHit, fn)
+end
+
+local function credit(killer, head: boolean?, victim)
+	for _, fn in onKill do
+		task.spawn(fn, killer, victim)
+	end
 	killer.kills += 1
 	if head then
 		killer.heads = (killer.heads or 0) + 1
@@ -54,7 +68,7 @@ end
 -- Première élimination : le combattant devient un Écho (l'élimination est comptée tout de suite)
 local function knock(v, att, w: string, head: boolean?)
 	if att and att ~= v then
-		credit(att, head)
+		credit(att, head, v)
 	end
 	feedRemote:FireAllClients({
 		k = if att and att ~= v then att.name else nil,
@@ -88,6 +102,9 @@ function Damage.apply(v, amt: number, att, w: string, head: boolean?, at: Vector
 		v.lastAtk = att.id
 		v.lastAtkT = os.clock()
 		att.dmg += took
+		for _, fn in onHit do
+			fn(att, v, took)
+		end
 	end
 	local kill = hp <= 0
 	if att and att.player and att ~= v then
@@ -120,7 +137,7 @@ local function onDeath(a)
 	end
 	-- après un Écho, l'élimination a déjà été comptée au premier coup fatal
 	if killer and killer ~= a and not a.echoUsed then
-		credit(killer, a.lastHead)
+		credit(killer, a.lastHead, a)
 	end
 	if a.model then
 		a.model:SetAttribute("Dead", true)

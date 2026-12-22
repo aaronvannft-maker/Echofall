@@ -44,6 +44,7 @@ local function unreliable(name: string): UnreliableRemoteEvent
 end
 local syncEvent = unreliable("VehSync")
 local stateEvent = unreliable("VehState")
+local moved = {}
 
 local function r2(n: number): number
 	return math.floor(n * 100 + 0.5) / 100
@@ -264,6 +265,11 @@ function Vehicles.start(w, arena: boolean?)
 		if d > maxSpeed(v) * dt + 3 or math.abs(y - v.y) > 60 * dt + 4 then
 			return -- trop rapide : refusé
 		end
+		if d < 12 then
+			for _, fn in moved do
+				fn(a, d)
+			end
+		end
 		v.x, v.y, v.z, v.yaw = x, y, z, yaw
 		v.pitch, v.roll = math.clamp(pitch, -1.5, 1.5), math.clamp(roll, -1.5, 1.5)
 		v.t = now
@@ -327,6 +333,11 @@ function Vehicles.count(): number
 		n += 1
 	end
 	return n
+end
+
+-- abonnés : un conducteur a parcouru d mètres
+function Vehicles.onMoved(fn: (any, number) -> ())
+	table.insert(moved, fn)
 end
 
 return Vehicles

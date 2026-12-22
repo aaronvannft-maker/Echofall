@@ -27,6 +27,7 @@ local events = {}
 local dark = 0
 local bounty = nil
 local relics = {}
+local beaconAt = nil
 local EV = (require(ReplicatedStorage.Shared.Gen.config) :: any).SECTOR_EVENTS
 
 local function hexShape(parent: Instance, R: number, color: Color3, alpha: number): Frame
@@ -394,6 +395,10 @@ function Map.addRelic(r)
 	relics[r.id] = r
 end
 
+function Map.setBeacon(b)
+	beaconAt = b
+end
+
 function Map.toggle(on: boolean?)
 	if not big then
 		return
@@ -448,6 +453,10 @@ function Map.update()
 		if cr:GetAttribute("Relic") and not cr:GetAttribute("Opened") then
 			table.insert(marks, { x = (cr:GetAttribute("X") or 0) / S, z = (cr:GetAttribute("Z") or 0) / S, color = Color3.fromHex("#ffc24a"), r = 6, sym = "✦" })
 		end
+	end
+	-- balise du contrat d'éclaireur (accrochée au bord de la minicarte)
+	if beaconAt then
+		table.insert(marks, { x = beaconAt.x, z = beaconAt.z, color = Color3.fromHex("#7fffd0"), r = 6, sym = "📡", edge = true })
 	end
 	-- prime adverse (accrochée au bord de la minicarte)
 	if bounty and bounty.team ~= myTeam then

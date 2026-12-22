@@ -12,6 +12,7 @@ local Data = require(ReplicatedStorage.Shared.Data.Config)
 local Actors = require(script.Parent.Combat.Actors)
 local LootService = require(script.Parent.Combat.LootService)
 local Remotes = require(script.Parent.Remotes)
+local Brain = require(script.Parent.Bots.Brain)
 
 local Anomalies = {}
 local S = 3
@@ -53,10 +54,15 @@ function Anomalies.start(key: string?, world, schedule, start: number)
 	ReplicatedStorage:SetAttribute("Anomaly", key)
 	workspace.Gravity = if key == "lune" then GRAVITY * ANOM.moonG else GRAVITY
 	st = { key = key, world = world, schedule = schedule, start = start, rnd = Random.new(), hp = {}, hurt = {}, bounty = 0, bnext = 0, relics = {}, relicN = 0 }
+	Brain.bounty = nil
 	if not key then
 		return
 	end
-	if key == "reliques" then
+	if key == "primes" then
+		Brain.bounty = function()
+			return if st.bounty ~= 0 then Actors.get(st.bounty) else nil
+		end
+	elseif key == "reliques" then
 		local t = 75
 		while t < schedule.voidStart - 20 do
 			table.insert(st.relics, t)
@@ -82,6 +88,9 @@ function Anomalies.start(key: string?, world, schedule, start: number)
 			if root and root.Position.Y > -80 * S then
 				local p = root.Position / S
 				LootService.around(legendaryKit(st.rnd, { "orage", "lancier", "strate", "refracteur", "faucheuse" }), p.X, p.Y - 1, p.Z)
+			end
+			if k then
+				k.bty = (k.bty or 0) + 1
 			end
 			remote:FireAllClients("bountyk", { k = k and k.name, v = a.name })
 		end

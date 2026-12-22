@@ -16,6 +16,7 @@ local MapInfo = require(script.Parent.World.MapInfo)
 local Vehicles = require(script.Parent.Vehicles)
 local SectorEvents = require(script.Parent.SectorEvents)
 local Anomalies = require(script.Parent.Anomalies)
+local Contracts = require(script.Parent.Contracts)
 local Brain = require(script.Parent.Bots.Brain)
 local Config = require(Shared.Gen.config)
 local Scale = require(Shared.World.Scale)
@@ -136,6 +137,9 @@ local function award(a, seconds: number): any?
 		seconds = seconds,
 		head = a.heads or 0,
 		echo = a.echoBack or 0,
+		relics = a.relics or 0,
+		ctr = a.ctrDone or 0,
+		bty = a.bty or 0,
 		deaths = if a.st == "dead" then 1 else 0,
 	})
 	if not ok then
@@ -256,6 +260,7 @@ function Match.start()
 	Echo.init(world, m.start, if late then late.warn else math.huge)
 	SectorEvents.start(world, seed, mapKey, { start = m.start, chaos = anom == "chaos" })
 	Anomalies.start(anom, world, m.schedule, m.start)
+	Contracts.start(world, m.schedule, m.start)
 	Brain.visK = if anom == "brume" then (Config :: any).ANOM.visK else 1
 	Drop.start(seed, m.start)
 	m.ready = true
@@ -281,6 +286,7 @@ function Match.start()
 	m.conn = RunService.Heartbeat:Connect(function(dt)
 		local t = workspace:GetServerTimeNow() - m.start
 		Anomalies.tick(t, dt)
+		Contracts.tick(t)
 		updateHexes(m, t)
 		SectorEvents.tick(t)
 		Drop.update(Actors.alive())

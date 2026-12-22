@@ -153,6 +153,13 @@ function LootService.take(actor, id: number): Inventory.Result?
 	return res
 end
 
+local opened = {}
+
+-- abonnés : coffre ouvert par un combattant
+function LootService.onOpen(fn: (any) -> ())
+	table.insert(opened, fn)
+end
+
 -- Ouverture d'un coffre : son contenu se répand autour
 function LootService.open(actor, id: number, gold: boolean?): boolean
 	local cr = crates[id]
@@ -170,6 +177,12 @@ function LootService.open(actor, id: number, gold: boolean?): boolean
 	end
 	cr.opened = true
 	cr.model:SetAttribute("Opened", true)
+	if cr.relic then
+		actor.relics = (actor.relics or 0) + 1
+	end
+	for _, fn in opened do
+		fn(actor)
+	end
 	local items = Loot.crate(rnd, if cr.relic then 2 else 1, gold)
 	LootService.around(items, c.sx or c.x, c.y + 0.1, c.sz or c.z, c.tight ~= nil)
 	return true

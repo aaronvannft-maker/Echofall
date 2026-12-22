@@ -16,6 +16,7 @@ local LootService = require(script.Parent.Parent.Combat.LootService)
 local S = Scale.S
 local Brain = {}
 Brain.visK = 1 -- portée de vue (brume : réduite)
+Brain.bounty = nil :: (() -> any)? -- prime en cours (anomalie « Chasseurs de primes »)
 
 export type Mind = {
 	lvl: number,
@@ -312,6 +313,15 @@ function Brain.think(a, ctx, dt: number)
 	end
 	if not mind.goal or (mind.goal - a.root.Position).Magnitude < 6 or now - mind.goalT > 6 then
 		mind.goal = nil
+		-- prime : les bots armés partent souvent la traquer (à moins de 260 m)
+		local bt = Brain.bounty and Brain.bounty()
+		if bt and bt ~= a and bt.team ~= a.team and bt.root and (a.inv.slots[1] or a.inv.slots[2]) then
+			local d = bt.root.Position - a.root.Position
+			if d.Magnitude < 260 * S and math.random() < 0.55 then
+				moveTo(a, mind, bt.root.Position + Vector3.new(math.random(-10, 10), 0, math.random(-10, 10)) * S, now)
+				return
+			end
+		end
 		moveTo(a, mind, ctx.center + Vector3.new(math.random(-30, 30), 0, math.random(-30, 30)), now)
 	end
 end
