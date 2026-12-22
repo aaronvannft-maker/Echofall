@@ -24,6 +24,7 @@ local Config = require(Shared.Gen.config)
 local Scale = require(Shared.World.Scale)
 local WarnFx = require(script.Parent.World.WarnFx)
 local Builder = require(script.Parent.World.Builder)
+local SkyLook = require(script.Parent.World.SkyLook)
 local Role = require(script.Parent.Role)
 local Teleport = require(script.Parent.Teleport)
 local Drop = require(script.Parent.Drop)
@@ -38,7 +39,7 @@ local ProfileService = require(script.Parent.ProfileService)
 local Cosmetic = require(script.Parent.Combat.Cosmetic)
 local Ranked = require(ReplicatedStorage.Shared.Logic.Ranked)
 local BattlePass = require(ReplicatedStorage.Shared.Logic.BattlePass)
-local ArenaKit = require(ReplicatedStorage.Shared.Logic.ArenaKit)
+local LobbyCfg = require(ReplicatedStorage.Shared.Logic.LobbyCfg)
 local Arena = require(script.Parent.Arena)
 local Resonance = require(script.Parent.Resonance)
 local GrappleRelay = require(script.Parent.Grapple)
@@ -49,7 +50,6 @@ local Build = require(script.Parent.Build)
 local S = Scale.S
 local VOID_Y = -120 -- en dessous (mètres), on est tombé dans le vide
 local COUNTDOWN = 5 -- secondes entre la fin de la construction et le départ du vaisseau
-local MAX_FIGHTERS = 30 -- les bots complètent jusqu'à ce nombre, comme le web
 local Match = {}
 
 local current = nil
@@ -57,46 +57,84 @@ local partyOf = {} -- UserId → groupe d'origine (code, chef, membres), reçu a
 local ranked = false -- partie classée (annoncée par les groupes qui arrivent du salon)
 local arenaOpts = nil -- arène : { size, rounds } (annoncée par le groupe qui arrive du salon)
 local sandboxOpts = nil -- bac à sable : { bots, creative }
-local teamOf = {} -- code de groupe → numéro d'équipe
+local cfg = nil -- réglages du salon (Logic/LobbyCfg), annoncés par le premier groupe arrivé
+local teamSize = 1 -- battle royale : solo, duo ou trio (réglage « Équipes » du salon)
+local teamOf = {} -- code de groupe → numéro de l'équipe en cours de remplissage
+local teamN = {} -- numéro d'équipe → nombre de membres
 local nextTeam = 1
 
 local function setPhase(phase: string)
 	ReplicatedStorage:SetAttribute("Phase", phase)
 end
 
+-- réglages reçus avec la téléportation ; un ancien salon envoyait les champs à plat (mode, aSize…)
+local function cfgOf(td: any): LobbyCfg.Cfg
+	if type(td.cfg) == "table" then
+		return LobbyCfg.clean(td.cfg)
+	end
+	return LobbyCfg.clean({
+		game = td.mode,
+		aSize = td.aSize,
+		rounds = td.rounds,
+		sbBots = if (tonumber(td.sbCount) or 0) > 0 then 1 else 0,
+		sbCount = td.sbCount,
+		creative = if td.creative == true then 1 else 0,
+	})
+end
+
 local function readParty(p: Player)
 	local td = Role.joinOf(p).teleport
-	if type(td) == "table" and type(td.party) == "table" and type(td.party.code) == "string" then
+	if type(td) ~= "table" then
+		return
+	end
+	if type(td.party) == "table" and type(td.party.code) == "string" then
 		partyOf[p.UserId] = td.party
 	end
-	if type(td) == "table" and td.mode == "ranked" and not ranked then
+	if cfg or current then
+		return
+	end
+	cfg = cfgOf(td)
+	local G = cfg.game
+	ReplicatedStorage:SetAttribute("Mode", G)
+	ReplicatedStorage:SetAttribute("Names", G == "sandbox" and cfg.names == 1)
+	if G == "ranked" then
 		ranked = true
-		ReplicatedStorage:SetAttribute("Mode", "ranked")
-	end
-	if type(td) == "table" and td.mode == "arena" and not arenaOpts and not current then
-		arenaOpts = { size = ArenaKit.valid(ArenaKit.SIZES, td.aSize, 1), rounds = ArenaKit.valid(ArenaKit.ROUNDS, td.rounds, 3) }
-		ReplicatedStorage:SetAttribute("Mode", "arena")
-	end
-	if type(td) == "table" and td.mode == "sandbox" and not sandboxOpts and not current then
-		local n = tonumber(td.sbCount) or 0
-		sandboxOpts = { bots = math.clamp(math.floor(n), 0, 24), creative = td.creative == true }
-		ReplicatedStorage:SetAttribute("Mode", "sandbox")
+	elseif G == "arena" then
+		arenaOpts = { size = cfg.aSize, rounds = cfg.rounds, botLevel = cfg.botLevel }
+	elseif G == "sandbox" then
+		sandboxOpts = { bots = if cfg.sbBots == 1 then cfg.sbCount else 0, creative = cfg.creative == 1, botLevel = cfg.botLevel }
 		ReplicatedStorage:SetAttribute("Creative", sandboxOpts.creative)
 	end
 end
 
--- équipe d'un joueur : celle de son groupe d'amis, sinon une équipe à lui seul
+-- Équipe d'un joueur, comme packTeams du web : les amis venus ensemble sont regroupés par équipes de la
+-- taille choisie (solo, duo, trio) ; un groupe plus grand que l'équipe est réparti sur plusieurs équipes.
 local function teamFor(p: Player): number
 	local party = partyOf[p.UserId]
-	if party and party.code then
-		if not teamOf[party.code] then
-			teamOf[party.code] = nextTeam
-			nextTeam += 1
-		end
-		return teamOf[party.code]
+	local key = if party and party.code then party.code else "solo" .. p.UserId
+	local t = teamOf[key]
+	if not t or (teamN[t] or 0) >= teamSize then
+		t = nextTeam
+		nextTeam += 1
+		teamOf[key] = t
 	end
+	teamN[t] = (teamN[t] or 0) + 1
+	return t
+end
+
+-- Équipe d'un bot de battle royale : d'abord les places libres des équipes de joueurs, puis de nouvelles équipes.
+local function botTeam(): number
+	for t = 1, nextTeam - 1 do
+		local n = teamN[t]
+		if n and n < teamSize then
+			teamN[t] = n + 1
+			return t
+		end
+	end
+	local t = nextTeam
 	nextTeam += 1
-	return nextTeam - 1
+	teamN[t] = 1
+	return t
 end
 
 function Match.newTeam(): number
@@ -264,7 +302,7 @@ local function startArena(m, rnd: Random, opts)
 	m.ready = true
 	setPhase("countdown")
 	task.wait(COUNTDOWN)
-	Arena.start({ world = m.world, start = m.start, size = opts.size, rounds = opts.rounds, rnd = rnd, finish = Match.finish })
+	Arena.start({ world = m.world, start = m.start, size = opts.size, rounds = opts.rounds, botLevel = opts.botLevel, rnd = rnd, finish = Match.finish })
 	m.total = #Actors.all()
 	ReplicatedStorage:SetAttribute("Total", m.total)
 	setPhase("playing")
@@ -289,7 +327,7 @@ local function startSandbox(m, rnd: Random, opts)
 	m.ready = true
 	setPhase("countdown")
 	task.wait(COUNTDOWN)
-	Sandbox.start({ world = m.world, start = m.start, bots = opts.bots, rnd = rnd, newTeam = Match.newTeam })
+	Sandbox.start({ world = m.world, start = m.start, bots = opts.bots, botLevel = opts.botLevel, rnd = rnd, newTeam = Match.newTeam })
 	m.total = #Actors.all()
 	ReplicatedStorage:SetAttribute("Total", m.total)
 	setPhase("playing")
@@ -311,11 +349,17 @@ function Match.start()
 	local arena = arenaOpts
 	local sandbox = sandboxOpts
 	local rnd = Random.new()
-	local mapKey = Config.MAP_KEYS[rnd:NextInteger(1, #Config.MAP_KEYS)]
+	-- carte, anomalie, rythme et participants : choix du salon, sinon au hasard (comme startMatch du web)
+	local pick = LobbyCfg.pick(cfg or LobbyCfg.defaults(), #Players:GetPlayers(), function()
+		return rnd:NextNumber()
+	end)
+	teamSize = if arena or sandbox then 1 else pick.team
+	local mapKey = pick.map
 	local seed = rnd:NextInteger(1, 2 ^ 31 - 2)
 	setPhase("building")
 	ReplicatedStorage:SetAttribute("Map", mapKey)
 	ReplicatedStorage:SetAttribute("Seed", seed)
+	SkyLook.apply(mapKey) -- ciel, brume et lumière de la carte, comme le web
 	local t0 = os.clock()
 	local world = lualib.__TS__New(W.World, seed, { map = mapKey, arena = arena ~= nil })
 	local tGen = os.clock() - t0
@@ -336,10 +380,10 @@ function Match.start()
 		startSandbox(m, rnd, sandbox)
 		return
 	end
-	m.schedule = W.makeSchedule(world, seed, 1)
+	m.schedule = W.makeSchedule(world, seed, pick.speed)
 	world:applySchedule(m.schedule)
-	-- anomalie de la partie (battle royale et classé)
-	local anom = Anomalies.pick(rnd)
+	-- anomalie de la partie : au hasard en battle royale et en classé, sinon celle choisie au salon (ou aucune)
+	local anom = pick.anom
 	m.anom = anom
 	CombatService.init(world, m.builder, seed, anom == "or")
 	Vehicles.start(world, false)
@@ -376,7 +420,7 @@ function Match.start()
 		end
 		botElo = Ranked.botBase(elos)
 	end
-	Bots.fill(world, math.max(0, MAX_FIGHTERS - #Actors.alive()), Match.newTeam, m.start, botElo)
+	Bots.fill(world, math.max(0, pick.total - #Actors.alive()), botTeam, m.start, botElo, if cfg then cfg.botLevel else nil)
 	m.total = #Actors.alive()
 	ReplicatedStorage:SetAttribute("Total", m.total)
 	setPhase("playing")

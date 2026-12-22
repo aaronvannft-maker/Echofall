@@ -27,8 +27,8 @@ function Drop.duration(): number
 	return path.len / Config.SHIP.speed
 end
 
--- modèle du vaisseau (52 m de long, comme le web), copié et animé par les clients
-local function buildShip()
+-- modèle du vaisseau (52 m de long, comme le web), copié et animé par les clients (largage et menu)
+function Drop.buildShip()
 	if ReplicatedStorage:FindFirstChild("Ship") then
 		return
 	end
@@ -63,7 +63,7 @@ function Drop.start(seed: number, startAt: number)
 	ReplicatedStorage:SetAttribute("ShipDZ", path.dz)
 	ReplicatedStorage:SetAttribute("ShipLen", path.len)
 	ReplicatedStorage:SetAttribute("ShipStart", startAt)
-	buildShip()
+	Drop.buildShip()
 end
 
 local function hide(model: Model, hidden: boolean)

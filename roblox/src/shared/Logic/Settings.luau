@@ -33,6 +33,8 @@ Settings.BOOL = ({
 Settings.CHOICE = ({
 	crosshair = { "cross", "dot", "circle", "none" },
 	crossColor = { "#ffffff", "#7af0ff", "#7dff8a", "#ffcf3d", "#ff5c74", "#ff7ae0" },
+	-- couleur du joueur (PLAYER_COLORS du web) : pastilles du menu principal, étiquette de nom au salon
+	pcolor = { "#5ef2ff", "#ff6b8b", "#ffd166", "#7cff9b", "#b388ff", "#ff9f43", "#4dabf7", "#f783ac", "#a9e34b", "#e599f7", "#63e6be", "#ffa8a8" },
 } :: any) :: { [string]: { string } }
 
 -- touches du clavier par défaut (noms d'Enum.KeyCode), comme DEFAULT_BINDS du web ; les déplacements

@@ -243,7 +243,7 @@ function Arena.start(opts)
 		i += 1
 		local name = names[A.rnd:NextInteger(1, #names)]
 		table.remove(names, table.find(names, name))
-		Bots.add(world, name, ArenaKit.team(i), opts.start, center, A.rnd:NextNumber(1.2, 2.2))
+		Bots.add(world, name, ArenaKit.team(i), opts.start, center, if opts.botLevel then opts.botLevel else A.rnd:NextNumber(1.2, 2.2))
 	end
 	Actors.onDied(function()
 		task.defer(Arena.checkRound)

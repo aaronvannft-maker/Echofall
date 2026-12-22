@@ -1,6 +1,5 @@
--- Salon dans le vrai moteur Roblox (lancé par scripts/engine.mjs) : rôle du serveur, île (terrain et décor),
--- canaux du groupe, codes partagés (MemoryStore). Si les scripts du serveur ne tournent pas dans la session
--- d'exécution, l'île est construite ici.
+-- Salon dans le vrai moteur Roblox (lancé par scripts/engine.mjs) : rôle du serveur, île vitrine
+-- (terrain, décor, personnage posé face à la caméra), canaux du groupe, codes partagés (MemoryStore).
 local RS = game:GetService("ReplicatedStorage")
 local SSS = game:GetService("ServerScriptService")
 local HttpService = game:GetService("HttpService")
@@ -16,28 +15,30 @@ end
 
 local ok, err = pcall(function()
 	out.role = RS:GetAttribute("Role")
-	local salon = workspace:FindFirstChild("Salon")
-	if not salon then
-		local t0 = os.clock()
-		while not salon and os.clock() - t0 < 30 do
-			task.wait(0.5)
-			salon = workspace:FindFirstChild("Salon")
-		end
+	-- îles vitrines : construites à la demande ; ici l'île n° 1 avec un mannequin posé à la place 0
+	local Stages = require(SSS.Server.Lobby.Stages)
+	local Stage = require(RS.Shared.Logic.Stage)
+	if not workspace:FindFirstChild("Iles") then
+		Stages.init()
 	end
-	if not salon then
-		out.manual = true
-		local t0 = os.clock()
-		require(SSS.Server.Lobby.LobbyWorld).build()
-		out.buildSeconds = os.clock() - t0
-		salon = workspace:FindFirstChild("Salon")
-	end
-	task.wait(1)
-	out.decorParts = #salon:GetChildren()
-	out.center = voxel(0, -2, 0)
-	out.pond = voxel(39, -2, -33)
-	out.grass = voxel(60, -2, 60)
-	out.under = voxel(0, -30, 0)
-	out.outside = voxel(150, -2, 0)
+	local t0 = os.clock()
+	local rig = game:GetService("Players"):CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	rig.Parent = workspace
+	Stages.pose(rig, 1, 0)
+	out.buildSeconds = os.clock() - t0
+	local isl = workspace.Iles:FindFirstChild("1")
+	out.islandParts = if isl then #isl:GetDescendants() else 0
+	local f = Stages.frame(1)
+	local g = f * Vector3.new(6, -2, 6)
+	out.grass = voxel(g.X, g.Y, g.Z)
+	local up = f * Vector3.new(0, 6, 0)
+	out.air = voxel(up.X, up.Y, up.Z)
+	local root = rig:FindFirstChild("HumanoidRootPart")
+	local hum = rig:FindFirstChildOfClass("Humanoid")
+	out.feet = root and hum and (root.Position.Y - root.Size.Y / 2 - hum.HipHeight - f.Y)
+	out.facing = root and root.CFrame.LookVector:Dot(f.ZVector)
+	local _ = Stage
+	out.anchored = root and root.Anchored
 	out.remotes = {}
 	local rem = RS:FindFirstChild("Remotes")
 	if rem then

@@ -12,7 +12,7 @@ local Matchmaker = {}
 local queue = MemoryStoreService:GetSortedMap("EchofallFile")
 local assigned = MemoryStoreService:GetSortedMap("EchofallParties")
 local lock = MemoryStoreService:GetSortedMap("EchofallMatchmaker")
-local mine: { [string]: { t: number, n: () -> number, refreshed: number, mode: string } } = {}
+local mine: { [string]: { t: number, n: () -> number, refreshed: number, key: string } } = {}
 local onLaunch: ((string, string) -> ())? = nil
 
 local function now(): number
@@ -25,14 +25,13 @@ function Matchmaker.since(code: string): number?
 	return if m then m.t else nil
 end
 
--- entrée dans la file ; size() donne le nombre de joueurs du groupe ; mode : "br" ou "ranked"
--- (les groupes classés ne sont réunis qu'entre eux)
-function Matchmaker.start(code: string, size: () -> number, mode: string?): boolean
+-- entrée dans la file ; size() donne le nombre de joueurs du groupe ; key : signature des réglages
+-- (Logic/LobbyCfg.queueKey) : seuls les groupes de même signature sont réunis (le classé entre lui)
+function Matchmaker.start(code: string, size: () -> number, key: string): boolean
 	local t = now()
-	local md = if mode == "ranked" then "ranked" else "br"
-	local ok = pcall(queue.SetAsync, queue, code, { n = size(), t = t, mode = md }, 60)
+	local ok = pcall(queue.SetAsync, queue, code, { n = size(), t = t, key = key }, 60)
 	if ok then
-		mine[code] = { t = t, n = size, refreshed = os.clock(), mode = md }
+		mine[code] = { t = t, n = size, refreshed = os.clock(), key = key }
 	end
 	return ok
 end
@@ -64,14 +63,14 @@ local function formMatches()
 	if not ok or not items then
 		return
 	end
-	local byMode = { br = {}, ranked = {} }
+	local byKey = {}
 	for _, it in items do
-		if type(it.value) == "table" then
-			local list = byMode[if it.value.mode == "ranked" then "ranked" else "br"]
-			table.insert(list, { code = it.key, n = tonumber(it.value.n) or 1, t = tonumber(it.value.t) or now() })
+		if type(it.value) == "table" and type(it.value.key) == "string" then
+			byKey[it.value.key] = byKey[it.value.key] or {}
+			table.insert(byKey[it.value.key], { code = it.key, n = tonumber(it.value.n) or 1, t = tonumber(it.value.t) or now() })
 		end
 	end
-	for mode, entries in byMode do
+	for mode, entries in byKey do
 		local codes = Matchmaking.batch(entries, now())
 		if codes then
 			local id = HttpService:GenerateGUID(false)
@@ -92,7 +91,7 @@ local function pollMine()
 		end
 		if os.clock() - m.refreshed > 15 then
 			m.refreshed = os.clock()
-			pcall(queue.SetAsync, queue, code, { n = m.n(), t = m.t, mode = m.mode }, 60)
+			pcall(queue.SetAsync, queue, code, { n = m.n(), t = m.t, key = m.key }, 60)
 		end
 		local ok, id = pcall(assigned.GetAsync, assigned, code)
 		if ok and type(id) == "string" then

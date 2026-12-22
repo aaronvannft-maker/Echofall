@@ -16,6 +16,11 @@ function SettingsService.of(p: Player)
 	return Settings.clean(prof and prof.p.settings)
 end
 
+-- couleur du joueur, visible des autres (étiquettes de nom du salon)
+local function showColor(p: Player, s: any)
+	p:SetAttribute("PColor", s.pcolor)
+end
+
 function SettingsService.save(p: Player, raw: any): boolean
 	local prof = ProfileService.get(p)
 	if not prof or os.clock() - (lastSave[p] or 0) < GAP then
@@ -23,12 +28,20 @@ function SettingsService.save(p: Player, raw: any): boolean
 	end
 	lastSave[p] = os.clock()
 	prof.p.settings = Settings.clean(raw)
+	showColor(p, prof.p.settings)
 	return true
 end
 
 function SettingsService.init()
 	Remotes.func("GetSettings").OnServerInvoke = SettingsService.of
 	Remotes.event("SaveSettings").OnServerEvent:Connect(SettingsService.save)
+	local function arrive(p: Player)
+		showColor(p, SettingsService.of(p))
+	end
+	game:GetService("Players").PlayerAdded:Connect(arrive)
+	for _, p in game:GetService("Players"):GetPlayers() do
+		task.spawn(arrive, p)
+	end
 	game:GetService("Players").PlayerRemoving:Connect(function(p)
 		lastSave[p] = nil
 	end)

@@ -90,4 +90,23 @@ return function(T)
 	T.eq(g.leader, 5, "retour : le chef reprend la tête")
 	T.eq(g.members, { 7, 8, 5 }, "retour : tout le groupe est reformé")
 	T.eq(R2.byCode.QWERT, g, "retour : le code est conservé")
+
+	-- PRÊT : la manche démarre quand tout le groupe est prêt ; un départ retire l'état prêt
+	local R2 = Party.registry(function()
+		n += 1
+		return string.format("RDY%02d", n)
+	end)
+	local g = Party.add(R2, 10)
+	Party.join(R2, 11, g.code)
+	T.eq(g.cfg.game, "br", "nouveau groupe : réglages par défaut du web")
+	T.ok(not Party.setReady(R2, 10, true), "un seul membre prêt sur deux")
+	T.ok(Party.setReady(R2, 11, true), "tout le monde est prêt")
+	T.ok(not Party.setReady(R2, 11, false), "un membre annule")
+	Party.setReady(R2, 11, true)
+	Party.leave(R2, 11)
+	T.eq(g.ready[11], nil, "quitter le groupe retire l'état prêt")
+	T.ok(Party.allReady(g), "le membre restant est prêt")
+	-- retour de partie : les réglages du salon reviennent avec le groupe
+	local back = Party.restore(R2, 20, "BACK1", 20, { game = "arena", aSize = 2 })
+	T.eq({ back.cfg.game, back.cfg.aSize }, { "arena", 2 }, "réglages du groupe restaurés au retour de partie")
 end

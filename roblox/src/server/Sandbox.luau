@@ -66,7 +66,7 @@ function Sandbox.start(opts)
 	local center = Vector3.new(0, opts.world:groundAt(0, 0), 0)
 	for _ = 1, opts.bots do
 		local name = table.remove(names, B.rnd:NextInteger(1, #names)) or "Bot"
-		task.spawn(spawn, Bots.add(opts.world, name, opts.newTeam(), opts.start, center, BOT_LEVEL))
+		task.spawn(spawn, Bots.add(opts.world, name, opts.newTeam(), opts.start, center, opts.botLevel or BOT_LEVEL))
 	end
 	Actors.onDied(function(a)
 		task.delay(RESPAWN, function()

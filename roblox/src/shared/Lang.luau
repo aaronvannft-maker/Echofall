@@ -101,7 +101,7 @@ local EN: { [string]: string } = {
 	["err_?"] = "Can't do that.",
 }
 
-for _, pack in { require("./LangMatch"), require("./LangLocker"), require("./LangSettings") } do
+for _, pack in { require("./LangMatch"), require("./LangLocker"), require("./LangSettings"), require("./LangLobby") } do
 	for k, v in pack.FR do
 		FR[k] = v
 	end

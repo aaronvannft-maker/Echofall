@@ -16,6 +16,13 @@ local Reveal = require(script.Reveal)
 local Pass = require(script.Pass)
 
 local Locker = {}
+local changedEv = Instance.new("BindableEvent")
+Locker.changed = changedEv.Event -- profil reçu ou modifié (achat, équipement, caisse)
+Locker.open = function(_t: string?) end
+Locker.openPass = function() end
+Locker.profile = function(): any
+	return nil
+end
 local TABS = { { "cases", "tab_cases" }, { "heroes", "tab_heroes" }, { "weapons", "tab_ws" }, { "knives", "tab_knives" }, { "shop", "tab_shop" } }
 local GREEN = Color3.fromHex("#84ff94")
 
@@ -288,6 +295,7 @@ function Locker.init()
 	end
 
 	redraw = function()
+		changedEv:Fire(prof)
 		if prof then
 			local info = prof:info()
 			lvl.Text = Lang.t("level", info.level)
@@ -364,6 +372,24 @@ function Locker.init()
 	closeBtn.Activated:Connect(function()
 		win.Visible = false
 	end)
+	-- le menu du salon remplace le bandeau : il ouvre la fenêtre sur un onglet, ou le passe de combat
+	chip.Visible = false
+	Locker.open = function(t: string?)
+		if t then
+			tab = t
+			selected = nil
+		end
+		win.Visible = true
+		call("get")
+	end
+	Locker.openPass = function()
+		win.Visible = false
+		pass.open()
+		call("get")
+	end
+	Locker.profile = function()
+		return prof
+	end
 	-- profil changé par le serveur (achat Robux, VIP)
 	profileEv.OnClientEvent:Connect(function(snap)
 		prof = Profile.new(snap.raw, { all = snap.all })

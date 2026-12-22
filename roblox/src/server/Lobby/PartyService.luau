@@ -4,7 +4,9 @@
 --  - arrivée : retour de partie (groupe reformé), code de téléportation ou d'invitation, ami qui a invité
 --    ou ami suivi (« Rejoindre » sur son profil) ; sinon groupe solo ;
 --  - actions : rejoindre un code (ici, ou téléportation vers le serveur du groupe), expulser, quitter,
---    lancer la partie (tout le groupe part sur un nouveau serveur de partie) ;
+--    réglages du salon (chef), PRÊT, « Lancer sans attendre » (chef), recherche classée (chef) ;
+--  - comme sur le web, la manche démarre 3 s après que tout le groupe est prêt : arène et bac à sable
+--    partent seuls sur un serveur neuf, battle royale et classé passent par la recherche de partie ;
 --  - chaque changement renvoie l'état du groupe à ses membres, et un message court (clé de traduction).
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local Players = game:GetService("Players")
@@ -12,16 +14,18 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 local Party = require(ReplicatedStorage.Shared.Logic.Party)
-local ArenaKit = require(ReplicatedStorage.Shared.Logic.ArenaKit)
+local LobbyCfg = require(ReplicatedStorage.Shared.Logic.LobbyCfg)
 local Remotes = require(script.Parent.Parent.Remotes)
 local Role = require(script.Parent.Parent.Role)
 local Teleport = require(script.Parent.Parent.Teleport)
 local Matchmaker = require(script.Parent.Matchmaker)
+local ProfileService = require(script.Parent.Parent.ProfileService) :: any
 
 type Group = Party.Group
 
 local CODE_TTL = 600 -- secondes, renouvelé toutes les 4 minutes
-local MIN_GAP = 0.5 -- secondes entre deux actions d'un même joueur
+local MIN_GAP = 0.25 -- secondes entre deux actions d'un même joueur
+local COUNTDOWN = 3 -- secondes entre « tout le monde est prêt » et le départ, comme le web
 
 local R = Party.registry(function()
 	return Party.makeCode(function()
@@ -35,9 +39,10 @@ local actionFn = Remotes.func("Party")
 local published: { [string]: boolean } = {}
 local lastAction: { [number]: number } = {}
 local launching: { [Group]: boolean } = {}
+local cdAt: { [Group]: number } = {} -- départ prévu (heure serveur) quand tout le groupe est prêt
+local changed: ((Group?) -> ())? = nil
 
 local PartyService = {}
-local SB_COUNTS = { 0, 4, 8, 12, 24 } -- bac à sable : nombres de bots proposés (0 = sans)
 
 -- ---------- messages aux clients ----------
 local function nameOf(uid: number): string
@@ -45,24 +50,60 @@ local function nameOf(uid: number): string
 	return if p then p.DisplayName else "?"
 end
 
+local function memberInfo(g: Group, uid: number)
+	local p = Players:GetPlayerByUserId(uid)
+	local prof = p and ProfileService.get(p)
+	return {
+		id = uid,
+		name = nameOf(uid),
+		ready = g.ready[uid] == true,
+		level = if prof then prof:level() else 1,
+		title = if prof then prof:titleName() else "",
+		color = p and p:GetAttribute("PColor"),
+	}
+end
+
 local function snapshot(g: Group)
 	local members = {}
 	for _, uid in g.members do
-		table.insert(members, { id = uid, name = nameOf(uid) })
+		table.insert(members, memberInfo(g, uid))
 	end
-	return { code = g.code, leader = g.leader, members = members, max = Party.MAX, search = Matchmaker.since(g.code), mode = g.mode or "br", aSize = g.aSize or 1, rounds = g.rounds or 3, sbCount = g.sbCount or 12, creative = g.creative == true }
+	return { code = g.code, leader = g.leader, members = members, max = Party.MAX, search = Matchmaker.since(g.code), cfg = g.cfg, cd = cdAt[g] }
+end
+
+local begin: (Group) -> () -- défini plus bas
+
+-- tout le groupe est prêt : départ dans 3 s ; quelqu'un annule ou arrive : le compte à rebours s'arrête
+local function checkReady(g: Group)
+	local ready = g.cfg.game ~= "ranked" and Party.allReady(g) and not Matchmaker.since(g.code) and not launching[g]
+	if ready and not cdAt[g] then
+		local at = workspace:GetServerTimeNow() + COUNTDOWN
+		cdAt[g] = at
+		task.delay(COUNTDOWN, function()
+			if cdAt[g] == at then
+				cdAt[g] = nil
+				begin(g)
+			end
+		end)
+	elseif not ready then
+		cdAt[g] = nil
+	end
 end
 
 local function push(g: Group?)
 	if not g then
 		return
 	end
+	checkReady(g)
 	local snap = snapshot(g)
 	for _, uid in g.members do
 		local p = Players:GetPlayerByUserId(uid)
 		if p then
 			stateEv:FireClient(p, snap)
 		end
+	end
+	if changed then
+		changed(g)
 	end
 end
 
@@ -171,51 +212,52 @@ local function presentMembers(g: Group): { Player }
 	return players
 end
 
--- Le chef appuie sur JOUER : le groupe entre dans la recherche de partie (ou la quitte s'il y était).
--- La partie est formée avec d'autres groupes (Matchmaker), puis les bots complètent.
-local function play(p: Player): (boolean, string?)
-	local g = R.of[p.UserId]
-	if not g or g.leader ~= p.UserId then
-		return false, "pas_chef"
+local function partyData(g: Group)
+	return { code = g.code, leader = g.leader, members = table.clone(g.members), cfg = table.clone(g.cfg) }
+end
+
+local function clearReady(g: Group)
+	table.clear(g.ready)
+end
+
+-- Départ de la manche (compte à rebours fini, « Lancer sans attendre » ou RECHERCHER en classé) :
+-- arène et bac à sable partent seuls sur un serveur neuf ; battle royale et classé entrent dans la
+-- recherche de partie, qui les réunit avec d'autres groupes aux mêmes réglages, puis les bots complètent.
+begin = function(g: Group)
+	if launching[g] or Matchmaker.since(g.code) or #g.members == 0 then
+		return
 	end
-	if launching[g] then
-		return true, nil
-	end
-	if Matchmaker.since(g.code) then
-		Matchmaker.cancel(g.code)
-		push(g)
-		return true, nil
-	end
+	cdAt[g] = nil
 	if RunService:IsStudio() then
-		return false, "studio"
+		toastGroup(g, "err_studio")
+		clearReady(g)
+		push(g)
+		return
 	end
-	if g.mode == "arena" or g.mode == "sandbox" then
-		-- arène et bac à sable : le groupe part seul sur un serveur neuf
+	local G = g.cfg.game
+	if G == "arena" or G == "sandbox" then
 		launching[g] = true
+		push(g)
 		toastGroup(g, "t_launch")
-		local ok = Teleport.toNewMatch(presentMembers(g), {
-			party = { code = g.code, leader = g.leader, members = table.clone(g.members) },
-			mode = g.mode,
-			aSize = g.aSize or 1,
-			rounds = g.rounds or 3,
-			sbCount = g.sbCount or 12,
-			creative = g.creative == true,
-		})
+		local ok = Teleport.toNewMatch(presentMembers(g), { party = partyData(g), mode = G, cfg = table.clone(g.cfg) })
 		launching[g] = nil
 		if not ok then
 			toastGroup(g, "err_teleport")
 		end
+		clearReady(g)
 		push(g)
-		return true, nil
+		return
 	end
 	if not Matchmaker.start(g.code, function()
 		return #g.members
-	end, g.mode) then
-		return false, "teleport"
+	end, LobbyCfg.queueKey(g.cfg)) then
+		toastGroup(g, "err_teleport")
+		clearReady(g)
+		push(g)
+		return
 	end
 	toastGroup(g, "t_search")
 	push(g)
-	return true, nil
 end
 
 -- Partie trouvée pour ce groupe : tous ses membres présents partent ensemble sur ce serveur de partie.
@@ -226,19 +268,25 @@ local function launch(code: string, matchId: string)
 	end
 	launching[g] = true
 	toastGroup(g, "t_launch")
-	local ok = Teleport.toMatch(presentMembers(g), matchId, {
-		party = { code = g.code, leader = g.leader, members = table.clone(g.members) },
-		mode = g.mode or "br",
-	})
+	local ok = Teleport.toMatch(presentMembers(g), matchId, { party = partyData(g), mode = g.cfg.game, cfg = table.clone(g.cfg) })
 	launching[g] = nil
 	if not ok then
 		toastGroup(g, "err_teleport")
 	end
+	clearReady(g)
 	push(g)
 end
 
 -- ---------- actions des clients ----------
-local function act(p: Player, action: any, arg: any): (boolean, any)
+local function leaderOf(p: Player): (Group?, string?)
+	local g = R.of[p.UserId]
+	if not g or g.leader ~= p.UserId then
+		return nil, "pas_chef"
+	end
+	return g, nil
+end
+
+local function act(p: Player, action: any, arg: any, arg2: any): (boolean, any)
 	if action == "state" then
 		local g = R.of[p.UserId]
 		return g ~= nil, g and snapshot(g)
@@ -254,42 +302,52 @@ local function act(p: Player, action: any, arg: any): (boolean, any)
 			return false, "code"
 		end
 		return joinCode(p, code, true)
-	elseif action == "mode" then
-		-- le chef choisit Partie rapide ou Classé (pas pendant la recherche)
-		local g = R.of[p.UserId]
-		if not g or g.leader ~= p.UserId then
-			return false, "pas_chef"
+	elseif action == "cfg" then
+		-- le chef change un réglage du salon (pas pendant la recherche ni le départ)
+		local g, err = leaderOf(p)
+		if not g then
+			return false, err
 		end
-		if Matchmaker.since(g.code) then
+		if Matchmaker.since(g.code) or launching[g] then
 			return false, "recherche"
 		end
-		g.mode = if arg == "ranked" or arg == "arena" or arg == "sandbox" then arg else "br"
-		push(g)
-		return true, nil
-	elseif action == "asize" or action == "rounds" then
-		-- arène : taille des équipes (1v1 à 4v4) et nombre de manches, choisis par le chef
-		local g = R.of[p.UserId]
-		if not g or g.leader ~= p.UserId then
-			return false, "pas_chef"
-		end
-		if action == "asize" then
-			g.aSize = ArenaKit.valid(ArenaKit.SIZES, arg, g.aSize or 1)
-		else
-			g.rounds = ArenaKit.valid(ArenaKit.ROUNDS, arg, g.rounds or 3)
+		if type(arg) ~= "string" or not LobbyCfg.set(g.cfg, arg, arg2) then
+			return false, "?"
 		end
 		push(g)
 		return true, nil
-	elseif action == "sbcount" or action == "creative" then
-		-- bac à sable : nombre de bots et mode créatif, choisis par le chef
+	elseif action == "ready" then
 		local g = R.of[p.UserId]
-		if not g or g.leader ~= p.UserId then
-			return false, "pas_chef"
+		if not g or Matchmaker.since(g.code) or launching[g] then
+			return false, "recherche"
 		end
-		if action == "sbcount" then
-			g.sbCount = ArenaKit.valid(SB_COUNTS, arg, g.sbCount or 12)
-		else
-			g.creative = arg == true
+		Party.setReady(R, p.UserId, arg == true)
+		push(g)
+		return true, nil
+	elseif action == "start" then
+		-- « Lancer sans attendre » (chef) : départ immédiat, sans attendre que tout le monde soit prêt
+		local g, err = leaderOf(p)
+		if not g then
+			return false, err
 		end
+		task.spawn(begin, g)
+		return true, nil
+	elseif action == "search" then
+		-- classé : RECHERCHER (chef)
+		local g, err = leaderOf(p)
+		if not g then
+			return false, err
+		end
+		task.spawn(begin, g)
+		return true, nil
+	elseif action == "cancel" then
+		-- ANNULER la recherche de partie (chef)
+		local g, err = leaderOf(p)
+		if not g then
+			return false, err
+		end
+		Matchmaker.cancel(g.code)
+		clearReady(g)
 		push(g)
 		return true, nil
 	elseif action == "kick" then
@@ -315,8 +373,6 @@ local function act(p: Player, action: any, arg: any): (boolean, any)
 		memberGone(old, prevLeader, "t_left", p.DisplayName)
 		sync()
 		return true, nil
-	elseif action == "play" then
-		return play(p)
 	end
 	return false, "?"
 end
@@ -328,7 +384,7 @@ local function arrive(p: Player)
 	local td: any = j.teleport
 	if type(td) == "table" and type(td.party) == "table" and type(td.party.code) == "string" then
 		-- retour de partie : le groupe se reforme avec son code et son chef
-		local g = Party.restore(R, uid, td.party.code, tonumber(td.party.leader) or uid)
+		local g = Party.restore(R, uid, td.party.code, tonumber(td.party.leader) or uid, td.party.cfg)
 		push(g)
 		sync()
 		return
@@ -364,6 +420,16 @@ local function depart(p: Player)
 	memberGone(Party.remove(R, p.UserId), prevLeader, "t_left", p.DisplayName)
 	lastAction[p.UserId] = nil
 	sync()
+end
+
+-- groupe d'un joueur (salon : île du groupe, place de chacun)
+function PartyService.groupOf(uid: number): Group?
+	return R.of[uid]
+end
+
+-- appelé à chaque changement d'un groupe (membres, prêt, réglages)
+function PartyService.onChange(fn: (Group?) -> ())
+	changed = fn
 end
 
 function PartyService.init()

@@ -5,6 +5,8 @@
 -- membre restant devient chef.
 -- Logique pure (aucun service Roblox) : testée avec Lune, utilisée par server/Lobby/PartyService.
 
+local LobbyCfg = require("./LobbyCfg")
+
 local Party = {}
 
 Party.MAX = 8
@@ -12,9 +14,8 @@ Party.MAX = 8
 Party.CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 Party.CODE_LEN = 5
 
-export type Group = { code: string, leader: number, members: { number }, wantLeader: number?, mode: string?, aSize: number?, rounds: number?, sbCount: number?, creative: boolean? }
--- mode : "br" (partie rapide), "ranked", "arena" (aSize : 1v1 à 4v4, rounds : manches) ou "sandbox"
--- (sbCount : nombre de bots, 0 = sans ; creative : constructions, armes et véhicules à volonté)
+export type Group = { code: string, leader: number, members: { number }, wantLeader: number?, cfg: LobbyCfg.Cfg, ready: { [number]: boolean } }
+-- cfg : réglages du salon choisis par le chef (Logic/LobbyCfg) ; ready : membres qui ont appuyé sur PRÊT
 export type Registry = {
 	byCode: { [string]: Group },
 	of: { [number]: Group },
@@ -65,6 +66,7 @@ local function detach(R: Registry, uid: number): Group?
 		return nil
 	end
 	R.of[uid] = nil
+	g.ready[uid] = nil
 	local i = table.find(g.members, uid)
 	if i then
 		table.remove(g.members, i)
@@ -78,7 +80,7 @@ local function detach(R: Registry, uid: number): Group?
 end
 
 local function create(R: Registry, uid: number, code: string?): Group
-	local g: Group = { code = code or freshCode(R), leader = uid, members = { uid } }
+	local g: Group = { code = code or freshCode(R), leader = uid, members = { uid }, cfg = LobbyCfg.defaults(), ready = {} }
 	R.byCode[g.code] = g
 	R.of[uid] = g
 	return g
@@ -137,12 +139,13 @@ end
 
 -- Retour d'une partie : le groupe se reforme avec son code (sans limite de place, il était déjà complet),
 -- et son chef reprend la tête dès qu'il arrive.
-function Party.restore(R: Registry, uid: number, code: string, leader: number): Group
+function Party.restore(R: Registry, uid: number, code: string, leader: number, cfg: any?): Group
 	detach(R, uid)
 	local g = R.byCode[code]
 	if not g then
 		g = create(R, uid, code)
 		g.wantLeader = leader
+		g.cfg = LobbyCfg.clean(cfg)
 	else
 		table.insert(g.members, uid)
 		R.of[uid] = g
@@ -160,6 +163,25 @@ function Party.recode(R: Registry, g: Group): string
 	g.code = freshCode(R)
 	R.byCode[g.code] = g
 	return g.code
+end
+
+-- PRÊT : un membre se déclare prêt (ou ne l'est plus). Renvoie true si tout le groupe est prêt.
+function Party.setReady(R: Registry, uid: number, on: boolean): boolean
+	local g = R.of[uid]
+	if not g then
+		return false
+	end
+	g.ready[uid] = if on then true else nil
+	return Party.allReady(g)
+end
+
+function Party.allReady(g: Group): boolean
+	for _, m in g.members do
+		if not g.ready[m] then
+			return false
+		end
+	end
+	return #g.members > 0
 end
 
 -- Un joueur peut-il lancer la partie ? (seul le chef)

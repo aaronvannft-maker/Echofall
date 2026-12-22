@@ -67,11 +67,13 @@ function Kit.open(gui: ScreenGui, sky): any
 	self.cam.CameraType = Enum.CameraType.Scriptable
 	-- personnage figé pendant la scène
 	local char = Players.LocalPlayer and Players.LocalPlayer.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if root then
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root and not root.Anchored then
 		self.frozen = root
 		root.Anchored = true
 	end
+	-- la caméra du salon s'efface le temps de la scène
+	self.cam:SetAttribute("Cinematic", true)
 	-- calque d'écran : bandes de cinéma, flash, bouton Passer
 	local layer = Instance.new("Frame")
 	layer.BackgroundTransparency = 1
@@ -344,6 +346,7 @@ function Stage:close()
 	Lighting.FogColor = s.fogColor
 	self.cam.FieldOfView = s.fov
 	self.cam.CameraType = s.camType
+	self.cam:SetAttribute("Cinematic", nil)
 	if self.frozen then
 		self.frozen.Anchored = false
 	end

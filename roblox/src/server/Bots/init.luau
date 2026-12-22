@@ -138,7 +138,8 @@ end
 
 -- crée n bots, embarqués dans le vaisseau
 -- botElo : partie classée, cote de référence des bots (nil : partie rapide, niveaux au hasard)
-function Bots.fill(world, n: number, newTeam: () -> number, start: number, botElo: number?)
+-- lvl : niveau des bots choisi au salon (0 Recrue, 1 Vétéran, 2 Élite) ; botElo : classé, bots à la cote des joueurs
+function Bots.fill(world, n: number, newTeam: () -> number, start: number, botElo: number?, lvl: number?)
 	local names = table.clone(Config.BOT_NAMES)
 	for i = #names, 2, -1 do
 		local j = rnd:NextInteger(1, i)
@@ -169,6 +170,8 @@ function Bots.fill(world, n: number, newTeam: () -> number, start: number, botEl
 		if botElo then
 			a.elo = math.floor(botElo + rnd:NextNumber(-140, 140) * rnd:NextNumber(0.4, 1) + 0.5)
 			a.brain = Brain.new(Ranked.botLvl(a.elo))
+		elseif lvl then
+			a.brain = Brain.new(lvl)
 		else
 			a.brain = Brain.new(rnd:NextNumber(0.6, 2.2))
 		end

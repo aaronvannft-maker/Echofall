@@ -1,5 +1,6 @@
 --!strict
--- ECHOFALL (Roblox) : point d'entrée du client. Salon : panneau du groupe ; partie : effets des secteurs.
+-- ECHOFALL (Roblox) : point d'entrée du client. Salon : menus du web (principal, rejoindre, salon) ;
+-- partie : effets des secteurs et interface de partie.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Data.Config) :: any
 
@@ -26,7 +27,31 @@ if role == "match" then
 	require(script.Match).init()
 else
 	Sfx.music(true, 0.35)
-	SettingsScreen.gear()
-	require(script.Lobby.PartyGui).init()
-	require(script.Lobby.Locker).init()
+	local Locker = require(script.Lobby.Locker) :: any
+	Locker.init()
+	-- boutons des menus vers les écrans du jeu ; faux : écran pas encore disponible
+	local screens: { [string]: () -> () } = {
+		locker = function()
+			Locker.open("heroes")
+		end,
+		shop = function()
+			Locker.open("shop")
+		end,
+		cases = function()
+			Locker.open("cases")
+		end,
+		profile = function()
+			Locker.openPass()
+		end,
+		settings = function()
+			SettingsScreen.toggle(true)
+		end,
+	}
+	require(script.Lobby.Menu).init(function(key: string): boolean
+		local f = screens[key]
+		if f then
+			f()
+		end
+		return f ~= nil
+	end)
 end
