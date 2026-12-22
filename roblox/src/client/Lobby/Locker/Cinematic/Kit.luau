@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
 local Knife = require(game:GetService("ReplicatedStorage").Shared.Visual.Knife)
+local Sfx = require(script.Parent.Parent.Parent.Parent.Sfx)
 
 local Kit = {}
 -- pas d'image (côté joueur) ; côté serveur, pour les tests dans le moteur
@@ -164,6 +165,13 @@ function Stage:orbit(center: Vector3, radius: number, height: number, turns: num
 	end)
 end
 
+-- son de la planche du web (sans position : la scène est devant la caméra)
+function Stage:sound(name: string, vol: number?)
+	if not self.skip then
+		Sfx.play(name, nil, vol)
+	end
+end
+
 function Stage:shake(amp: number)
 	self.shakeAmp = math.max(self.shakeAmp, amp)
 end
@@ -236,6 +244,7 @@ end
 
 -- éclair en zigzag de a à b, effacé en t secondes
 function Stage:bolt(a: Vector3, b: Vector3, color: Color3, thick: number?, t: number?)
+	self:sound("shot_orage", math.clamp((thick or 0.4) * 1.2, 0.3, 1))
 	local prev = a
 	local n = 8
 	for i = 1, n do
@@ -249,6 +258,7 @@ end
 
 -- onde de choc : disque qui s'élargit et s'efface
 function Stage:shockwave(pos: Vector3, radius: number, color: Color3, t: number?)
+	self:sound(if radius >= 40 then "boom" else "land", math.clamp(radius / 60, 0.4, 1))
 	local w = self:part(Vector3.new(0.3, 2, 2), CFrame.new(pos) * CFrame.Angles(0, 0, math.pi / 2), color, Enum.Material.Neon, Enum.PartType.Cylinder)
 	TweenService:Create(w, TweenInfo.new(t or 0.8, Enum.EasingStyle.Quart), { Size = Vector3.new(0.3, radius * 2, radius * 2), Transparency = 1 }):Play()
 	task.delay(t or 0.8, w.Destroy, w)

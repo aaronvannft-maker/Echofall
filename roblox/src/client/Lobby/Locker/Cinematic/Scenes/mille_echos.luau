@@ -36,6 +36,7 @@ function Scene.play(st, k)
 		local a = math.random() * math.pi * 2
 		table.insert(echoes, { m = echo(st, CFrame.new(center)), a = a, r = 45 + math.random() * 25, h = math.random(-10, 25), delay = i * 0.13, dur = 1.6 + math.random() * 0.6 })
 	end
+	st:sound("riser")
 	local t0 = os.clock()
 	local done = false
 	task.spawn(function()
@@ -68,6 +69,7 @@ function Scene.play(st, k)
 		st:wait(0.1)
 	end
 	-- fusion : flash, onde, le couteau
+	st:sound("echo")
 	st:flash(Color3.fromHex("#e6dcff"), 0.9)
 	st:shake(30)
 	st:shockwave(O + Vector3.new(0, 0.3, 0), 70, LAV, 1)

@@ -14,6 +14,7 @@ local State = require(script.Parent.State)
 local Controls = require(script.Parent.Controls)
 local Viewmodel = require(script.Parent.Viewmodel)
 local Fx = require(script.Parent.Fx)
+local Sfx = require(script.Parent.Parent.Sfx)
 
 local S = Scale.S
 local Shooter = {}
@@ -88,6 +89,12 @@ local function moving(): boolean
 	return hum ~= nil and hum.MoveDirection.Magnitude > 0.1
 end
 
+-- recharge : bruit de culasse, puis demande au serveur
+local function reload()
+	Sfx.play("reload")
+	Net.act("reload")
+end
+
 local function shoot()
 	local key = State.activeKey()
 	local W = Config.WEAPONS[key]
@@ -102,13 +109,15 @@ local function shoot()
 	local slot = State.weapon()
 	if slot and slot.mag <= 0 then
 		if (inv.ammo[W.ammo] or 0) > 0 then
-			Net.act("reload")
+			reload()
 		else
+			Sfx.play("dry")
 			toast("no_ammo")
 		end
 		return
 	end
 	lastShot = now
+	Sfx.play(if W.melee then "punch" else "shot_" .. key)
 	if slot then
 		slot.mag -= 1
 		State.notify()
@@ -154,7 +163,7 @@ local function shoot()
 	Net.act("fire", key, origin, look, hits, ends)
 	if slot and slot.mag <= 0 and (inv.ammo[W.ammo] or 0) > 0 then
 		task.delay(0.25, function()
-			Net.act("reload")
+			reload()
 		end)
 	end
 end
@@ -170,6 +179,7 @@ local function use(key: string?)
 		local sh = if char then char:GetAttribute("Sh") or 0 else 0
 		k = Inventory.bestUse(inv, if k == "healBest" then "heal" else "shield", hp, sh)
 	end
+	Sfx.play("healing")
 	Net.act("use", k)
 end
 
@@ -178,6 +188,7 @@ local function throw(key: string)
 		toast("u_none")
 		return
 	end
+	Sfx.play("throw")
 	Net.act("throw", key, workspace.CurrentCamera.CFrame.LookVector)
 end
 
@@ -193,7 +204,7 @@ function Shooter.init()
 	end)
 	Controls.on("reload", function(down)
 		if down and Shooter.enabled then
-			Net.act("reload")
+			reload()
 		end
 	end)
 	for i, action in { "slot1", "slot2", "slot3" } do

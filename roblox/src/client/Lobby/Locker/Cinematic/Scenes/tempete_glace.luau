@@ -35,6 +35,7 @@ function Scene.play(st, k)
 				if c.Parent then
 					TweenService:Create(c, TweenInfo.new(0.5, Enum.EasingStyle.Back), { Size = Vector3.new(2.2, h * 2, 2.2), CFrame = tilt * CFrame.new(0, 0, -h) * CFrame.Angles(-math.pi / 2, 0, 0) }):Play()
 					st:shake(3)
+					st:sound("shard", 0.5)
 				end
 			end)
 		end
@@ -49,6 +50,7 @@ function Scene.play(st, k)
 	st:camera(CFrame.lookAt(center + Vector3.new(0, 2, 18), center), 0.6, 50)
 	st:wait(0.7)
 	-- éclatement
+	st:sound("shieldbreak")
 	st:flash(FROST, 0.8)
 	st:shake(35)
 	st:shockwave(O + Vector3.new(0, 0.3, 0), 50, ICE, 0.8)

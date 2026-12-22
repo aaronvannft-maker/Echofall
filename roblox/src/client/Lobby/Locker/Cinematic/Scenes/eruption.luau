@@ -24,6 +24,7 @@ function Scene.play(st, k)
 	smoke.EmissionDirection = Enum.NormalId.Right
 	st:camera(CFrame.lookAt(O + Vector3.new(30, 8, 50), crater), 0, 60)
 	st:camera(CFrame.lookAt(O + Vector3.new(18, 6, 36), crater + Vector3.new(0, 6, 0)), 3, 56)
+	st:sound("rumble")
 	for _ = 1, 10 do
 		st:shake(5)
 		st:wait(0.25)
@@ -65,6 +66,7 @@ function Scene.play(st, k)
 		Kit.STEP:Wait()
 	end
 	knife:PivotTo(CFrame.new(landing) * CFrame.Angles(-math.pi / 2, 0, 0.15))
+	st:sound("punch")
 	trail:Destroy()
 	st:shake(25)
 	st:shockwave(Vector3.new(landing.X, O.Y + 0.3, landing.Z), 22, GOLD, 0.6)

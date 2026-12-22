@@ -26,6 +26,7 @@ local Banner = require(script.Hud.Banner)
 local Timer = require(script.Hud.Timer)
 local Touch = require(script.Hud.Touch)
 local EndScreen = require(script.Hud.EndScreen)
+local Sfx = require(script.Parent.Sfx)
 
 local Match = {}
 local player = Players.LocalPlayer
@@ -106,12 +107,14 @@ local function wireCombat()
 	Net.event("Hurt").OnClientEvent:Connect(function(h)
 		if type(h) == "table" then
 			Crosshair.hurt(if typeof(h.from) == "Vector3" then h.from else nil)
+			Sfx.play("hurt")
 		end
 	end)
 	Net.event("Got").OnClientEvent:Connect(function(g)
 		if type(g) ~= "table" then
 			return
 		end
+		Sfx.play(if g.fused then "fusion" else "pickup")
 		if g.fused then
 			Feed.toast(Lang.t("fuse", Lang.rarity(tonumber(g.fused) or 0)), Style.C.gold)
 		elseif g.armor then

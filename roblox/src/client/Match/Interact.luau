@@ -11,6 +11,7 @@ local Lang = require(ReplicatedStorage.Shared.Lang)
 local Net = require(script.Parent.Net)
 local State = require(script.Parent.State)
 local Controls = require(script.Parent.Controls)
+local Sfx = require(script.Parent.Parent.Sfx)
 
 local S = Scale.S
 local TAKE_RANGE = 5 * S -- un peu sous la limite du serveur (5,5 m)
@@ -104,6 +105,7 @@ function Interact.use(): boolean
 	if not t or not Interact.enabled then
 		return false
 	end
+	Sfx.play(if t.kind == "open" then "crate" else "pickup")
 	Net.act(t.kind, t.id)
 	return true
 end

@@ -13,6 +13,7 @@ local Lang = require(ReplicatedStorage.Shared.Lang)
 local Style = require(script.Parent.Parent.Ui.Style)
 local Net = require(script.Parent.Net)
 local Controls = require(script.Parent.Controls)
+local Sfx = require(script.Parent.Parent.Sfx)
 
 local S = Scale.S
 local FALL_VY, FALL_ACC, FALL_H = -42, 30, 20
@@ -101,8 +102,16 @@ local function setMode(m: string?)
 	if m == mode then
 		return
 	end
+	local was = mode
 	mode = m
 	modeT = os.clock()
+	if m == "fall" then
+		Sfx.play("eject")
+	elseif m == "glide" then
+		Sfx.play("glide")
+	elseif m == nil and (was == "fall" or was == "glide") then
+		Sfx.play("land")
+	end
 	local root = myRoot()
 	if m == "fall" and root then
 		startController(root)

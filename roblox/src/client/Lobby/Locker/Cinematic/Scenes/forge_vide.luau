@@ -52,6 +52,7 @@ function Scene.play(st, k)
 	end
 	st:camera(CFrame.lookAt(O + Vector3.new(-22, 12, 30), anvilTop + Vector3.new(0, 4, -10)), 0, 58)
 	st:camera(CFrame.lookAt(O + Vector3.new(-12, 7, 16), anvilTop), 3, 52)
+	st:sound("pulse", 0.6)
 	for strike = 1, 3 do
 		-- levée puis frappe
 		local t0 = os.clock()
@@ -68,6 +69,7 @@ function Scene.play(st, k)
 		end
 		swing(0.35)
 		sparks:Emit(70 + strike * 30)
+		st:sound("crate", 0.8)
 		st:flash(PINK, 0.3)
 		st:shake(14 + strike * 8)
 		st:shockwave(anvilTop - Vector3.new(0, 4.5, 0), 25 + strike * 10, VOID, 0.6)

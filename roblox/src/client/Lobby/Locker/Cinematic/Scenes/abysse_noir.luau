@@ -33,6 +33,7 @@ function Scene.play(st, k)
 	rift.Transparency = 0.2
 	st:light(rift, CYAN, 40, 0.5)
 	-- descente
+	st:sound("glide", 0.8)
 	st:camera(CFrame.lookAt(O + Vector3.new(0, 130, 2), O), 0, 70)
 	st:camera(CFrame.lookAt(O + Vector3.new(0, 30, 6), O), 5, 64)
 	st:wait(5)
@@ -77,6 +78,7 @@ function Scene.play(st, k)
 		knife:PivotTo(CFrame.new((O + Vector3.new(0, -4, 0)):Lerp(up, kk)) * CFrame.Angles(math.pi / 2 * (1 - kk), kk * 5, 0))
 		Kit.STEP:Wait()
 	end
+	st:sound("pulse")
 	st:flash(Color3.fromHex("#9affff"), 0.9)
 	st:shockwave(O + Vector3.new(0, 0.5, 0), 60, CYAN, 1)
 	local core = st:part(Vector3.new(1, 1, 1), CFrame.new(up), CYAN)

@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Lang = require(ReplicatedStorage.Shared.Lang)
 local Style = require(script.Parent.Parent.Parent.Ui.Style)
+local Sfx = require(script.Parent.Parent.Parent.Sfx)
 
 local EndScreen = {}
 local host: Frame
@@ -63,6 +64,7 @@ end
 -- r = { place, kills, dmg, win, n }
 function EndScreen.result(r)
 	show(if r.win then Lang.t("victory") else Lang.t("eliminated"), if r.win then Style.C.gold else Style.C.danger, 0.45)
+	Sfx.play(if r.win then "win" else "hurt")
 	place.Text = Lang.t("place", r.place or 0, r.n or 0)
 	stats.Text = Lang.t("stats", r.kills or 0, r.dmg or 0)
 	local w = r.reward

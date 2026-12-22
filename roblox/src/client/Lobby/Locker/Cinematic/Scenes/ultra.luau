@@ -24,6 +24,7 @@ function Scene.play(st, k)
 	st:light(glow, c1, 30, 3)
 	st:emit(glow, { color = ColorSequence.new(c1, c2), rate = 50, size = 0.6, speed = 4, life = 1 })
 	st:camera(CFrame.lookAt(O + Vector3.new(0, 6, 26), top), 0, 55)
+	st:sound("riser")
 	local t0 = os.clock()
 	while os.clock() - t0 < 1.6 and not st.skip do
 		local kk = ((os.clock() - t0) / 1.6) ^ 2

@@ -57,6 +57,7 @@ function Scene.play(st, k)
 	for _, c in cracks do
 		c:Destroy()
 	end
+	st:sound("shieldbreak")
 	-- le couteau s'élève, crépitant d'électricité
 	local up = O + Vector3.new(0, 12, 0)
 	local t0 = os.clock()

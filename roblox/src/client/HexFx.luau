@@ -8,6 +8,8 @@ local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Scale = require(ReplicatedStorage.Shared.World.Scale)
+local Sfx = require(script.Parent.Sfx)
+local lastWave: any = nil
 
 local S = Scale.S
 local HexFx = {}
@@ -36,6 +38,12 @@ end
 local function startWarn(model: Model)
 	if warnings[model] then
 		return
+	end
+	-- sirène une fois par vague d'alerte (tous les secteurs d'une phase passent en alerte ensemble)
+	local wa = model:GetAttribute("warnAt")
+	if wa ~= lastWave then
+		lastWave = wa
+		Sfx.play("warn")
 	end
 	local fx = model:WaitForChild("WarnFx", 10)
 	if not fx or warnings[model] or model:GetAttribute("falling") then
@@ -85,6 +93,10 @@ local function startFall(model: Model)
 	warnings[model] = nil
 	if falling[model] then
 		return
+	end
+	local cx, cz = model:GetAttribute("cx"), model:GetAttribute("cz")
+	if type(cx) == "number" and type(cz) == "number" then
+		Sfx.play("rumble", Vector3.new(cx * S, workspace.CurrentCamera.CFrame.Position.Y, cz * S))
 	end
 	local parts: { BasePart } = {}
 	local base: { CFrame } = {}

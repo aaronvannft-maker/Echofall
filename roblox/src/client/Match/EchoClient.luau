@@ -8,6 +8,8 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Scale = require(ReplicatedStorage.Shared.World.Scale)
 local Controls = require(script.Parent.Controls)
+local Sfx = require(script.Parent.Parent.Sfx)
+local shardsSeen = 0 -- éclats déjà comptés (son à chaque nouvel éclat)
 
 local S = Scale.S
 local SPEED, CLIMB = 13, 9 -- m/s
@@ -38,6 +40,7 @@ end
 
 local function start(root: BasePart)
 	stop()
+	Sfx.play("echo")
 	local att = Instance.new("Attachment")
 	att.Parent = root
 	local c = Instance.new("LinearVelocity")
@@ -85,8 +88,14 @@ function EchoClient.init()
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not EchoClient.active() or not root or not hum then
 			stop()
+			shardsSeen = 0
 			return
 		end
+		local got = char:GetAttribute("Shards") or 0
+		if got > shardsSeen then
+			Sfx.play("shard")
+		end
+		shardsSeen = got
 		if not lv then
 			start(root)
 			for _, s in CollectionService:GetTagged("Shard") do

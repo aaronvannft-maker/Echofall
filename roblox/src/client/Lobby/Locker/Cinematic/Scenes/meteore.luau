@@ -23,6 +23,10 @@ function Scene.play(st, k)
 	local cam = O + Vector3.new(70, 10, 90)
 	st:camera(CFrame.lookAt(cam, from), 0, 62)
 	local dur = 4
+	st:sound("rumble")
+	task.delay(1.5, function()
+		st:sound("riser")
+	end)
 	local t0 = os.clock()
 	while os.clock() - t0 < dur and not st.skip do
 		local kk = ((os.clock() - t0) / dur) ^ 1.6
@@ -68,6 +72,7 @@ function Scene.play(st, k)
 		st:part(Vector3.new(0.5, 0.2, len), CFrame.new(O + Vector3.new(math.cos(a) * len / 2, 0.45, math.sin(a) * len / 2)) * CFrame.Angles(0, -a + math.pi / 2, 0), FIRE, Enum.Material.Neon)
 	end
 	st:wait(2.2)
+	st:sound("reveal", 0.6)
 	-- la poussière retombe : le couteau, planté au centre, sous un faisceau
 	cloud.Enabled = false
 	local stand = O + Vector3.new(0, 3.8, 0)

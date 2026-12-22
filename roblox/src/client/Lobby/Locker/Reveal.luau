@@ -17,6 +17,7 @@ local Style = require(script.Parent.Parent.Parent.Ui.Style)
 local Showcase = require(script.Parent.Parent.Parent.Ui.Showcase)
 local Catalog = require(script.Parent.Catalog)
 local Cinematic = require(script.Parent.Cinematic)
+local Sfx = require(script.Parent.Parent.Parent.Sfx)
 
 local Reveal = {}
 
@@ -265,12 +266,27 @@ function Reveal.play(gui: ScreenGui, r, done: (() -> ())?)
 	strip.Position = UDim2.new(0, view.AbsoluteSize.X / 2, 0.5, 0)
 	local spin = if T.tense then 6.2 else 5
 	local roll = tween(strip, spin, { Position = UDim2.new(0, stripX(), 0.5, 0) }, Enum.EasingStyle.Quint)
+	-- tic à chaque carte qui passe sous le repère, de plus en plus espacés
+	task.spawn(function()
+		local x0 = strip.Position.X.Offset
+		local passed = 0
+		while not skip and roll.PlaybackState == Enum.PlaybackState.Playing do
+			local n = math.floor((x0 - strip.Position.X.Offset) / (CARD_W + CARD_GAP))
+			if n > passed then
+				passed = n
+				Sfx.play("tick")
+			end
+			task.wait()
+		end
+	end)
 	if T.tense then
 		-- tension : la couleur trahit déjà ce qui arrive, le repère bat de plus en plus vite
 		task.delay(spin * 0.55, function()
 			tween(tint, spin * 0.45, { BackgroundTransparency = 0.75 })
 			local gap = if Reveal.tier(r) >= 5 then 0.5 else 0.7
+			Sfx.play("riser")
 			while not skip and roll.PlaybackState == Enum.PlaybackState.Playing do
+				Sfx.play("heartbeat")
 				marker.Size = UDim2.new(0, 12, 1, 0)
 				tween(marker, gap * 0.8, { Size = UDim2.new(0, 4, 1, 0) })
 				task.wait(gap)
@@ -284,6 +300,7 @@ function Reveal.play(gui: ScreenGui, r, done: (() -> ())?)
 
 	-- 2. couteaux : la carte se fissure, noir total, tourbillon aspiré
 	if T.cracks and winCard and not skip then
+		Sfx.play("shieldbreak")
 		cracks(winCard, col, T.cracks)
 		wait(T.cracks)
 	end
@@ -291,6 +308,7 @@ function Reveal.play(gui: ScreenGui, r, done: (() -> ())?)
 		local black = frame(root, Color3.new(0, 0, 0), 1, 40)
 		tween(black, 0.12, { BackgroundTransparency = 0 })
 		if T.vortex then
+			Sfx.play("riser")
 			sparks(black, T.sparks, col, true)
 		end
 		wait(T.vortex or T.black)
@@ -306,6 +324,10 @@ function Reveal.play(gui: ScreenGui, r, done: (() -> ())?)
 	end
 
 	-- 3. révélation
+	Sfx.play(if Reveal.tier(r) >= 3 then "reveal" else "pickup")
+	if Reveal.tier(r) >= 2 then
+		task.delay(0.35, Sfx.play, "sparkle")
+	end
 	local flash = frame(root, Color3.new(1, 1, 1), 1 - T.flash, 45)
 	tween(flash, 0.6, { BackgroundTransparency = 1 })
 	task.delay(0.6, flash.Destroy, flash)

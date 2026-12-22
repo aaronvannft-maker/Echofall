@@ -10,6 +10,7 @@ local Ballistics = require(ReplicatedStorage.Shared.Logic.Ballistics)
 local Rarity = require(ReplicatedStorage.Shared.Logic.Rarity)
 local Scale = require(ReplicatedStorage.Shared.World.Scale)
 local Net = require(script.Parent.Net)
+local Sfx = require(script.Parent.Parent.Sfx)
 
 local S = Scale.S
 local Fx = {}
@@ -172,6 +173,7 @@ function Fx.init()
 		if type(s) ~= "table" or typeof(s.o) ~= "Vector3" then
 			return
 		end
+		Sfx.play("shot_" .. tostring(s.w), s.o)
 		local c = Rarity.color(tonumber(s.r) or 0):Lerp(Color3.new(1, 0.95, 0.7), 0.5)
 		for _, e in s.e or {} do
 			if typeof(e) == "Vector3" then
@@ -181,11 +183,13 @@ function Fx.init()
 	end)
 	Net.event("Proj").OnClientEvent:Connect(function(p)
 		if type(p) == "table" and typeof(p.o) == "Vector3" and typeof(p.v) == "Vector3" then
+			Sfx.play("throw", p.o)
 			Fx.projectile(p.k, p.o, p.v)
 		end
 	end)
 	Net.event("Boom").OnClientEvent:Connect(function(b)
 		if type(b) == "table" and typeof(b.p) == "Vector3" then
+			Sfx.play(if b.k == "brume" then "smoke" elseif b.k == "onde" then "pulse" else "boom", b.p)
 			Fx.boom(b.k, b.p)
 		end
 	end)
@@ -199,6 +203,10 @@ function Fx.init()
 	Net.event("Hit").OnClientEvent:Connect(function(h)
 		if type(h) == "table" and typeof(h.at) == "Vector3" then
 			Fx.damage(h.at, h.amt or 0, h.head == true, h.shield == true)
+			Sfx.play(if h.head then "head" elseif h.shield then "shieldhit" else "hit")
+			if h.kill then
+				Sfx.play("kill")
+			end
 		end
 	end)
 end
