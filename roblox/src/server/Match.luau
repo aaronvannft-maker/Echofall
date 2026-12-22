@@ -28,6 +28,7 @@ local Bots = require(script.Parent.Bots)
 local Echo = require(script.Parent.Combat.Echo)
 local ProfileService = require(script.Parent.ProfileService)
 local Cosmetic = require(script.Parent.Combat.Cosmetic)
+local Ranked = require(ReplicatedStorage.Shared.Logic.Ranked)
 local BattlePass = require(ReplicatedStorage.Shared.Logic.BattlePass)
 
 local S = Scale.S
@@ -38,6 +39,7 @@ local Match = {}
 
 local current = nil
 local partyOf = {} -- UserId → groupe d'origine (code, chef, membres), reçu avec la téléportation
+local ranked = false -- partie classée (annoncée par les groupes qui arrivent du salon)
 local teamOf = {} -- code de groupe → numéro d'équipe
 local nextTeam = 1
 
@@ -49,6 +51,10 @@ local function readParty(p: Player)
 	local td = Role.joinOf(p).teleport
 	if type(td) == "table" and type(td.party) == "table" and type(td.party.code) == "string" then
 		partyOf[p.UserId] = td.party
+	end
+	if type(td) == "table" and td.mode == "ranked" and not ranked then
+		ranked = true
+		ReplicatedStorage:SetAttribute("Mode", "ranked")
 	end
 end
 
@@ -83,6 +89,7 @@ local function enlist(p: Player)
 	local a = Actors.new(p.DisplayName, teamFor(p), false, p)
 	local prof = ProfileService.wait(p, 8)
 	a.cos = if prof then Cosmetic.of(prof) else nil
+	a.elo = if prof then prof.p.ranked.elo else 1000
 	p:LoadCharacterAsync()
 	local char = p.Character
 	if not char then
@@ -103,8 +110,20 @@ local function award(a, seconds: number): any?
 	if not prof then
 		return nil
 	end
+	-- classé : la cote de tous les autres combattants de la partie
+	local field = {}
+	if ranked then
+		for _, o in Actors.all() do
+			if o ~= a then
+				table.insert(field, o.elo or 1000)
+			end
+		end
+	end
 	local ok, r = pcall(prof.award, prof, {
-		mode = "br",
+		mode = if ranked then "ranked" else "br",
+		ranked = ranked,
+		teamSize = 1,
+		field = field,
 		place = a.place,
 		total = if current then current.total else 0,
 		kills = a.kills,
@@ -120,7 +139,15 @@ local function award(a, seconds: number): any?
 	end
 	BattlePass.addXp(prof.p, r.gained or 0)
 	task.spawn(ProfileService.save, a.player)
-	return { gained = r.gained, coins = r.coins, cases = #(r.newCases or {}), level = r.after and r.after.level, lines = r.lines }
+	local rk = r.ranked
+	return {
+		gained = r.gained,
+		coins = r.coins,
+		cases = #(r.newCases or {}),
+		level = r.after and r.after.level,
+		lines = r.lines,
+		ranked = if rk then { delta = rk.delta, elo = rk.after.elo, label = rk.after.label, promoted = rk.promoted, demoted = rk.demoted } else nil,
+	}
 end
 
 local function results(winTeam: number)
@@ -222,7 +249,16 @@ function Match.start()
 		task.spawn(enlist, p)
 	end
 	task.wait(COUNTDOWN)
-	Bots.fill(world, math.max(0, MAX_FIGHTERS - #Actors.alive()), Match.newTeam, m.start)
+	-- classé : bots à la cote des joueurs (plus elle est haute, plus ils sont forts)
+	local botElo = nil
+	if ranked then
+		local elos = {}
+		for _, a in Actors.all() do
+			table.insert(elos, a.elo or 1000)
+		end
+		botElo = Ranked.botBase(elos)
+	end
+	Bots.fill(world, math.max(0, MAX_FIGHTERS - #Actors.alive()), Match.newTeam, m.start, botElo)
 	m.total = #Actors.alive()
 	ReplicatedStorage:SetAttribute("Total", m.total)
 	setPhase("playing")

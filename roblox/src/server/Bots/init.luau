@@ -12,6 +12,7 @@ local Echo = require(script.Parent.Combat.Echo)
 local Cosmetic = require(script.Parent.Combat.Cosmetic)
 local Rig = require(script.Rig)
 local Brain = require(script.Brain)
+local Ranked = require(ReplicatedStorage.Shared.Logic.Ranked)
 
 local S = Scale.S
 local Bots = {}
@@ -95,7 +96,8 @@ local function echoFly(a)
 end
 
 -- crée n bots, embarqués dans le vaisseau
-function Bots.fill(world, n: number, newTeam: () -> number, start: number)
+-- botElo : partie classée, cote de référence des bots (nil : partie rapide, niveaux au hasard)
+function Bots.fill(world, n: number, newTeam: () -> number, start: number, botElo: number?)
 	local names = table.clone(Config.BOT_NAMES)
 	for i = #names, 2, -1 do
 		local j = rnd:NextInteger(1, i)
@@ -123,7 +125,12 @@ function Bots.fill(world, n: number, newTeam: () -> number, start: number)
 		Actors.attach(a, m)
 		m.Parent = workspace
 		Drop.board(a)
-		a.brain = Brain.new(rnd:NextNumber(0.6, 2.2))
+		if botElo then
+			a.elo = math.floor(botElo + rnd:NextNumber(-140, 140) * rnd:NextNumber(0.4, 1) + 0.5)
+			a.brain = Brain.new(Ranked.botLvl(a.elo))
+		else
+			a.brain = Brain.new(rnd:NextNumber(0.6, 2.2))
+		end
 		a.jumpAt = start + duration * rnd:NextNumber(0.1, 0.9)
 		-- point d'atterrissage : à côté de la trajectoire du vaisseau, au moment du saut
 		local p = Drop.shipAt(a.jumpAt - start)

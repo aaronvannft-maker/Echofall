@@ -9,7 +9,7 @@ local Lang = require(ReplicatedStorage.Shared.Lang)
 local Style = require(script.Parent.Parent.Ui.Style)
 
 type Member = { id: number, name: string }
-type State = { code: string, leader: number, members: { Member }, max: number, search: number? }
+type State = { code: string, leader: number, members: { Member }, max: number, search: number?, mode: string? }
 
 local WIDTH = 340
 local me = Players.LocalPlayer
@@ -90,10 +90,22 @@ function PartyGui.init()
 
 	local leaveBtn, leaveHold = Style.button(panel, Lang.t("leave"), "danger", UDim2.new(1, 0, 0, 40), 15)
 	leaveHold.LayoutOrder = 7
+	-- mode de jeu : Partie rapide ou Classé (choisi par le chef, vu par tout le groupe)
+	local modeRow = Instance.new("Frame")
+	modeRow.BackgroundTransparency = 1
+	modeRow.Size = UDim2.new(1, 0, 0, 44)
+	modeRow.LayoutOrder = 8
+	modeRow.Parent = panel
+	local modeBtns = {}
+	for i, md in { "br", "ranked" } do
+		local b, hold = Style.button(modeRow, Lang.t("mode_" .. md), "base", UDim2.new(0.5, -4, 1, 0), 16)
+		hold.Position = UDim2.new((i - 1) * 0.5, if i == 2 then 4 else 0, 0, 0)
+		modeBtns[md] = { b = b, hold = hold }
+	end
 	local playBtn, playHold = Style.button(panel, Lang.t("play"), "primary", UDim2.new(1, 0, 0, 64), 34)
-	playHold.LayoutOrder = 8
+	playHold.LayoutOrder = 9
 	local waitLabel = Style.text(panel, Lang.t("wait_leader"), 18, Style.C.muted)
-	waitLabel.LayoutOrder = 9
+	waitLabel.LayoutOrder = 10
 
 	-- ---------- actions ----------
 	local state: State? = nil
@@ -160,6 +172,14 @@ function PartyGui.init()
 		end
 		leaveHold.Visible = #s.members > 1
 		playHold.Visible = leader
+		-- mode choisi : en clair et doré ; l'autre estompé
+		for md, mb in modeBtns do
+			local on = (s.mode or "br") == md
+			mb.b.TextColor3 = if on then Style.C.gold else Style.C.muted
+			mb.hold.BackgroundTransparency = 1
+			mb.b.BackgroundTransparency = if on then 0 else 0.5
+			mb.b.Active = leader
+		end
 		waitLabel.Visible = not leader
 	end
 
@@ -217,6 +237,13 @@ function PartyGui.init()
 	playBtn.MouseButton1Click:Connect(function()
 		call("play")
 	end)
+	for md, mb in modeBtns do
+		mb.b.MouseButton1Click:Connect(function()
+			if state and state.leader == me.UserId and (state.mode or "br") ~= md then
+				call("mode", md)
+			end
+		end)
+	end
 
 	stateEv.OnClientEvent:Connect(render)
 	toastEv.OnClientEvent:Connect(toast)

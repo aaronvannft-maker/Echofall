@@ -117,6 +117,24 @@ function Ranked.migrate(r: any): any
 	return r
 end
 
+-- niveau d'un bot classé selon sa cote (0,6 Recrue → 4 Maître), comme eloLvl du web
+function Ranked.botLvl(e: number): number
+	return math.max(0.6, math.min(4, if e < 1592 then 0.8 + (e - 800) / 360 else 3 + (e - 1592) / 500))
+end
+
+-- cote de référence des bots d'une partie classée : la moyenne des joueurs, tirée vers le meilleur
+function Ranked.botBase(elos: { number }): number
+	if #elos == 0 then
+		return ELO0
+	end
+	local sum, best = 0, -math.huge
+	for _, e in elos do
+		sum += e
+		best = math.max(best, e)
+	end
+	return round(sum / #elos * 0.65 + best * 0.35)
+end
+
 function Ranked.expectVs(me: number, o: number): number
 	return 1 / (1 + 10 ^ ((o - me) / 400))
 end

@@ -12,7 +12,7 @@ Party.MAX = 8
 Party.CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 Party.CODE_LEN = 5
 
-export type Group = { code: string, leader: number, members: { number }, wantLeader: number? }
+export type Group = { code: string, leader: number, members: { number }, wantLeader: number?, mode: string? } -- mode : "br" (partie rapide) ou "ranked"
 export type Registry = {
 	byCode: { [string]: Group },
 	of: { [number]: Group },

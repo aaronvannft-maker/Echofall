@@ -33,10 +33,10 @@ function EndScreen.build(gui: ScreenGui)
 	stats = Style.text(host, "", 22, Style.C.muted)
 	stats.AnchorPoint = Vector2.new(0.5, 0.5)
 	stats.Position = UDim2.fromScale(0.5, 0.55)
-	stats.Size = UDim2.fromOffset(900, 30)
+	stats.Size = UDim2.fromOffset(900, 60)
 	foot = Style.text(host, "", 18, Style.C.muted)
 	foot.AnchorPoint = Vector2.new(0.5, 0.5)
-	foot.Position = UDim2.fromScale(0.5, 0.66)
+	foot.Position = UDim2.fromScale(0.5, 0.68)
 	foot.Size = UDim2.fromOffset(900, 52)
 end
 
@@ -67,8 +67,19 @@ function EndScreen.result(r)
 	Sfx.play(if r.win then "win" else "hurt")
 	place.Text = Lang.t("place", r.place or 0, r.n or 0)
 	stats.Text = Lang.t("stats", r.kills or 0, r.dmg or 0)
+	stats.TextColor3 = Style.C.muted
 	local w = r.reward
 	foot.Text = if type(w) == "table" then Lang.t("reward", w.gained or 0, w.coins or 0) .. (if (w.cases or 0) > 0 then " · " .. Lang.t("reward_cases", w.cases) else "") .. "\n" .. Lang.t("back_lobby") else Lang.t("back_lobby")
+	-- classé : gain ou perte de cote et nouveau rang
+	local rk = type(w) == "table" and w.ranked
+	if type(rk) == "table" then
+		local d = tonumber(rk.delta) or 0
+		stats.Text ..= "\n" .. Lang.t("elo_line", (if d >= 0 then "+" else "") .. d, tostring(rk.label), tonumber(rk.elo) or 0) .. (if rk.promoted then "  " .. Lang.t("promoted") elseif rk.demoted then "  " .. Lang.t("demoted") else "")
+		stats.TextColor3 = if d >= 0 then Style.C.gold else Style.C.danger
+		if rk.promoted then
+			Sfx.play("forge")
+		end
+	end
 end
 
 return EndScreen

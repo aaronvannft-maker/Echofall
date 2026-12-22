@@ -12,7 +12,7 @@ local Matchmaker = {}
 local queue = MemoryStoreService:GetSortedMap("EchofallFile")
 local assigned = MemoryStoreService:GetSortedMap("EchofallParties")
 local lock = MemoryStoreService:GetSortedMap("EchofallMatchmaker")
-local mine: { [string]: { t: number, n: () -> number, refreshed: number } } = {}
+local mine: { [string]: { t: number, n: () -> number, refreshed: number, mode: string } } = {}
 local onLaunch: ((string, string) -> ())? = nil
 
 local function now(): number
@@ -25,12 +25,14 @@ function Matchmaker.since(code: string): number?
 	return if m then m.t else nil
 end
 
--- entrée dans la file ; size() donne le nombre de joueurs du groupe
-function Matchmaker.start(code: string, size: () -> number): boolean
+-- entrée dans la file ; size() donne le nombre de joueurs du groupe ; mode : "br" ou "ranked"
+-- (les groupes classés ne sont réunis qu'entre eux)
+function Matchmaker.start(code: string, size: () -> number, mode: string?): boolean
 	local t = now()
-	local ok = pcall(queue.SetAsync, queue, code, { n = size(), t = t }, 60)
+	local md = if mode == "ranked" then "ranked" else "br"
+	local ok = pcall(queue.SetAsync, queue, code, { n = size(), t = t, mode = md }, 60)
 	if ok then
-		mine[code] = { t = t, n = size, refreshed = os.clock() }
+		mine[code] = { t = t, n = size, refreshed = os.clock(), mode = md }
 	end
 	return ok
 end
@@ -62,22 +64,24 @@ local function formMatches()
 	if not ok or not items then
 		return
 	end
-	local entries = {}
+	local byMode = { br = {}, ranked = {} }
 	for _, it in items do
 		if type(it.value) == "table" then
-			table.insert(entries, { code = it.key, n = tonumber(it.value.n) or 1, t = tonumber(it.value.t) or now() })
+			local list = byMode[if it.value.mode == "ranked" then "ranked" else "br"]
+			table.insert(list, { code = it.key, n = tonumber(it.value.n) or 1, t = tonumber(it.value.t) or now() })
 		end
 	end
-	local codes = Matchmaking.batch(entries, now())
-	if not codes then
-		return
+	for mode, entries in byMode do
+		local codes = Matchmaking.batch(entries, now())
+		if codes then
+			local id = HttpService:GenerateGUID(false)
+			for _, code in codes do
+				pcall(assigned.SetAsync, assigned, code, id, 90)
+				pcall(queue.RemoveAsync, queue, code)
+			end
+			print(string.format("[ECHOFALL] partie formée (%s) : %d groupe(s)", mode, #codes))
+		end
 	end
-	local id = HttpService:GenerateGUID(false)
-	for _, code in codes do
-		pcall(assigned.SetAsync, assigned, code, id, 90)
-		pcall(queue.RemoveAsync, queue, code)
-	end
-	print(string.format("[ECHOFALL] partie formée : %d groupe(s)", #codes))
 end
 
 local function pollMine()
@@ -88,7 +92,7 @@ local function pollMine()
 		end
 		if os.clock() - m.refreshed > 15 then
 			m.refreshed = os.clock()
-			pcall(queue.SetAsync, queue, code, { n = m.n(), t = m.t }, 60)
+			pcall(queue.SetAsync, queue, code, { n = m.n(), t = m.t, mode = m.mode }, 60)
 		end
 		local ok, id = pcall(assigned.GetAsync, assigned, code)
 		if ok and type(id) == "string" then

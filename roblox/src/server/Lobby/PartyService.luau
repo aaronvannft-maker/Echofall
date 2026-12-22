@@ -48,7 +48,7 @@ local function snapshot(g: Group)
 	for _, uid in g.members do
 		table.insert(members, { id = uid, name = nameOf(uid) })
 	end
-	return { code = g.code, leader = g.leader, members = members, max = Party.MAX, search = Matchmaker.since(g.code) }
+	return { code = g.code, leader = g.leader, members = members, max = Party.MAX, search = Matchmaker.since(g.code), mode = g.mode or "br" }
 end
 
 local function push(g: Group?)
@@ -189,7 +189,7 @@ local function play(p: Player): (boolean, string?)
 	end
 	if not Matchmaker.start(g.code, function()
 		return #g.members
-	end) then
+	end, g.mode) then
 		return false, "teleport"
 	end
 	toastGroup(g, "t_search")
@@ -207,7 +207,7 @@ local function launch(code: string, matchId: string)
 	toastGroup(g, "t_launch")
 	local ok = Teleport.toMatch(presentMembers(g), matchId, {
 		party = { code = g.code, leader = g.leader, members = table.clone(g.members) },
-		mode = "br",
+		mode = g.mode or "br",
 	})
 	launching[g] = nil
 	if not ok then
@@ -233,6 +233,18 @@ local function act(p: Player, action: any, arg: any): (boolean, any)
 			return false, "code"
 		end
 		return joinCode(p, code, true)
+	elseif action == "mode" then
+		-- le chef choisit Partie rapide ou Classé (pas pendant la recherche)
+		local g = R.of[p.UserId]
+		if not g or g.leader ~= p.UserId then
+			return false, "pas_chef"
+		end
+		if Matchmaker.since(g.code) then
+			return false, "recherche"
+		end
+		g.mode = if arg == "ranked" then "ranked" else "br"
+		push(g)
+		return true, nil
 	elseif action == "kick" then
 		local g = R.of[p.UserId]
 		local target = if type(arg) == "number" then arg else -1

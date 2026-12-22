@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local Lang = require(ReplicatedStorage.Shared.Lang)
 local Cases = require(ReplicatedStorage.Shared.Logic.Cases)
 local Profile = require(ReplicatedStorage.Shared.Logic.Profile)
+local Ranked = require(ReplicatedStorage.Shared.Logic.Ranked)
 local Style = require(script.Parent.Parent.Ui.Style)
 local Showcase = require(script.Parent.Parent.Ui.Showcase)
 local Catalog = require(script.Catalog)
@@ -68,7 +69,7 @@ function Locker.init()
 	local chip = Instance.new("Frame")
 	chip.BackgroundColor3 = Style.C.p3
 	chip.Position = UDim2.fromOffset(16, 16)
-	chip.Size = UDim2.fromOffset(300, 142)
+	chip.Size = UDim2.fromOffset(300, 168)
 	Style.corner(chip, 14)
 	Style.stroke(chip, Style.C.ink, 3)
 	chip.Parent = gui
@@ -89,10 +90,14 @@ function Locker.init()
 	fill.Size = UDim2.fromScale(0, 1)
 	Style.corner(fill, 4)
 	fill.Parent = bar
+	-- rang classé (palier, division, cote), couleur du palier
+	local rank = label(chip, "", 18, Color3.new(1, 1, 1))
+	rank.Position = UDim2.fromOffset(12, 46)
+	rank.Size = UDim2.fromOffset(276, 22)
 	local openBtn, openHolder = Style.button(chip, Lang.t("locker"), "primary", UDim2.fromOffset(276, 42), 20)
-	openHolder.Position = UDim2.fromOffset(12, 46)
+	openHolder.Position = UDim2.fromOffset(12, 72)
 	local passBtn, passHolder = Style.button(chip, Lang.t("bp_button"), "blue", UDim2.fromOffset(276, 42), 18)
-	passHolder.Position = UDim2.fromOffset(12, 94)
+	passHolder.Position = UDim2.fromOffset(12, 120)
 
 	-- ---------- fenêtre ----------
 	local win = Instance.new("Frame")
@@ -288,6 +293,10 @@ function Locker.init()
 			lvl.Text = Lang.t("level", info.level)
 			coins.Text = Lang.t("coins", sep(prof:coins()))
 			fill.Size = UDim2.fromScale(math.clamp(info.into / math.max(1, info.need), 0, 1), 1)
+			local r = prof.p.ranked
+			local t = Ranked.tierOf(r)
+			rank.Text = string.format("🏆 %s · %d ELO", Ranked.rankLabel(r), r.elo)
+			rank.TextColor3 = if t and t.color then Color3.fromHex(t.color) else Color3.new(1, 1, 1)
 		end
 		if pass then
 			pass.redraw()

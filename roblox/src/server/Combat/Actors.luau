@@ -31,6 +31,7 @@ export type Actor = {
 	dying: boolean?,
 	drop: string?,
 	cos: any?, -- cosmétiques portés (Cosmetic)
+	elo: number?, -- cote classée (joueur : son profil ; bot : tirée près des joueurs)
 	w: any, -- état des armes (cadence, rechargement, soin, chauffe)
 	brain: any?,
 }
