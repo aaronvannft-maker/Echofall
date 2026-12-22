@@ -82,7 +82,7 @@ function Fx.damage(at: Vector3, amt: number, head: boolean, shield: boolean)
 end
 
 -- explosion : boule qui gonfle, anneau au sol, lumière
-local BOOM_COLORS = { orage = Color3.fromHex("#ff8a3d"), onde = Color3.fromHex("#6fdcff"), brume = Color3.fromHex("#cfc2f2") }
+local BOOM_COLORS = { orage = Color3.fromHex("#ff8a3d"), onde = Color3.fromHex("#6fdcff"), brume = Color3.fromHex("#cfc2f2"), lava = Color3.fromHex("#ff6a1a") }
 function Fx.boom(kind: string, p: Vector3)
 	local c = BOOM_COLORS[kind] or BOOM_COLORS.orage
 	if kind == "brume" then

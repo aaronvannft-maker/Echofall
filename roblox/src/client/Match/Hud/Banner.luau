@@ -34,8 +34,20 @@ function Banner.build(gui: ScreenGui)
 	prompt.Visible = false
 end
 
+local flashUntil = 0
+
 function Banner.set(t: string?, s: string?)
+	if os.clock() < flashUntil then
+		return
+	end
 	title.Text = t or ""
+	sub.Text = s or ""
+end
+
+-- annonce qui prend le bandeau quelques secondes (événement de secteur…)
+function Banner.flash(t: string, s: string?, dur: number)
+	flashUntil = os.clock() + dur
+	title.Text = t
 	sub.Text = s or ""
 end
 

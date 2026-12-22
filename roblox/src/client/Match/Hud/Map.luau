@@ -23,6 +23,9 @@ local SQ3 = math.sqrt(3)
 local info = nil
 local mini, big
 local open = false
+local events = {}
+local dark = 0
+local EV = (require(ReplicatedStorage.Shared.Gen.config) :: any).SECTOR_EVENTS
 
 local function hexShape(parent: Instance, R: number, color: Color3, alpha: number): Frame
 	-- hexagone « pointe en haut » : trois rectangles √3R × R tournés de 0, 60 et 120°
@@ -113,6 +116,21 @@ local function makeView(parent: Instance, size: number, s: number, isBig: boolea
 	v.line = line
 	v.ship = dot(plane, Color3.fromHex("#ff7ae0"), 5)
 	v.ship.Visible = false
+	-- icônes des événements de secteur (réutilisées)
+	v.evIcons = {}
+	-- panne de courant : carte brouillée
+	local lost = Instance.new("Frame")
+	lost.Size = UDim2.fromScale(1, 1)
+	lost.BackgroundColor3 = Color3.fromRGB(8, 5, 22)
+	lost.BackgroundTransparency = 1
+	lost.ZIndex = 20
+	lost.Parent = win
+	local lostText = Style.text(lost, Lang.t("map_lost"), if isBig then 26 else 14, Color3.fromHex("#ffd36a"))
+	lostText.Size = UDim2.fromScale(1, 0.3)
+	lostText.Position = UDim2.fromScale(0, 0.55)
+	lostText.ZIndex = 21
+	lostText.Visible = false
+	v.lost, v.lostText = lost, lostText
 	-- joueur : flèche (triangle en texte) qui tourne avec la caméra
 	local me = Style.text(win, "▲", if isBig then 26 else 18, Color3.new(1, 1, 1))
 	me.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -257,6 +275,36 @@ local function update(v, t: number, me: Vector3?, yaw: number, marks)
 			l.TextColor3 = if warn then Color3.new(1, 1, 1) else Color3.fromRGB(235, 235, 245)
 		end
 	end
+	-- événements de secteur : secteur teinté d'orange et icône qui pulse
+	for _, ic in v.evIcons do
+		ic.Visible = false
+	end
+	for n, e in events do
+		local h = info.hexes[e.hex + 1]
+		if t > e.t1 or not h or (h.f >= 0 and t >= h.f) then
+			continue
+		end
+		local on = t >= e.t0
+		local hx = v.hexes[e.hex]
+		if hx and on then
+			setHex(hx, Color3.fromHex(h.c):Lerp(Color3.fromHex("#ff8a3a"), 0.5), 0.3)
+		end
+		local ic = v.evIcons[n]
+		if not ic then
+			ic = Style.text(v.plane, "", if v.big then 30 else 16)
+			ic.AnchorPoint = Vector2.new(0.5, 0.5)
+			ic.Size = UDim2.fromOffset(40, 40)
+			ic.ZIndex = 6
+			v.evIcons[n] = ic
+		end
+		ic.Text = EV[e.k] and EV[e.k].ico or "!"
+		ic.Position = UDim2.fromOffset(h.x * v.s, h.z * v.s + (if v.big then 30 else 0))
+		ic.TextTransparency = if on then 0.25 - 0.25 * math.sin(now * 6) else 0.2
+		ic.Visible = true
+	end
+	-- brouillage
+	v.lost.BackgroundTransparency = 1 - 0.55 * dark
+	v.lostText.Visible = dark > 0.45
 	-- vaisseau
 	local p = shipPath()
 	local flying = p and p.len and workspace:GetServerTimeNow() - p.start < p.len / Config.SHIP.speed
@@ -309,6 +357,14 @@ function Map.build(gui: ScreenGui)
 			ReplicatedStorage:GetAttributeChangedSignal("MapInfo"):Wait()
 		end
 	end)
+end
+
+function Map.setEvents(list)
+	events = list or {}
+end
+
+function Map.setDark(k: number)
+	dark = k
 end
 
 function Map.toggle(on: boolean?)

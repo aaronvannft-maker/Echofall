@@ -31,6 +31,8 @@ function Feed.kill(e)
 		text = Lang.t("feed_void", e.v)
 	elseif e.w == "storm" then
 		text = Lang.t("feed_storm", e.v)
+	elseif e.w == "lava" then
+		text = Lang.t("feed_lava", e.v)
 	elseif e.w == "fade" then
 		text = Lang.t("feed_fade", e.v)
 	elseif e.w == "disperse" then

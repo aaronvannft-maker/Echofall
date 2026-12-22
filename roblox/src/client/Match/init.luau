@@ -26,6 +26,7 @@ local Banner = require(script.Hud.Banner)
 local Timer = require(script.Hud.Timer)
 local Map = require(script.Hud.Map)
 local Vehicles = require(script.Vehicles)
+local SectorFx = require(script.SectorFx)
 local Controls = require(script.Controls)
 local Touch = require(script.Hud.Touch)
 local EndScreen = require(script.Hud.EndScreen)
@@ -178,6 +179,7 @@ function Match.init()
 		end
 		DropClient.init(player.PlayerGui:WaitForChild("MatchHud"))
 		Vehicles.init()
+		SectorFx.init()
 		wireCombat()
 	end)
 	local view = ""
@@ -202,6 +204,7 @@ function Match.init()
 		if ready then
 			DropClient.update()
 			Vehicles.update(dt, Map.isOpen())
+			SectorFx.update(dt)
 		end
 		local W = Config.WEAPONS[State.activeKey()]
 		local zoom = if Shooter.ads and W then W.zoom or 1.3 else 1
