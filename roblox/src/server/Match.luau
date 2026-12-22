@@ -18,6 +18,7 @@ local SectorEvents = require(script.Parent.SectorEvents)
 local Anomalies = require(script.Parent.Anomalies)
 local Contracts = require(script.Parent.Contracts)
 local EmoteRelay = require(script.Parent.Emotes)
+local LockerService = require(script.Parent.Lobby.LockerService)
 local Brain = require(script.Parent.Bots.Brain)
 local Config = require(Shared.Gen.config)
 local Scale = require(Shared.World.Scale)
@@ -156,7 +157,7 @@ local function award(a, seconds: number): any?
 		cases = #(r.newCases or {}),
 		level = r.after and r.after.level,
 		lines = r.lines,
-		ranked = if rk then { delta = rk.delta, elo = rk.after.elo, label = rk.after.label, promoted = rk.promoted, demoted = rk.demoted } else nil,
+		ranked = if rk then { delta = rk.delta, elo = rk.after.elo, label = rk.after.label, tier = rk.after.tier, promoted = rk.promoted, demoted = rk.demoted } else nil,
 	}
 end
 
@@ -329,6 +330,13 @@ end
 function Match.init()
 	Remotes.event("Result")
 	EmoteRelay.init()
+	-- cérémonie de promotion : équiper tout de suite le skin exclusif du rang (règles du casier)
+	Remotes.event("PromoEquip").OnServerEvent:Connect(function(p, id)
+		local prof = ProfileService.get(p)
+		if prof and type(id) == "number" and LockerService.handle(prof, "equip", "skin", id) then
+			task.spawn(ProfileService.save, p)
+		end
+	end)
 	Damage.onWin(Match.finish)
 	Remotes.event("Drop").OnServerEvent:Connect(function(p, what)
 		local a = Actors.ofPlayer(p)

@@ -31,6 +31,7 @@ local Anomaly = require(script.Hud.Anomaly)
 local Contract = require(script.Hud.Contract)
 local Emotes = require(script.Emotes)
 local EmoteWheel = require(script.Hud.EmoteWheel)
+local Promotion = require(script.Hud.Promotion)
 local Controls = require(script.Controls)
 local Touch = require(script.Hud.Touch)
 local EndScreen = require(script.Hud.EndScreen)
@@ -61,6 +62,7 @@ local function buildHud(): ScreenGui
 	Banner.build(gui)
 	Timer.build(gui)
 	Anomaly.build(gui)
+	Promotion.build(gui)
 	Contract.build(gui)
 	Map.build(gui)
 	Touch.build(gui)
@@ -183,6 +185,10 @@ local function wireCombat()
 			EndScreen.result(r)
 			if r.win then
 				Emotes.victory()
+			end
+			local rk = type(r.reward) == "table" and r.reward.ranked
+			if type(rk) == "table" and rk.promoted and (tonumber(rk.tier) or 0) > 0 then
+				task.delay(0.7, Promotion.show, tonumber(rk.tier))
 			end
 		end
 	end)
