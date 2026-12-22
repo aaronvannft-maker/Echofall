@@ -29,6 +29,8 @@ local Vehicles = require(script.Vehicles)
 local SectorFx = require(script.SectorFx)
 local Anomaly = require(script.Hud.Anomaly)
 local Contract = require(script.Hud.Contract)
+local Emotes = require(script.Emotes)
+local EmoteWheel = require(script.Hud.EmoteWheel)
 local Controls = require(script.Controls)
 local Touch = require(script.Hud.Touch)
 local EndScreen = require(script.Hud.EndScreen)
@@ -113,6 +115,19 @@ local function wireCombat()
 			Map.toggle()
 		end
 	end)
+	-- émotes : seulement en vie, au sol, hors véhicule et hors Écho (comme le web)
+	local function canEmote(): boolean
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		return alive() and DropClient.mode() == nil and not EchoClient.active() and not Vehicles.driving() and hum ~= nil and hum.FloorMaterial ~= Enum.Material.Air and ReplicatedStorage:GetAttribute("Phase") == "playing"
+	end
+	EmoteWheel.build(player.PlayerGui:WaitForChild("MatchHud") :: ScreenGui, function(k)
+		Emotes.play(k, canEmote())
+	end)
+	Controls.on("emote", function(down)
+		if down and not Map.isOpen() and (EmoteWheel.isOpen() or canEmote()) then
+			EmoteWheel.toggle()
+		end
+	end)
 	Net.event("Hit").OnClientEvent:Connect(function(h)
 		if type(h) == "table" then
 			Crosshair.hit(h.kill == true, h.head == true)
@@ -166,6 +181,9 @@ local function wireCombat()
 	Net.event("Result").OnClientEvent:Connect(function(r)
 		if type(r) == "table" then
 			EndScreen.result(r)
+			if r.win then
+				Emotes.victory()
+			end
 		end
 	end)
 	ready = true
@@ -184,6 +202,7 @@ function Match.init()
 		DropClient.init(player.PlayerGui:WaitForChild("MatchHud"))
 		Vehicles.init()
 		SectorFx.init()
+		Emotes.init()
 		wireCombat()
 	end)
 	local view = ""
@@ -191,14 +210,15 @@ function Match.init()
 		local mode = DropClient.mode()
 		local echo = EchoClient.active()
 		local driving = Vehicles.driving()
-		local fighting = ready and alive() and mode == nil and not echo and not driving and ReplicatedStorage:GetAttribute("Phase") ~= "ending"
+		local emoting = Emotes.active()
+		local fighting = ready and alive() and mode == nil and not echo and not driving and not emoting and ReplicatedStorage:GetAttribute("Phase") ~= "ending"
 		Shooter.enabled = fighting
 		Interact.enabled = fighting or driving ~= nil
 		if not fighting then
 			Shooter.ads = false
 		end
 		-- mode de caméra
-		local want = if dead then "spectate" elseif driving then "drive" elseif mode == "fall" or mode == "glide" or echo then "third" elseif mode == "ship" then "ship" else "first"
+		local want = if dead then "spectate" elseif emoting then "emote" elseif driving then "drive" elseif mode == "fall" or mode == "glide" or echo then "third" elseif mode == "ship" then "ship" else "first"
 		if want ~= view then
 			view = want
 			if want ~= "ship" and want ~= "spectate" then
@@ -214,6 +234,7 @@ function Match.init()
 		local zoom = if Shooter.ads and W then W.zoom or 1.3 else 1
 		Fx.shake *= math.exp(-dt * 6)
 		Camera.update(dt, zoom, Shooter.recoil, Fx.shake, view == "first")
+		Emotes.update()
 		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 		local moving = hum ~= nil and hum.MoveDirection.Magnitude > 0.1
 		Viewmodel.hide(not fighting)

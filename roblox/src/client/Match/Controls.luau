@@ -25,6 +25,7 @@ local KEYS: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.C] = "crouch",
 	[Enum.KeyCode.LeftControl] = "crouch",
 	[Enum.KeyCode.M] = "map",
+	[Enum.KeyCode.V] = "emote",
 }
 local MOUSE: { [Enum.UserInputType]: string } = {
 	[Enum.UserInputType.MouseButton1] = "fire",
@@ -42,6 +43,7 @@ local PAD: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.DPadUp] = "healBest",
 	[Enum.KeyCode.DPadDown] = "shieldBest",
 	[Enum.KeyCode.ButtonSelect] = "map",
+	[Enum.KeyCode.DPadLeft] = "emote",
 }
 
 function Controls.on(action: string, fn: (boolean) -> ())
