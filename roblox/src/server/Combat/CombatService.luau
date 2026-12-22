@@ -1,6 +1,6 @@
 --!nonstrict
 -- Point d'entrée du combat : relie les demandes des joueurs (canal « Act ») aux règles du serveur.
--- Act:FireServer(action, ...) avec action = fire | reload | switch | take | open | use | cancel | throw
+-- Act:FireServer(action, ...) avec action = fire | reload | switch | take | open | use | cancel | throw | drop
 local Actors = require(script.Parent.Actors)
 local Weapons = require(script.Parent.Weapons)
 local Items = require(script.Parent.Items)
@@ -59,6 +59,11 @@ local handlers = {
 	end,
 	throw = function(a, key, dir)
 		Items.throw(a, key, dir)
+	end,
+	drop = function(a, kind, arg)
+		if type(kind) == "string" then
+			Items.drop(a, kind, arg)
+		end
 	end,
 }
 

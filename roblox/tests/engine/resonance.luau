@@ -51,6 +51,18 @@ local ok, err = pcall(function()
 	out.secondPulse = Resonance.pulse(me) == nil
 	task.wait(1.6)
 	out.passive = me.res
+	-- lâcher depuis l'écran d'inventaire : l'arme tombe au sol devant soi, on revient aux poings
+	local Items = require(Server.Combat.Items)
+	local Inventory = require(Shared.Logic.Inventory)
+	Inventory.take(me.inv, { k = "w", key = "strate", rar = 2, n = 1 })
+	local LootService = require(Server.Combat.LootService)
+	local n0 = LootService.count()
+	Items.drop(me, "w", 1)
+	out.dropSlot = me.inv.slots[1] == false
+	out.dropActive = me.inv.active
+	out.dropLoot = LootService.count() - n0
+	Items.drop(me, "w", 1)
+	out.dropTwice = LootService.count() - n0
 end)
 out.ok = ok
 out.err = if ok then nil else tostring(err)

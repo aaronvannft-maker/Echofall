@@ -29,6 +29,8 @@ local KEYS: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.LeftShift] = "sprint",
 	[Enum.KeyCode.F] = "grapple",
 	[Enum.KeyCode.Q] = "pulse",
+	[Enum.KeyCode.Tab] = "inventory",
+	[Enum.KeyCode.Y] = "inspect",
 }
 local MOUSE: { [Enum.UserInputType]: string } = {
 	[Enum.UserInputType.MouseButton1] = "fire",
@@ -50,8 +52,8 @@ local PAD: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.ButtonL1] = "grapple",
 	[Enum.KeyCode.ButtonL3] = "sprint",
 	[Enum.KeyCode.ButtonR3] = "pulse",
-	[Enum.KeyCode.DPadLeft] = "ping",
-	[Enum.KeyCode.DPadRight] = "emote",
+	[Enum.KeyCode.DPadLeft] = "padPing", -- appui court : ping ; appui long : roue des émotes
+	[Enum.KeyCode.DPadRight] = "inventory",
 }
 
 function Controls.on(action: string, fn: (boolean) -> ())

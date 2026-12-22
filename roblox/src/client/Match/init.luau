@@ -34,6 +34,7 @@ local Movement = require(script.Movement)
 local Grapple = require(script.Grapple)
 local Resonance = require(script.Resonance)
 local Ping = require(script.Ping)
+local InventoryScreen = require(script.Hud.Inventory)
 local Contract = require(script.Hud.Contract)
 local Emotes = require(script.Emotes)
 local EmoteWheel = require(script.Hud.EmoteWheel)
@@ -122,8 +123,21 @@ local function wireCombat()
 	end)
 	State.changed:Connect(onInventory)
 	Controls.on("map", function(down)
-		if down then
+		if down and not InventoryScreen.isOpen() then
 			Map.toggle()
+		end
+	end)
+	InventoryScreen.build(player.PlayerGui:WaitForChild("MatchHud") :: ScreenGui, Shooter.use, function(kind, arg)
+		Net.act("drop", kind, arg)
+	end)
+	Controls.on("inventory", function(down)
+		if down and not Map.isOpen() and not EmoteWheel.isOpen() and (InventoryScreen.isOpen() or alive()) then
+			InventoryScreen.toggle()
+		end
+	end)
+	Controls.on("inspect", function(down)
+		if down and acting then
+			Viewmodel.inspect()
 		end
 	end)
 	-- émotes : seulement en vie, au sol, hors véhicule et hors Écho (comme le web)
@@ -135,8 +149,27 @@ local function wireCombat()
 		Emotes.play(k, canEmote())
 	end)
 	Controls.on("emote", function(down)
-		if down and not Map.isOpen() and (EmoteWheel.isOpen() or canEmote()) then
+		if down and not Map.isOpen() and not InventoryScreen.isOpen() and (EmoteWheel.isOpen() or canEmote()) then
 			EmoteWheel.toggle()
+		end
+	end)
+	-- manette, croix gauche : appui court = ping, appui long (0,35 s) = roue des émotes
+	local padAt, padLong = 0, false
+	Controls.on("padPing", function(down)
+		if down then
+			local at = os.clock()
+			padAt, padLong = at, false
+			task.delay(0.35, function()
+				if padAt == at and Controls.held("padPing") then
+					padLong = true
+					Controls.press("emote", true)
+					Controls.press("emote", false)
+				end
+			end)
+		elseif not padLong then
+			padAt = 0
+			Controls.press("ping", true)
+			Controls.press("ping", false)
 		end
 	end)
 	Net.event("Hit").OnClientEvent:Connect(function(h)
@@ -173,6 +206,7 @@ local function wireCombat()
 			Feed.toast(Lang.t("echo_start"), Color3.fromHex("#c06cff"))
 		elseif e.me and not dead then
 			dead = true
+			InventoryScreen.toggle(false)
 			if ReplicatedStorage:GetAttribute("Mode") == "arena" then
 				EndScreen.eliminated(nil, nil, Lang.t("ar_back"))
 			else
@@ -220,6 +254,7 @@ function Match.init()
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false) -- [TAB] ouvre l'inventaire
 	end)
 	buildHud()
 	task.spawn(function()

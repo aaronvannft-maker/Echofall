@@ -170,6 +170,35 @@ function Inventory.finishReload(inv: Inv)
 	inv.ammo[W.ammo] -= can * per
 end
 
+-- Lâcher depuis l'écran d'inventaire, comme le web (renderInv, data-drop) : kind "w" = l'arme de
+-- l'emplacement i (son chargeur retourne aux munitions), "a" = un paquet de munitions key, "i" = un objet key.
+-- Rend ce qui tombe au sol, nil si rien à lâcher.
+function Inventory.drop(inv: Inv, kind: string, arg: any): Item?
+	if kind == "w" and (arg == 1 or arg == 2) then
+		local s = inv.slots[arg]
+		if not s then
+			return nil
+		end
+		local W = Config.WEAPONS[s.key]
+		if W.ammo and s.mag > 0 then
+			inv.ammo[W.ammo] = math.min(Config.AMMO[W.ammo].max, inv.ammo[W.ammo] + s.mag * (W.ammoPer or 1))
+		end
+		inv.slots[arg] = false
+		if inv.active == arg then
+			inv.active = if inv.slots[3 - arg] then 3 - arg else Inventory.FISTS
+		end
+		return { k = "w", key = s.key, rar = s.rar, n = 1 }
+	elseif kind == "a" and type(arg) == "string" and Config.AMMO[arg] and (inv.ammo[arg] or 0) > 0 then
+		local n = math.min(inv.ammo[arg], Config.AMMO[arg].pack)
+		inv.ammo[arg] -= n
+		return { k = "a", key = arg, rar = 0, n = n }
+	elseif kind == "i" and type(arg) == "string" and Config.ITEMS[arg] and (inv.items[arg] or 0) > 0 then
+		inv.items[arg] -= 1
+		return { k = "i", key = arg, rar = 1, n = 1 }
+	end
+	return nil
+end
+
 -- Tout ce que l'on porte, à lâcher au sol à la mort (armes avec leur chargeur rendu en munitions)
 function Inventory.all(inv: Inv): { Item }
 	local out: { Item } = {}

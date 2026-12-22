@@ -90,6 +90,30 @@ return function(T)
 	local all = Inventory.all(inv)
 	T.ok(#all >= 5, "armes, munitions, objets et plaque lâchés")
 
+	-- lâcher depuis l'écran d'inventaire
+	local d = Inventory.new()
+	Inventory.take(d, { k = "w", key = "strate", rar = 1, n = 1 })
+	Inventory.take(d, { k = "w", key = "vigie", rar = 0, n = 1 })
+	Inventory.switch(d, 1)
+	local s1 = d.slots[1] :: any
+	s1.mag = 10
+	local ammoKey = Config.WEAPONS.strate.ammo
+	local before = d.ammo[ammoKey]
+	local w = Inventory.drop(d, "w", 1) :: any
+	T.eq({ w.k, w.key, w.rar }, { "w", "strate", 1 }, "l'arme tombe avec sa rareté")
+	T.eq(d.ammo[ammoKey], before + 10, "le chargeur retourne aux munitions")
+	T.eq(d.active, 2, "on passe à l'autre arme")
+	T.eq(Inventory.drop(d, "w", 1), nil, "emplacement vide : rien")
+	Inventory.drop(d, "w", 2)
+	T.eq(d.active, Inventory.FISTS, "plus d'arme : les poings")
+	d.ammo[ammoKey] = Config.AMMO[ammoKey].pack + 3
+	local am = Inventory.drop(d, "a", ammoKey) :: any
+	T.eq({ am.n, d.ammo[ammoKey] }, { Config.AMMO[ammoKey].pack, 3 }, "un paquet de munitions")
+	d.items.pansement = 2
+	local it = Inventory.drop(d, "i", "pansement") :: any
+	T.eq({ it.key, d.items.pansement }, { "pansement", 1 }, "un objet à la fois")
+	T.eq(Inventory.drop(d, "i", "inconnu"), nil, "objet inconnu refusé")
+
 	-- dégâts
 	T.eq(Combat.bullet("strate", 0, 10, false), 19, "fusil d'assaut commun à courte portée")
 	T.eq(Combat.bullet("strate", 3, 10, true), 19 * 1.4 * 1.8, "légendaire, tête", 1e-6)

@@ -182,6 +182,7 @@ local function use(key: string?)
 	Sfx.play("healing")
 	Net.act("use", k)
 end
+Shooter.use = use
 
 local function throw(key: string)
 	if (State.inv.items[key] or 0) <= 0 then

@@ -38,6 +38,25 @@ function Items.take(a, id: number)
 	end
 end
 
+-- lâcher depuis l'écran d'inventaire : l'objet tombe devant soi
+function Items.drop(a, kind: string, arg: any)
+	if not a.root or a.drop ~= nil or a.veh ~= nil then
+		return
+	end
+	local before = Inventory.weapon(a.inv)
+	local it = Inventory.drop(a.inv, kind, arg)
+	if not it then
+		return
+	end
+	local p = (a.root.Position + a.root.CFrame.LookVector * 1.2 * S) / S
+	LootService.around({ it }, p.X, p.Y - 1, p.Z, true)
+	if Inventory.weapon(a.inv) ~= before then
+		Weapons.interrupt(a)
+		Actors.equip(a)
+	end
+	Actors.sync(a)
+end
+
 function Items.open(a, id: number, gold: boolean?)
 	LootService.open(a, id, gold)
 end
