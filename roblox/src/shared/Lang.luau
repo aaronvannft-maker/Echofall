@@ -101,7 +101,7 @@ local EN: { [string]: string } = {
 	["err_?"] = "Can't do that.",
 }
 
-for _, pack in { require("./LangMatch"), require("./LangLocker"), require("./LangSettings"), require("./LangLobby") } do
+for _, pack in { require("./LangMatch"), require("./LangLocker"), require("./LangSettings"), require("./LangLobby"), require("./LangHelp") } do
 	for k, v in pack.FR do
 		FR[k] = v
 	end
@@ -117,6 +117,8 @@ local function pick(): { [string]: string }
 	return if string.sub(id, 1, 2) == "fr" then FR else EN
 end
 local current = pick()
+-- langue choisie : "fr" ou "en"
+Lang.lang = if current == FR then "fr" else "en"
 
 -- texte d'une clé, avec ses arguments ; une clé inconnue s'affiche telle quelle
 function Lang.t(key: string, ...: any): string

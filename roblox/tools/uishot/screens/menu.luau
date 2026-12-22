@@ -60,6 +60,10 @@ local mods = {
 	cfg = "Lobby/Menu/Salon",
 	locker = "Lobby/Menu/Casier",
 	shop = "Lobby/Menu/Boutique",
+	howto = "Lobby/Menu/Aide",
+	arsenal = "Lobby/Menu/Arsenal",
+	profile = "Lobby/Menu/Profil",
+	account = "Lobby/Menu/Compte",
 }
 local scr = Shim.client(mods[which]).build(ctx, root)
 scr.frame.Visible = true

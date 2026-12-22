@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Ranked = require(ReplicatedStorage.Shared.Logic.Ranked) :: any
 local RankedData = require(ReplicatedStorage.Shared.Data.Ranked) :: any
+local Lang = require(ReplicatedStorage.Shared.Lang)
 local Blocky = require(script.Parent.Blocky)
 
 local RankCard = {}
@@ -12,7 +13,7 @@ local ICO = { [0] = "◇", [1] = "⛉", [2] = "⛊", [3] = "◆", [4] = "✦" }
 export type Card = { frame: Frame, set: (any) -> () }
 
 function RankCard.new(parent: Instance, small: boolean?, order: number?): Card
-	local h = if small then 58 else 82
+	local h = if small then 58 else 112
 	local f = Instance.new("Frame")
 	f.Name = "Rang"
 	f.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -39,8 +40,26 @@ function RankCard.new(parent: Instance, small: boolean?, order: number?): Card
 	col.Position = UDim2.fromOffset(x0, 8)
 	local l = Blocky.list(col, 2)
 	l.VerticalAlignment = Enum.VerticalAlignment.Center
-	Blocky.text(col, { text = "Ton rang", px = 11, color = Blocky.C.muted, xa = Enum.TextXAlignment.Left, size = UDim2.new(1, 0, 0, 13), order = 1 })
-	local name = Blocky.text(col, { text = "", px = if small then 17 else 21, kind = "display", stroke = 3, shadow = 2, xa = Enum.TextXAlignment.Left, rich = true, size = UDim2.new(1, 0, 0, if small then 20 else 25), order = 2 })
+	l.Padding = UDim.new(0, 3)
+	Blocky.text(col, { text = Lang.t("rk_your"), px = 11, color = Blocky.C.muted, xa = Enum.TextXAlignment.Left, size = UDim2.new(1, 0, 0, 13), order = 1 })
+	-- rang (couleur du rang, contour) et pastille de la cote (.rk-elo)
+	local head = Blocky.box(col, UDim2.new(1, 0, 0, if small then 20 else 25), 2, "Tete")
+	Blocky.list(head, 8, true).VerticalAlignment = Enum.VerticalAlignment.Center
+	local name = Blocky.text(head, { text = "", px = if small then 17 else 21, kind = "display", stroke = 3, shadow = 2, xa = Enum.TextXAlignment.Left, size = UDim2.fromScale(0, 1), auto = Enum.AutomaticSize.X, order = 1 })
+	local pill = Instance.new("Frame")
+	pill.Name = "Cote"
+	pill.BackgroundColor3 = Color3.new(0, 0, 0)
+	pill.BackgroundTransparency = 0.65
+	pill.Size = UDim2.fromOffset(0, if small then 18 else 22)
+	pill.AutomaticSize = Enum.AutomaticSize.X
+	pill.LayoutOrder = 2
+	Blocky.corner(pill, 11)
+	local pillEdge = Blocky.border(pill, 2, Color3.new(1, 1, 1), 1)
+	local pp = Instance.new("UIPadding")
+	pp.PaddingLeft, pp.PaddingRight = UDim.new(0, if small then 6 else 8), UDim.new(0, if small then 6 else 8)
+	pp.Parent = pill
+	local eloText = Blocky.text(pill, { text = "", px = if small then 11 else 12, size = UDim2.fromScale(0, 1), auto = Enum.AutomaticSize.X })
+	pill.Parent = head
 	local bar = Instance.new("Frame")
 	bar.Name = "Barre"
 	bar.BorderSizePixel = 0
@@ -59,6 +78,11 @@ function RankCard.new(parent: Instance, small: boolean?, order: number?): Card
 	fg.Parent = fill
 	fill.Parent = bar
 	local info = Blocky.text(col, { text = "", px = 11, color = Blocky.C.muted, xa = Enum.TextXAlignment.Left, size = UDim2.new(1, 0, 0, 13), order = 4 })
+	local season = if small then nil else Blocky.text(col, { text = "", px = 11, color = Blocky.C.muted, xa = Enum.TextXAlignment.Left, size = UDim2.new(1, 0, 0, 15), order = 5 })
+	if season then
+		season.TextTransparency = 0.3
+		season.TextYAlignment = Enum.TextYAlignment.Bottom
+	end
 	f.Parent = parent
 
 	local function set(r: any)
@@ -71,18 +95,24 @@ function RankCard.new(parent: Instance, small: boolean?, order: number?): Card
 		icoText.Text = ICO[t.id] or "◇"
 		Blocky.setColor(icoText, tc)
 		local label = Ranked.rankLabel(r)
-		local rich = string.format('%s <font size="%d" color="#ffffff">%d ELO</font>', label, Blocky.ts(if small then 12 else 14), r.elo)
-		name.Text = (string.gsub(rich, "<[^>]+>", ""))
-		Blocky.face(name).Text = rich
+		name.Text = label
+		Blocky.face(name).Text = label
 		Blocky.setColor(name, tc)
+		eloText.Text = string.format("%d ELO", r.elo)
+		pillEdge.Color = tc
+		pillEdge.Transparency = 0
 		local pr = Ranked.tierProgress(r)
 		fill.Size = UDim2.fromScale(pr.k, 1)
 		fg.Color = ColorSequence.new(tg, tc)
 		if t.id == 4 then
-			info.Text = string.format("Rang maximum · record %d", r.peak or r.elo)
+			info.Text = Lang.t("rk_max", r.peak or r.elo)
 		else
 			local nxt = RankedData.TIERS[t.id + 2]
-			info.Text = string.format("encore %d ELO avant %s", pr.left, if nxt then nxt.name else "")
+			info.Text = Lang.t("rk_left", pr.left, if nxt then nxt.name else "")
+		end
+		if season then
+			local sn = Ranked.seasonNow()
+			season.Text = Lang.t("rk_season", sn.n, sn.daysLeft)
 		end
 	end
 	return { frame = f, set = set }

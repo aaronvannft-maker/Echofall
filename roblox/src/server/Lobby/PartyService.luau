@@ -428,6 +428,11 @@ function PartyService.groupOf(uid: number): Group?
 end
 
 -- appelé à chaque changement d'un groupe (membres, prêt, réglages)
+-- renvoie le groupe d'un joueur à ses membres (titre ou niveau changé dans le profil)
+function PartyService.refresh(uid: number)
+	push(PartyService.groupOf(uid))
+end
+
 function PartyService.onChange(fn: (Group?) -> ())
 	changed = fn
 end

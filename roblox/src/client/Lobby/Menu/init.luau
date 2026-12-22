@@ -14,6 +14,10 @@ local Join = require(script.Join)
 local Salon = require(script.Salon)
 local Casier = require(script.Casier)
 local Boutique = require(script.Boutique)
+local Aide = require(script.Aide)
+local Arsenal = require(script.Arsenal)
+local Profil = require(script.Profil)
+local Compte = require(script.Compte)
 local Tags = require(script.Tags)
 local Vitrine = require(script.Vitrine)
 local Sfx = require(script.Parent.Parent.Sfx) :: any
@@ -108,6 +112,8 @@ function Menu.init(openScreen: (string) -> boolean)
 
 	-- écrans de vitrine (le héros à droite) : casier et boutique
 	local VITRINE = { locker = true, shop = true }
+	-- écrans ouverts depuis un autre (Retour ramène à celui d'avant)
+	local SUB = { locker = true, shop = true, howto = true, arsenal = true, profile = true, account = true }
 	local previous = "main"
 
 	local function camFor(name: string)
@@ -121,7 +127,7 @@ function Menu.init(openScreen: (string) -> boolean)
 			if old and old.hidden then
 				old.hidden()
 			end
-			if not VITRINE[current] then
+			if not SUB[current] then
 				previous = current
 			end
 		end
@@ -168,10 +174,12 @@ function Menu.init(openScreen: (string) -> boolean)
 				Sfx.play("ui")
 			end,
 			open = function(key: string)
-				if key == "locker" or key == "knife" then
-					go("locker", if key == "knife" then "knife" else nil)
-				elseif key == "shop" or key == "cases" then
-					go("shop", if key == "cases" then "cases" else nil)
+				if key == "knife" then
+					go("locker", "knife")
+				elseif key == "cases" then
+					go("shop", "cases")
+				elseif screens[key] then
+					go(key)
 				elseif not openScreen(key) then
 					toast(Lang.t("lb_soon"))
 				end
@@ -183,6 +191,10 @@ function Menu.init(openScreen: (string) -> boolean)
 			salon = Salon.build(ctx, r),
 			locker = Casier.build(ctx, r),
 			shop = Boutique.build(ctx, r),
+			howto = Aide.build(ctx, r),
+			arsenal = Arsenal.build(ctx, r),
+			profile = Profil.build(ctx, r),
+			account = Compte.build(ctx, r),
 		}
 		go(current)
 	end

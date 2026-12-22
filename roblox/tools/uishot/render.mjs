@@ -72,6 +72,8 @@ function layoutAll(data, assets) {
         if (tr) st += `opacity:${1 - +tr[1]};`;
         return `<span style="${st}">`;
       }).replace(/<\/font>/g, '</span>')
+      .replace(/<mark([^>]*)>/g, (_, a) => { const col = /color="([^"]+)"/.exec(a); return `<span style="background:${col ? col[1] : '#ff0'};border-radius:5px;">`; })
+      .replace(/<\/mark>/g, '</span>')
       .replace(/<stroke([^>]*)>/g, (_, a) => { const col = /color="([^"]+)"/.exec(a), th = /thickness="([^"]+)"/.exec(a); return `<span style="-webkit-text-stroke:${(th ? +th[1] : 1) * 2}px ${col ? col[1] : '#000'};paint-order:stroke fill">`; })
       .replace(/<\/stroke>/g, '</span>')
       .replace(/<(\/?)(b|i|u|s)>/g, '<$1$2>')
@@ -157,6 +159,13 @@ function layoutAll(data, assets) {
           k._x = x; k._y = y; x += k._fw + gap; lineH = Math.max(lineH, k._fh); lines[lines.length - 1].push(k);
         }
         let maxW = 0;
+        // ItemLineAlignment Stretch : chaque élément prend la hauteur de sa ligne
+        if (list.ila === 'Stretch') {
+          for (const line of lines) {
+            const lh = line.reduce((m, k) => Math.max(m, k._fh), 0);
+            for (const k of line) if (k._fh < lh) { const sc = k._fh / k._h || 1; k._h = lh / sc; k._fh = lh; placeKids(k); }
+          }
+        }
         for (const line of lines) {
           const lw = line.reduce((s, k) => s + k._fw, 0) + gap * Math.max(0, line.length - 1);
           maxW = Math.max(maxW, lw);
@@ -165,6 +174,16 @@ function layoutAll(data, assets) {
         }
         n._listExtent = [maxW, y + lineH];
       } else {
+        // UIFlexItem Fill / Grow : les éléments flexibles se partagent la place libre de l'axe principal
+        const flex = sorted.filter((k) => { const f = mod(k, 'UIFlexItem'); return f && (f.mode === 'Fill' || f.mode === 'Grow'); });
+        if (flex.length) {
+          const used = sorted.reduce((s, k) => s + (vert ? k._fh : k._fw), 0) + gap * Math.max(0, sorted.length - 1);
+          const free = (vert ? ch : cw) - used;
+          if (free > 0) for (const k of flex) {
+            if (vert) { k._h += free / flex.length; k._fh = k._h * scaleOf(k); } else { k._w += free / flex.length; k._fw = k._w * scaleOf(k); }
+            placeKids(k);
+          }
+        }
         const total = sorted.reduce((s, k) => s + (vert ? k._fh : k._fw), 0) + gap * Math.max(0, sorted.length - 1);
         const cross = sorted.reduce((m, k) => Math.max(m, vert ? k._fw : k._fh), 0);
         const avail = vert ? ch : cw;
@@ -245,7 +264,11 @@ function layoutAll(data, assets) {
     }
     const strokes = (n.mods || []).filter((m) => m.c === 'UIStroke' && m.on !== false);
     const border = strokes.find((m) => m.mode === 'Border' || (!isText && m.mode !== 'Border'));
-    if (border && (bgVisible || !isText || border.mode === 'Border')) el.style.boxShadow = `0 0 0 ${border.th}px ${rgba(border.col, border.tr)}`;
+    // bord du cadre : dehors par défaut, dedans (comme un border CSS) avec BorderStrokePosition Inner
+    if (border && (bgVisible || !isText || border.mode === 'Border')) {
+      const inner = border.mode === 'Border' && border.pos === 'Inner';
+      el.style.boxShadow = `${inner ? 'inset ' : ''}0 0 0 ${border.th}px ${rgba(border.col, border.tr)}`;
+    }
     if (n.clip) el.style.overflow = 'hidden';
     if (n.c === 'ScrollingFrame') el.style.overflow = 'hidden';
     parentEl.appendChild(el);

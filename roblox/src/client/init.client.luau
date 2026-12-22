@@ -31,9 +31,6 @@ else
 	Locker.init()
 	-- boutons des menus vers les écrans du jeu ; faux : écran pas encore disponible
 	local screens: { [string]: () -> () } = {
-		profile = function()
-			Locker.openPass()
-		end,
 		settings = function()
 			SettingsScreen.toggle(true)
 		end,

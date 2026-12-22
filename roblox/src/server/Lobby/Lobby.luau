@@ -115,6 +115,8 @@ function Lobby.init()
 	-- nouveau héros équipé dans le casier : le personnage est rhabillé sur place
 	LockerService.init(function(p: Player)
 		spawn(p)
+	end, function(p: Player)
+		PartyService.refresh(p.UserId)
 	end)
 	Players.PlayerAdded:Connect(spawn)
 	Players.PlayerRemoving:Connect(later)

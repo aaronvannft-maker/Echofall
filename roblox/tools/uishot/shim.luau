@@ -507,7 +507,7 @@ local function mod(inst)
 	if c == "UICorner" then
 		return { c = c, r = udim(inst.CornerRadius) }
 	elseif c == "UIStroke" then
-		return { c = c, col = hex(inst.Color), th = inst.Thickness, tr = inst.Transparency, mode = enum(inst.ApplyStrokeMode), on = inst.Enabled }
+		return { c = c, col = hex(inst.Color), th = inst.Thickness, tr = inst.Transparency, mode = enum(inst.ApplyStrokeMode), on = inst.Enabled, pos = enum(inst.BorderStrokePosition) }
 	elseif c == "UIGradient" then
 		local cols, trs = {}, {}
 		for _, k in inst.Color.Keypoints do
@@ -528,6 +528,7 @@ local function mod(inst)
 			wraps = inst.Wraps,
 			hflex = enum(inst.HorizontalFlex),
 			vflex = enum(inst.VerticalFlex),
+			ila = enum(inst.ItemLineAlignment),
 		}
 	elseif c == "UIGridLayout" then
 		return {

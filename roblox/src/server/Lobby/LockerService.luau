@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Cases = require(ReplicatedStorage.Shared.Logic.Cases)
 local BattlePass = require(ReplicatedStorage.Shared.Logic.BattlePass)
 local Gear = require(ReplicatedStorage.Shared.Data.Gear)
+local ProgressData = require(ReplicatedStorage.Shared.Data.ProgressData) :: any
 local Remotes = require(script.Parent.Parent.Remotes)
 local ProfileService = require(script.Parent.Parent.ProfileService)
 
@@ -103,6 +104,20 @@ function ACTIONS.equip(prof, kind, id, weapon)
 	return true
 end
 
+-- titre affiché sous le pseudo (profil du web : « Titre affiché »)
+function ACTIONS.title(prof, id)
+	for _, t in ProgressData.TITLES do
+		if t.id == id then
+			if not prof:titleUnlocked(t) then
+				return false, "Titre verrouillé."
+			end
+			prof.p.title = id
+			return true
+		end
+	end
+	return false, "?"
+end
+
 -- applique une action du casier au profil : rend ok, erreur éventuelle, résultat
 function LockerService.handle(prof, action: string, ...): (boolean, string?, any?)
 	local handler = ACTIONS[action]
@@ -112,8 +127,9 @@ function LockerService.handle(prof, action: string, ...): (boolean, string?, any
 	return handler(prof, ...)
 end
 
--- onSkin : appelé quand un joueur change de héros (pour l'habiller tout de suite)
-function LockerService.init(onSkin: ((Player) -> ())?)
+-- onSkin : appelé quand un joueur change de héros (pour l'habiller tout de suite) ;
+-- onTitle : quand il change de titre affiché (pour le montrer à son groupe)
+function LockerService.init(onSkin: ((Player) -> ())?, onTitle: ((Player) -> ())?)
 	local fn = Remotes.func("Locker")
 	local toast = Remotes.event("Toast")
 	fn.OnServerInvoke = function(p: Player, action, ...)
@@ -133,6 +149,9 @@ function LockerService.init(onSkin: ((Player) -> ())?)
 		local kind = select(1, ...)
 		if ok and action == "equip" and (kind == "skin" or kind == "knife") and onSkin then
 			task.spawn(onSkin, p)
+		end
+		if ok and action == "title" and onTitle then
+			task.spawn(onTitle, p)
 		end
 		-- couteau « Légende » : annoncé à tout le salon (la révélation est retardée par la cinématique)
 		if ok and action == "open" and result and result.legend then
