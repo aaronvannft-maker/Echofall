@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Cases = require(ReplicatedStorage.Shared.Logic.Cases)
 local BattlePass = require(ReplicatedStorage.Shared.Logic.BattlePass)
+local Gear = require(ReplicatedStorage.Shared.Data.Gear)
 local Remotes = require(script.Parent.Parent.Remotes)
 local ProfileService = require(script.Parent.Parent.ProfileService)
 
@@ -90,8 +91,12 @@ function ACTIONS.equip(prof, kind, id, weapon)
 		prof:equipWs(weapon, id)
 	elseif kind == "knife" then
 		prof:equipKnife(id)
-	elseif kind == "glider" then
-		prof.p.equip.glider = id
+	elseif kind == "glider" or kind == "gloves" then
+		local d = (if kind == "glider" then Gear.GLIDERS else Gear.GLOVES)[id + 1]
+		if not d or not prof:gearUnlocked(d) then
+			return false, "?"
+		end
+		prof.p.equip[kind] = id
 	else
 		return false, "?"
 	end

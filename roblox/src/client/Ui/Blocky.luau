@@ -253,6 +253,11 @@ end
 function Blocky.face(t: TextLabel): TextLabel
 	return (t:FindFirstChild("Face") :: TextLabel?) or t
 end
+-- ◆ des Éclats en cyan (.coin du web), pour un texte riche
+function Blocky.gem(s: string): string
+	return (string.gsub(s, "◆", '<font color="#7ff6ff">◆</font>'))
+end
+
 function Blocky.setColor(t: TextLabel, c: Color3)
 	Blocky.face(t).TextColor3 = c
 end

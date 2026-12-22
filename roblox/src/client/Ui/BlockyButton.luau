@@ -56,6 +56,9 @@ export type Opts = {
 	name: string?,
 	xa: Enum.TextXAlignment?,
 	wrap: boolean?,
+	gem: boolean?, -- ◆ des Éclats en cyan dans le texte
+	-- désactivé : opacité en plus du filtre gris (.lk-side .btn:disabled { opacity: .55 }), sur ce fond
+	fade: { alpha: number, over: Color3 }?,
 	onClick: (() -> ())?,
 }
 export type Handle = {
@@ -162,6 +165,7 @@ function Button.new(parent: Instance, o: Opts): Handle
 			strokeAlpha = 0.9,
 			xa = o.xa or Enum.TextXAlignment.Center,
 			wrap = o.wrap,
+			rich = o.gem,
 		}
 	end
 	if o.title then
@@ -204,14 +208,26 @@ function Button.new(parent: Instance, o: Opts): Handle
 	-- état : survol (bord blanc), appui (la face descend sur sa tranche), désactivé (grisé)
 	local enabled = true
 	local hovered, pressed = false, false
+	-- bouton désactivé : filter: grayscale(.6) brightness(.8), puis l'opacité éventuelle sur son fond
+	local function off(c: Color3): Color3
+		if enabled then
+			return c
+		end
+		local l = 0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B
+		local g = c:Lerp(Color3.new(l, l, l), 0.6)
+		g = Color3.new(g.R * 0.8, g.G * 0.8, g.B * 0.8)
+		return if o.fade then o.fade.over:Lerp(g, o.fade.alpha) else g
+	end
 	local function paint()
 		edge.Transparency = if bw <= 0 then 1 elseif hovered and enabled then 0 else 1 - variant.edge
 		edge.Color = variant.ec or WHITE
 		-- appui : la face descend sur sa tranche, dont il ne reste qu'un pixel visible
 		face.Position = UDim2.fromOffset(0, if pressed and enabled then slabH - 1 else 0)
-		local dim = if enabled then 1 else 0.7
-		grad.Color = ColorSequence.new(variant.bt:Lerp(Color3.new(0.5, 0.5, 0.5), 1 - dim), variant.bb:Lerp(Color3.new(0.4, 0.4, 0.4), 1 - dim))
-		slab.BackgroundColor3 = variant.bd
+		grad.Color = ColorSequence.new(off(variant.bt), off(variant.bb))
+		slab.BackgroundColor3 = off(variant.bd)
+		for _, l in labels do
+			Blocky.setColor(l, off(variant.fg))
+		end
 	end
 	paint()
 	face.MouseEnter:Connect(function()
@@ -273,7 +289,12 @@ function Button.new(parent: Instance, o: Opts): Handle
 		label = main,
 		setText = function(s: string)
 			if main then
-				main.Text = if o.title or m.upper ~= false then Blocky.upper(s) else s
+				local t = if o.title or m.upper ~= false then Blocky.upper(s) else s
+				main.Text = t
+				if o.gem then
+					-- texte riche sur la face seulement, l'ombre reste unie
+					Blocky.face(main).Text = Blocky.gem(t)
+				end
 			end
 		end,
 		setVariant = function(name: string)

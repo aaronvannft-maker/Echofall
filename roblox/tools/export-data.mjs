@@ -73,6 +73,30 @@ const ranked = await import(join(root, 'src/ranked.js'));
 const world = await import(join(root, 'src/world.js'));
 const vehicles = await import(join(root, 'src/vehicles.js'));
 const progress = await import(join(root, 'src/progress.js'));
+const gear = await import(join(root, 'src/gear.js'));
+// étiquettes des héros de la boutique (ARMOR_EXTRA / OUTFIT_EXTRA de src/ui.js), calculées ici :
+// armor.js et outfits.js décrivent les modèles 3D, seul le résumé passe dans le jeu Roblox
+const { ARMOR_THEMES } = await import(join(root, 'src/armor.js'));
+const { OUTFITS } = await import(join(root, 'src/outfits.js'));
+const OUTFIT_TAGS = { scarf: 'Écharpe au vent', tails: 'Bandeau au vent', cloak: 'Cape animée', mane: 'Crinière animée', wings: 'Ailes', halo: 'Halo runique', holo: 'Halo technologique', drone: 'Drone compagnon', orbit: 'Cristaux en orbite', blades: 'Lames en orbite', flames: 'Couronne de feu' };
+function skinTags(k) {
+  if (k.armor) {
+    const T = ARMOR_THEMES[k.armor] || {}, t = ['Armure détaillée'];
+    if (T.cape) t.push(T.cape === 'cosmic' ? 'Cape cosmique animée' : 'Cape');
+    if (T.wings) t.push('Ailes'); if (T.halo) t.push('Halo'); if (T.orbit) t.push('Cristaux en orbite'); if (T.aura) t.push('Aura au sol');
+    if (T.fx && T.fx.length) t.push(T.fx.length > 1 ? 'Double particules' : 'Particules');
+    return t;
+  }
+  if (k.outfit) {
+    const T = OUTFITS[k.outfit] || { x: [], fx: [] }, t = ['Tenue détaillée', ...T.x.map((x) => OUTFIT_TAGS[x]).filter(Boolean)];
+    if (T.head === 'mono') t.push('Œil de mécha animé'); if (T.head === 'screen') t.push('Visage-écran animé');
+    if (T.back === 'jet') t.push('Réacteur enflammé'); if (T.back === 'tentacles') t.push('Tentacules');
+    if (T.aura) t.push('Aura au sol'); if (T.fx.length) t.push(T.fx.length > 1 ? 'Double particules' : 'Particules');
+    return t;
+  }
+  return ['Accessoires'];
+}
+const skinTagsMod = { SKIN_TAGS: Object.fromEntries(skins.SKINS.filter((k) => k.shop).map((k) => [k.id, skinTags(k)])) };
 
 const n = [
   emit('Config', config, Object.keys(config).filter((k) => k !== 'BUILD')),
@@ -82,6 +106,8 @@ const n = [
   emit('WorldData', world, ['INR', 'PIECES', 'PIECE_KEYS', 'PIECE_MAX', 'TIDE_H', 'TIDE_R'], 'world'),
   emit('Vehicles', vehicles, ['VEH', 'VEH_KEYS']),
   emit('ProgressData', progress, ['MASTERY', 'TITLES', 'CH', 'WEEK_EXTRA', 'XP_DAILY', 'XP_WEEKLY', 'MAX_LVL', 'MAX_CASES'], 'progress'),
+  emit('Gear', gear, ['GLIDERS', 'GLOVES']),
+  emit('SkinTags', skinTagsMod, null, 'armor.js + src/outfits'),
 ];
 console.log('modules exportés :', n.join(' + '), 'tables');
 if (skipped.length) console.log('fonctions ignorées (à porter à la main) :', [...new Set(skipped)].join(', '));

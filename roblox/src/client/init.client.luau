@@ -31,15 +31,6 @@ else
 	Locker.init()
 	-- boutons des menus vers les écrans du jeu ; faux : écran pas encore disponible
 	local screens: { [string]: () -> () } = {
-		locker = function()
-			Locker.open("heroes")
-		end,
-		shop = function()
-			Locker.open("shop")
-		end,
-		cases = function()
-			Locker.open("cases")
-		end,
 		profile = function()
 			Locker.openPass()
 		end,

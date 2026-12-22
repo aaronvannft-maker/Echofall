@@ -12,7 +12,11 @@ local Camera = require(script.Camera)
 local Main = require(script.Main)
 local Join = require(script.Join)
 local Salon = require(script.Salon)
+local Casier = require(script.Casier)
+local Boutique = require(script.Boutique)
 local Tags = require(script.Tags)
+local Vitrine = require(script.Vitrine)
+local Sfx = require(script.Parent.Parent.Sfx) :: any
 
 local Menu = {}
 
@@ -20,12 +24,14 @@ export type Ctx = {
 	gui: ScreenGui,
 	compact: boolean,
 	call: (string, ...any) -> (boolean, string?), -- action du groupe : réussite, clé d'erreur
-	go: (string) -> (), -- "main", "join" ou "salon"
+	go: (string, any?) -> (), -- "main", "join", "salon", "locker" (avec l'onglet à ouvrir)
+	back: () -> (), -- écran précédent (bouton Retour)
 	state: () -> any?, -- dernier état du groupe
 	toast: (string, boolean?) -> (), -- message (erreur si vrai)
+	click: () -> (), -- son d'un bouton
 	open: (string) -> (), -- écrans du jeu : locker, shop, profile, settings, howto, arsenal, account, cases
 }
-export type Screen = { frame: Frame, refresh: (any?) -> (), shown: (() -> ())? }
+export type Screen = { frame: Frame, refresh: (any?) -> (), shown: ((any?) -> ())?, hidden: (() -> ())? }
 
 local me = Players.LocalPlayer
 
@@ -100,12 +106,25 @@ function Menu.init(openScreen: (string) -> boolean)
 	local root: Frame? = nil
 	local ctx: Ctx
 
+	-- écrans de vitrine (le héros à droite) : casier et boutique
+	local VITRINE = { locker = true, shop = true }
+	local previous = "main"
+
 	local function camFor(name: string)
 		local n = if state and state.members then #state.members else 1
-		Camera.set(if name == "salon" then "salon" else "main", n)
+		Camera.set(if VITRINE[name] then "locker" elseif name == "salon" then "salon" else "main", n)
 	end
 
-	local function go(name: string)
+	local function go(name: string, arg: any?)
+		if name ~= current then
+			local old = screens[current]
+			if old and old.hidden then
+				old.hidden()
+			end
+			if not VITRINE[current] then
+				previous = current
+			end
+		end
 		current = name
 		for key, s in screens do
 			s.frame.Visible = key == name
@@ -114,7 +133,7 @@ function Menu.init(openScreen: (string) -> boolean)
 		if s then
 			s.refresh(state)
 			if s.shown then
-				s.shown()
+				s.shown(arg)
 			end
 		end
 		camFor(name)
@@ -137,12 +156,23 @@ function Menu.init(openScreen: (string) -> boolean)
 			compact = vs.Y <= 500,
 			call = call,
 			go = go,
+			back = function()
+				Sfx.play("uiback")
+				go(previous)
+			end,
 			state = function()
 				return state
 			end,
 			toast = toast,
+			click = function()
+				Sfx.play("ui")
+			end,
 			open = function(key: string)
-				if not openScreen(key) then
+				if key == "locker" or key == "knife" then
+					go("locker", if key == "knife" then "knife" else nil)
+				elseif key == "shop" or key == "cases" then
+					go("shop", if key == "cases" then "cases" else nil)
+				elseif not openScreen(key) then
 					toast(Lang.t("lb_soon"))
 				end
 			end,
@@ -151,6 +181,8 @@ function Menu.init(openScreen: (string) -> boolean)
 			main = Main.build(ctx, r),
 			join = Join.build(ctx, r),
 			salon = Salon.build(ctx, r),
+			locker = Casier.build(ctx, r),
+			shop = Boutique.build(ctx, r),
 		}
 		go(current)
 	end
@@ -175,6 +207,7 @@ function Menu.init(openScreen: (string) -> boolean)
 	end)
 
 	Camera.init()
+	Vitrine.init()
 	Tags.init(function(uid: number)
 		local ok, err = call("kick", uid)
 		if not ok then
@@ -197,11 +230,6 @@ function Menu.init(openScreen: (string) -> boolean)
 			apply(snap)
 		end
 	end)
-end
-
--- écran du casier ou de la boutique : la caméra cadre le héros, à droite de l'écran
-function Menu.locker(on: boolean)
-	Camera.set(if on then "locker" else "salon")
 end
 
 return Menu

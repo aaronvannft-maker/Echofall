@@ -9,6 +9,7 @@ local SkinsData = require(ReplicatedStorage.Shared.Data.Skins)
 local Cases = require(ReplicatedStorage.Shared.Logic.Cases)
 local Finish = require(ReplicatedStorage.Shared.Visual.Finish)
 local Knife = require(ReplicatedStorage.Shared.Visual.Knife)
+local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
 local Guns = require(script.Parent.Guns)
 
 local Cosmetic = {}
@@ -66,61 +67,9 @@ function Cosmetic.tool(cos, key: string, rar: number): Tool?
 	return tool
 end
 
--- tenue du héros sur l'avatar : haut à la couleur du héros, jambes et épaulières métal, liseré lumineux
+-- tenue du héros sur l'avatar (Visual/HeroLook, partagé avec l'aperçu du casier)
 function Cosmetic.dress(model: Model, skinId: number?)
-	local sk = skinId and skinId >= 0 and Cases.skinById(skinId)
-	if not sk or model:FindFirstChild("HeroOutfit") then
-		return
-	end
-	local accent = Color3.fromHex(sk.accent or "#8f7ade")
-	local metal = Color3.fromHex(sk.metal or "#cfd5e0")
-	for _, c in model:GetChildren() do
-		if c:IsA("Shirt") or c:IsA("Pants") or c:IsA("ShirtGraphic") then
-			c:Destroy()
-		end
-	end
-	local TOP = { UpperTorso = accent, LowerTorso = accent:Lerp(Color3.new(0, 0, 0), 0.3), LeftUpperArm = accent, RightUpperArm = accent, LeftLowerArm = accent:Lerp(Color3.new(0, 0, 0), 0.2), RightLowerArm = accent:Lerp(Color3.new(0, 0, 0), 0.2) }
-	local LEGS = { "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot" }
-	for name, col in TOP do
-		local p = model:FindFirstChild(name)
-		if p and p:IsA("BasePart") then
-			p.Color = col
-		end
-	end
-	for _, name in LEGS do
-		local p = model:FindFirstChild(name)
-		if p and p:IsA("BasePart") then
-			p.Color = metal:Lerp(Color3.new(0, 0, 0), 0.45)
-		end
-	end
-	local outfit = Instance.new("Folder")
-	outfit.Name = "HeroOutfit"
-	outfit:SetAttribute("Skin", sk.id)
-	outfit.Parent = model
-	local function piece(on: string, size: Vector3, offset: CFrame, color: Color3, mat: Enum.Material)
-		local base = model:FindFirstChild(on)
-		if not base or not base:IsA("BasePart") then
-			return
-		end
-		local p = Instance.new("Part")
-		p.Size = size
-		p.Color = color
-		p.Material = mat
-		p.CanCollide = false
-		p.CanQuery = false
-		p.CanTouch = false
-		p.Massless = true
-		p.CFrame = base.CFrame * offset
-		local w = Instance.new("WeldConstraint")
-		w.Part0 = base
-		w.Part1 = p
-		w.Parent = p
-		p.Parent = outfit
-	end
-	piece("LeftUpperArm", Vector3.new(1.15, 0.45, 1.15), CFrame.new(0, 0.45, 0), metal, Enum.Material.Metal)
-	piece("RightUpperArm", Vector3.new(1.15, 0.45, 1.15), CFrame.new(0, 0.45, 0), metal, Enum.Material.Metal)
-	piece("UpperTorso", Vector3.new(1.2, 0.12, 0.08), CFrame.new(0, 0.1, -0.55), accent:Lerp(Color3.new(1, 1, 1), 0.3), Enum.Material.Neon)
-	piece("LowerTorso", Vector3.new(2.05, 0.25, 1.1), CFrame.new(0, 0.1, 0), metal, Enum.Material.Metal)
+	HeroLook.apply(model, skinId)
 end
 
 -- palier d'aura : la rareté du héros équipé (1 rare … 4 mythique) ; un couteau de finition ultra donne

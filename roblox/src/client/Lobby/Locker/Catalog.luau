@@ -1,137 +1,234 @@
 --!nonstrict
--- Contenu de chaque onglet du casier, calculé depuis le profil avec la logique partagée du web :
--- pour chaque objet, son nom, sa couleur de rareté et ce qu'on peut en faire (équiper, acheter, verrouillé).
--- Entrée : { item = { kind, id, rar, grade }, name, color, state = "equipped"|"equip"|"buy"|"locked",
---            price?, hint?, weapon? } ; onglet caisses : { case = kind, name, color, count, desc }.
+-- Contenu du casier, calculé depuis le profil avec les règles du web (src/ui.js renderLocker) : pour chaque
+-- onglet (skins, armes, gants, planeurs) la liste des objets, ce qui est débloqué, le texte du cadenas,
+-- la rareté et ce qui est équipé.
+-- Entrée : { id, name, rar = { label, color }, ok, lock, desc, tags, thumb = { kind, id, w? }, base? }
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Cases = require(ReplicatedStorage.Shared.Logic.Cases)
 local Cosmetics = require(ReplicatedStorage.Shared.Data.Cosmetics)
 local SkinsData = require(ReplicatedStorage.Shared.Data.Skins)
+local Config = require(ReplicatedStorage.Shared.Data.Config)
+local Gear = require(ReplicatedStorage.Shared.Data.Gear)
 local Lang = require(ReplicatedStorage.Shared.Lang)
-local Products = require(ReplicatedStorage.Shared.Data.Products)
 
 local Catalog = {}
 
-local function sep(n: number): string
-	local s = tostring(math.floor(n))
-	return (s:reverse():gsub("(%d%d%d)", "%1 "):reverse():gsub("^ ", ""))
+-- rareté affichée : libellé traduit et couleur
+local function rarity(key: string, table_: any): any
+	local R = table_[key] or table_.commun
+	return { label = if Lang.has("rar_" .. key) then Lang.t("rar_" .. key) else R.label, color = Color3.fromHex(R.color), key = key }
 end
-local Style_GOLD = Color3.fromHex("#ffcf3d")
-
-local function colorOf(rar: string): Color3
-	local R = Cosmetics.COS_RAR[rar] or SkinsData.RARITIES[rar] or Cosmetics.COS_RAR.commun
-	return Color3.fromHex(R.color)
+local function cosRar(key: string): any
+	return rarity(key, Cosmetics.COS_RAR)
 end
-
--- nom affiché d'un objet (vrai nom de l'arme dans la langue du joueur)
-function Catalog.nameOf(item): string
-	if item.kind == "ws" then
-		local ws = Cases.wskinById(item.id)
-		return if ws then Lang.weapon(ws.w) .. " | " .. Cosmetics.FINISHES[ws.f].name else "?"
-	end
-	return Cases.itemName(item)
+local function skinRar(key: string): any
+	return rarity(key, SkinsData.RARITIES)
 end
 
-function Catalog.cases(prof): { any }
+Catalog.cosRar = cosRar
+Catalog.skinRar = skinRar
+
+-- nom affiché d'un skin d'arme : vrai nom de l'arme dans la langue du joueur, puis la finition
+function Catalog.wsName(ws): string
+	return Lang.weapon(ws.w) .. " | " .. Cosmetics.FINISHES[ws.f].name
+end
+
+-- étiquettes d'une finition (« Métal poli », « Motif animé »…)
+function Catalog.finTags(f: string?): { string }
+	local F = f and Cosmetics.FINISHES[f]
 	local out = {}
-	for kind, n in prof:caseCounts() do
-		local C = Cosmetics.CASES[kind]
-		if C and n > 0 then
-			table.insert(out, { case = kind, name = C.name, color = Color3.fromHex(C.color), count = n, desc = C.desc })
-		end
+	if not F then
+		return out
 	end
-	table.sort(out, function(a, b)
-		return a.name < b.name
+	if (F.metal or 0) >= 0.8 then
+		table.insert(out, Lang.t("tag_metal"))
+	end
+	if F.anim then
+		table.insert(out, Lang.t("tag_anim"))
+	end
+	if F.glow then
+		table.insert(out, Lang.t("tag_glow"))
+	end
+	if F.fx then
+		table.insert(out, Lang.t("tag_fx"))
+	end
+	return out
+end
+
+-- ordre du web : skins débloqués par le jeu, puis boutique, puis exclusifs caisse ; par rareté et niveau
+local SKIN_ORDER = { "commun", "rare", "epique", "legendaire", "mythique", "classe" }
+local function skinGroup(s): number
+	return if s.shop then 1 elseif s.cas then 2 else 0
+end
+
+local function skins(prof): { any }
+	local list = table.clone(SkinsData.SKINS)
+	table.sort(list, function(a, b)
+		local ga, gb = skinGroup(a), skinGroup(b)
+		if ga ~= gb then
+			return ga < gb
+		end
+		local ra, rb = table.find(SKIN_ORDER, a.rar) or 0, table.find(SKIN_ORDER, b.rar) or 0
+		if ra ~= rb then
+			return ra < rb
+		end
+		if (a.lvl or 0) ~= (b.lvl or 0) then
+			return (a.lvl or 0) < (b.lvl or 0)
+		end
+		return a.id < b.id
 	end)
-	return out
-end
-
-function Catalog.heroes(prof): { any }
-	local out = {}
-	local eq = prof.p.equip.skin
-	for _, sk in SkinsData.SKINS do
-		local e = { item = { kind = "skin", id = sk.id, rar = sk.rar }, name = sk.name, color = colorOf(sk.rar), desc = sk.desc }
-		if eq == sk.id then
-			e.state = "equipped"
-		elseif prof:skinUnlocked(sk) then
-			e.state = "equip"
-		elseif sk.shop and prof:skinPrice(sk) and prof:skinPrice(sk) > 0 then
-			e.state, e.price = "buy", prof:skinPrice(sk)
+	-- Roblox : on peut garder son propre avatar, sans tenue de héros
+	local out = { { id = -1, name = Lang.t("lk_avatar"), rar = skinRar("commun"), ok = true, desc = Lang.t("lk_avatar_desc"), tags = {}, thumb = { kind = "skin", id = -1 } } }
+	for _, s in list do
+		local lock
+		if s.cas then
+			lock = Lang.t("lk_case_excl")
+		elseif s.shop then
+			local price = prof:skinPrice(s)
+			lock = if price and price > 0 then Lang.t("lk_in_shop", price) else Lang.t("lk_free_shop")
 		else
-			e.state, e.hint = "locked", prof:unlockText(sk)
+			lock = prof:unlockText(s)
 		end
-		table.insert(out, e)
+		table.insert(out, { id = s.id, name = s.name, rar = skinRar(s.rar), ok = prof:skinUnlocked(s) or prof:ownsSkin(s.id), lock = lock, desc = s.desc, tags = {}, thumb = { kind = "skin", id = s.id } })
 	end
 	return out
 end
 
+local function weaponSkins(prof, w: string): { any }
+	local base = { id = 0, base = true, name = Lang.t("lk_origin", Lang.weapon(w)), rar = cosRar("commun"), ok = true, tags = {}, thumb = { kind = "ws", id = 0, w = w } }
+	local list = {}
+	for _, s in Cosmetics.WSKINS do
+		if s.w == w then
+			table.insert(list, s)
+		end
+	end
+	table.sort(list, function(a, b)
+		local na, nb = Cosmetics.COS_RAR[a.rar].n, Cosmetics.COS_RAR[b.rar].n
+		if na ~= nb then
+			return na < nb
+		end
+		return a.id < b.id
+	end)
+	local out = { base }
+	for _, s in list do
+		table.insert(out, {
+			id = s.id,
+			name = Catalog.wsName(s),
+			rar = cosRar(s.rar),
+			ok = prof:ownsWs(s.id),
+			lock = if (s.price or 0) > 0 then Lang.t("lk_in_shop", s.price) else Lang.t("lk_in_cases"),
+			tags = Catalog.finTags(s.f),
+			thumb = { kind = "ws", id = s.id, w = w },
+		})
+	end
+	return out
+end
+
+local function knives(prof): { any }
+	local list = table.clone(Cosmetics.KNIVES)
+	table.sort(list, function(a, b)
+		local ta, tb = table.find(Cosmetics.KNIFE_KEYS, a.type) or 0, table.find(Cosmetics.KNIFE_KEYS, b.type) or 0
+		if ta ~= tb then
+			return ta < tb
+		end
+		local la, lb = if (a.lvl or 0) > 0 then 1 else 0, if (b.lvl or 0) > 0 then 1 else 0
+		if la ~= lb then
+			return la > lb
+		end
+		return a.id < b.id
+	end)
+	local out = { { id = 0, base = true, name = Lang.t("fists"), rar = cosRar("commun"), ok = true, desc = Lang.t("lk_fists_desc"), tags = {}, thumb = { kind = "gloves", id = prof.p.equip.gloves or 0 } } }
+	for _, k in list do
+		local T = Cosmetics.KNIFE_TYPES[k.type]
+		local tags = Catalog.finTags(k.f)
+		table.insert(tags, Lang.t("tag_draw"))
+		table.insert(out, {
+			id = k.id,
+			name = Cases.knifeName(k),
+			rar = cosRar(k.rar),
+			ok = prof:knifeUnlocked(k),
+			lock = if (k.lvl or 0) > 0 then Lang.t("lk_level", k.lvl) elseif (k.price or 0) > 0 then Lang.t("lk_in_shop", k.price) else Lang.t("lk_case_excl"),
+			desc = T.name .. " — " .. T.desc,
+			tags = tags,
+			thumb = { kind = "knife", id = k.id },
+		})
+	end
+	return out
+end
+
+-- gants et planeurs : débloqués par niveau ; la rareté suit le niveau demandé
+local function gearRar(lvl: number): any
+	return skinRar(if lvl >= 30 then "legendaire" elseif lvl >= 15 then "epique" elseif lvl > 1 then "rare" else "commun")
+end
+local function gear(prof, list: { any }, kind: string): { any }
+	local out = {}
+	for _, d in list do
+		table.insert(out, { id = d.id, name = d.name, rar = gearRar(d.lvl or 1), ok = prof:gearUnlocked(d), lock = Lang.t("lk_level", d.lvl or 1), desc = d.desc, tags = {}, thumb = { kind = kind, id = d.id } })
+	end
+	return out
+end
+
+-- type d'objet de l'onglet : l'onglet Armes avec « Mêlée » choisie montre les couteaux
+function Catalog.kind(tab: string, weapon: string): string
+	return if tab == "ws" and weapon == "melee" then "knife" else tab
+end
+
+-- objet équipé pour ce type
+function Catalog.equipped(prof, kind: string, weapon: string): number
+	local e = prof.p.equip
+	if kind == "ws" then
+		return e.ws[weapon] or 0
+	elseif kind == "knife" then
+		local k = prof:knife()
+		return if k then k.id else 0
+	elseif kind == "glider" then
+		return e.glider or 0
+	elseif kind == "gloves" then
+		return e.gloves or 0
+	end
+	return e.skin or -1
+end
+
+-- liste d'un onglet
+function Catalog.items(prof, kind: string, weapon: string): { any }
+	if kind == "ws" then
+		return weaponSkins(prof, weapon)
+	elseif kind == "knife" then
+		return knives(prof)
+	elseif kind == "glider" then
+		return gear(prof, Gear.GLIDERS, "glider")
+	elseif kind == "gloves" then
+		return gear(prof, Gear.GLOVES, "gloves")
+	end
+	return skins(prof)
+end
+
+-- boutons de choix de l'arme (onglet Armes) : « ★ Mêlée » puis chaque arme, avec le nombre d'objets possédés
 function Catalog.weapons(prof): { any }
-	local out = {}
-	for _, ws in Cosmetics.WSKINS do
-		local item = { kind = "ws", id = ws.id, rar = ws.rar }
-		local e = { item = item, name = Catalog.nameOf(item), color = colorOf(ws.rar), weapon = ws.w }
-		if prof.p.equip.ws[ws.w] == ws.id and prof:ownsWs(ws.id) then
-			e.state = "equipped"
-		elseif prof:ownsWs(ws.id) then
-			e.state = "equip"
-		elseif (ws.price or 0) > 0 then
-			e.state, e.price = "buy", ws.price
-		else
-			e.state, e.hint = "locked", Lang.t("case_only")
-		end
-		table.insert(out, e)
-	end
-	table.sort(out, function(a, b)
-		if a.weapon ~= b.weapon then
-			return a.weapon < b.weapon
-		end
-		return (Cosmetics.COS_RAR[a.item.rar] or { n = 0 }).n < (Cosmetics.COS_RAR[b.item.rar] or { n = 0 }).n
-	end)
-	return out
-end
-
-function Catalog.knives(prof): { any }
-	local out = {}
+	local n = 0
 	for _, k in Cosmetics.KNIVES do
-		local grade = if k.grade == "ultra" then "ultra" else "couteau"
-		local e = { item = { kind = "knife", id = k.id, rar = "couteau", grade = k.grade }, name = Cases.knifeName(k), color = colorOf(grade), desc = Cosmetics.KNIFE_TYPES[k.type].desc }
-		if prof.p.equip.knife == k.id and prof:knifeUnlocked(k) then
-			e.state = "equipped"
-		elseif prof:knifeUnlocked(k) then
-			e.state = "equip"
-		elseif (k.price or 0) > 0 then
-			e.state, e.price = "buy", k.price
-		else
-			e.state, e.hint = "locked", if k.legend then Lang.t("legend_hint", sep(k.odds)) elseif (k.lvl or 0) > 0 then Lang.t("unlock_lvl", k.lvl) else Lang.t("case_only")
+		if prof:knifeUnlocked(k) then
+			n += 1
 		end
-		table.insert(out, e)
+	end
+	local out = { { key = "melee", label = Lang.t("lk_melee"), count = n, melee = true } }
+	for _, w in Config.WEAPON_KEYS do
+		if w ~= "fists" then
+			local c = 0
+			for _, s in Cosmetics.WSKINS do
+				if s.w == w and prof:ownsWs(s.id) then
+					c += 1
+				end
+			end
+			table.insert(out, { key = w, label = Lang.weapon(w), count = c })
+		end
 	end
 	return out
 end
 
--- boutique Robux : Pass VIP, passe de combat, packs d'Éclats, caisses (les skins s'achètent depuis l'onglet Héros)
-local SHOP = { "pass1", "coins500", "coins1400", "coins3400", "coins8000", "caseArmes", "caseHeros", "caseLegend", "caseCouteaux" }
-function Catalog.shop(prof): { any }
-	local vip = Products.passes.vip
-	local out = { { product = vip.id, pass = true, name = vip.name, color = Style_GOLD, robux = vip.price, desc = Lang.t("vip_desc"), owned = prof.p.vip == true } }
-	for _, key in SHOP do
-		local pr = Products.products[key]
-		local color = if pr.case then Color3.fromHex(Cosmetics.CASES[pr.case].color) elseif pr.pass then Color3.fromHex("#ff5ea8") else Color3.fromHex("#5ec8ff")
-		local desc = if pr.case then Cosmetics.CASES[pr.case].desc elseif pr.pass then Lang.t("pass_desc") else Lang.t("coins_desc", pr.coins)
-		local owned = pr.pass ~= nil and prof.p.bp ~= nil and prof.p.bp[tostring(pr.pass)] ~= nil and prof.p.bp[tostring(pr.pass)].paid == true
-		table.insert(out, { product = pr.id, name = pr.name, color = color, robux = pr.price, desc = desc, owned = owned })
-	end
-	return out
-end
-
--- produit Robux d'achat direct d'un skin de héros (selon sa rareté), s'il existe
-function Catalog.skinRobux(sk): number?
-	for _, pr in Products.products do
-		if sk.shop and pr.skin == sk.rar then
-			return pr.price
-		end
-	end
-	return nil
+-- préfixe de la rareté dans le panneau (« Planeur · Rare »)
+function Catalog.kindPrefix(kind: string): string
+	return if kind == "skin" then "" else Lang.t("lk_kind_" .. kind)
 end
 
 return Catalog

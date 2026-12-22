@@ -1,11 +1,16 @@
 -- Écrans du salon (menu principal, rejoindre, salon, réglages du salon) pour comparaison avec le web.
--- Usage : lune run tools/uishot/screens/menu.luau <main|join|salon|cfg> <largeur> <hauteur> <sortie.json>
+-- Usage : lune run tools/uishot/screens/menu.luau <main|join|salon|cfg|locker[-ws|-gloves|-glider]> <largeur> <hauteur> <sortie.json>
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local Instance, UDim2 = roblox.Instance, roblox.UDim2
 local Shim = require("../shim")
 
 local which, w, h, out = process.args[1], tonumber(process.args[2]), tonumber(process.args[3]), process.args[4]
+-- onglet du casier ou de la boutique : locker-ws, shop-cases…
+local base, tab = string.match(which, "^(%a+)%-(%a+)$")
+if base then
+	which = base
+end
 Shim.setup({ w = w, h = h, touch = h <= 500, keyboard = h > 500, inset = 58 })
 
 local Profile = Shim.shared("Logic/Profile")
@@ -45,16 +50,23 @@ local ctx = {
 	end,
 	toast = function() end,
 	open = function() end,
+	back = function() end,
+	click = function() end,
 }
 local mods = {
 	main = "Lobby/Menu/Main",
 	join = "Lobby/Menu/Join",
 	salon = "Lobby/Menu/Salon",
 	cfg = "Lobby/Menu/Salon",
+	locker = "Lobby/Menu/Casier",
+	shop = "Lobby/Menu/Boutique",
 }
 local scr = Shim.client(mods[which]).build(ctx, root)
 scr.frame.Visible = true
 scr.refresh(state)
+if scr.shown then
+	scr.shown(tab)
+end
 if which == "cfg" then
 	local panel = scr.frame:FindFirstChild("Reglages", true)
 	panel.Visible = true

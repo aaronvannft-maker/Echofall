@@ -68,7 +68,7 @@ function Profile.blank(now: number?): any
 		coins = 0,
 		owned = { skins = {}, ws = {}, knives = {}, gliders = {} },
 		cases = {},
-		equip = { ws = {}, knife = 0, skin = -1, glider = 0 },
+		equip = { ws = {}, knife = 0, skin = -1, glider = 0, gloves = 0 },
 		welcome = false,
 		receipts = {},
 		vip = false,

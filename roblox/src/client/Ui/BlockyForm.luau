@@ -155,12 +155,13 @@ function Form.seg(parent: Instance, o: SegOpts): Seg
 end
 
 -- ---------- onglets ----------
-export type TabsOpts = { items: { { any } }, value: any, px: number?, padX: number?, padY: number?, gap: number?, order: number?, onChange: ((any) -> ())? }
-export type Tabs = { frame: Frame, set: (any) -> (), get: () -> any }
+export type TabsOpts = { items: { { any } }, value: any, px: number?, padX: number?, padY: number?, gap: number?, border: number?, radius: number?, order: number?, onChange: ((any) -> ())? }
+export type Tabs = { frame: Frame, set: (any) -> (), get: () -> any, badge: (any, number) -> () }
 function Form.tabs(parent: Instance, o: TabsOpts): Tabs
 	local px = o.px or 13
 	local padX, padY = o.padX or 14, o.padY or 8
-	local h = Blocky.ts(px) + padY * 2 + 6
+	local bw, r = o.border or 3, o.radius or 14
+	local h = Blocky.ts(px) + padY * 2 + bw * 2
 	local f = Instance.new("Frame")
 	f.Name = "Onglets"
 	f.BackgroundTransparency = 1
@@ -193,7 +194,7 @@ function Form.tabs(parent: Instance, o: TabsOpts): Tabs
 		slab.Name = "Tranche"
 		slab.BorderSizePixel = 0
 		slab.Size = UDim2.fromScale(1, 1)
-		Blocky.corner(slab, 14)
+		Blocky.corner(slab, r)
 		slab.Parent = holder
 		local face = Instance.new("TextButton")
 		face.Name = "Face"
@@ -202,15 +203,18 @@ function Form.tabs(parent: Instance, o: TabsOpts): Tabs
 		face.BorderSizePixel = 0
 		face.Size = UDim2.fromScale(0, 1)
 		face.AutomaticSize = Enum.AutomaticSize.X
-		Blocky.corner(face, 14)
+		Blocky.corner(face, r)
 		local grad = Blocky.vgrad(face, { { 0, GOLD_T, 1 }, { 1, GOLD_B, 1 } })
-		local edge = Blocky.border(face, 3, Color3.new(1, 1, 1), 0.22)
+		local edge = Blocky.border(face, bw, Color3.new(1, 1, 1), 0.22)
 		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, padX + 3)
-		pad.PaddingRight = UDim.new(0, padX + 3)
+		pad.PaddingLeft = UDim.new(0, padX + bw)
+		pad.PaddingRight = UDim.new(0, padX + bw)
 		pad.Parent = face
 		face.Parent = holder
-		local label = Blocky.text(face, { text = tostring(it[2]), px = px, upper = true, color = C.muted, size = UDim2.new(0, 0, 1, 0), auto = Enum.AutomaticSize.X, z = 2 })
+		-- libellé puis pastille éventuelle (.badge), côte à côte
+		local fl = Blocky.list(face, 5, true)
+		fl.VerticalAlignment = Enum.VerticalAlignment.Center
+		local label = Blocky.text(face, { text = tostring(it[2]), px = px, upper = true, color = C.muted, size = UDim2.new(0, 0, 1, 0), auto = Enum.AutomaticSize.X, z = 2, order = 1 })
 		table.insert(cells, { v = it[1], face = face, label = label, slab = slab, grad = grad, edge = edge })
 		face.Activated:Connect(function()
 			if value == it[1] then
@@ -226,6 +230,7 @@ function Form.tabs(parent: Instance, o: TabsOpts): Tabs
 	end
 	paint()
 	f.Parent = parent
+	local badges: { [any]: Frame } = {}
 	return {
 		frame = f,
 		set = function(v: any)
@@ -234,6 +239,43 @@ function Form.tabs(parent: Instance, o: TabsOpts): Tabs
 		end,
 		get = function()
 			return value
+		end,
+		-- pastille rouge après le libellé de l'onglet v (.badge) ; 0 la cache
+		badge = function(v: any, n: number)
+			local b = badges[v]
+			if not b then
+				local cell
+				for _, c in cells do
+					if c.v == v then
+						cell = c
+					end
+				end
+				if not cell then
+					return
+				end
+				local bh = if px <= 10 then 16 else 20
+				local nb = Instance.new("Frame")
+				nb.Name = "Pastille"
+				nb.BorderSizePixel = 0
+				nb.BackgroundColor3 = Color3.new(1, 1, 1)
+				nb.Size = UDim2.fromOffset(bh, bh)
+				nb.AutomaticSize = Enum.AutomaticSize.X
+				nb.LayoutOrder = 2
+				nb.ZIndex = 3
+				Blocky.corner(nb, bh / 2)
+				Blocky.vgrad(nb, { { 0, Color3.fromHex("#ff8094"), 1 }, { 1, Color3.fromHex("#e5304b"), 1 } })
+				Blocky.border(nb, if px <= 10 then 1.5 else 2, Color3.new(1, 1, 1), 1)
+				local pp = Instance.new("UIPadding")
+				pp.PaddingLeft, pp.PaddingRight = UDim.new(0, 4), UDim.new(0, 4)
+				pp.Parent = nb
+				Blocky.text(nb, { text = "", px = if px <= 10 then 9 else 11, size = UDim2.new(0, bh - 8, 1, 0), auto = Enum.AutomaticSize.X, name = "N", z = 4 })
+				nb.Parent = cell.face
+				badges[v] = nb
+				b = nb
+			end
+			local fb = b :: Frame
+			fb.Visible = n > 0
+			(fb:FindFirstChild("N") :: TextLabel).Text = tostring(n)
 		end,
 	}
 end

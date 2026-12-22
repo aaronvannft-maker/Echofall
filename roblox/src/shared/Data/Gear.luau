@@ -1,0 +1,50 @@
+-- Généré par roblox/tools/export-data.mjs depuis src/gear.js : ne pas modifier à la main.
+-- (Les tableaux sont indexés à partir de 1 en Luau ; les IDs restent ceux du web.)
+return {
+	GLIDERS = {
+		{ id = 0, name = "Voile", desc = "Le parapente classique, à ta couleur", lvl = 1 },
+		{ id = 1, name = "Deltaplane", desc = "Aile rigide et barre de pilotage", lvl = 1 },
+		{ id = 2, name = "Parapluie", desc = "Élégant, même au-dessus du Vide", lvl = 4 },
+		{ id = 3, name = "Raie manta", desc = "Elle bat doucement des ailes", lvl = 8 },
+		{ id = 4, name = "Cerf-volant", desc = "Avec sa queue de nœuds", lvl = 12 },
+		{ id = 5, name = "Libellule", desc = "Ailes translucides qui vibrent", lvl = 18 },
+		{ id = 6, name = "Ailes d’ange", desc = "Plumes blanches et dorées", lvl = 26 },
+		{ id = 7, name = "Prisme", desc = "Éclats de cristal qui brillent", lvl = 40 },
+		{
+			id = 8,
+			name = "Ailes de démon",
+			desc = "Membrane tendue sur des os, veines de braise qui pulsent",
+			lvl = 14,
+		},
+		{
+			id = 9,
+			name = "Jet-aile",
+			desc = "Aile en carbone, deux réacteurs qui crachent leurs flammes",
+			lvl = 22,
+		},
+		{ id = 10, name = "Drone porteur", desc = "Quatre rotors, anneau de LED à ta couleur", lvl = 30 },
+		{ id = 11, name = "Phénix", desc = "Ailes de flammes vivantes et longue traîne de feu", lvl = 34 },
+		{ id = 12, name = "Faille", desc = "Un portail tourbillonnant zébré d’éclairs", lvl = 45 },
+		{ id = 13, name = "Mécha-ailes", desc = "Lames d’acier qui se déploient, réacteur central", lvl = 50 },
+		{
+			id = 14,
+			name = "Méduse astrale",
+			desc = "Ombrelle lumineuse qui pulse, tentacules d’étoiles",
+			lvl = 60,
+		},
+		{ id = 15, name = "Spectre", desc = "Lambeaux de suaire, crâne et flammes spectrales", lvl = 70 },
+	},
+	GLOVES = {
+		{ id = 0, name = "Aux couleurs", desc = "Prennent ta couleur de joueur", player = true, lvl = 1 },
+		{ id = 1, name = "Classiques", col = "#f4f1ff", acc = "#b9aee6", lvl = 1 },
+		{ id = 2, name = "Cuir", col = "#8a5a3c", acc = "#4f3122", pat = "stitch", lvl = 1 },
+		{ id = 3, name = "Rayés", col = "#ff6fa8", acc = "#ffffff", pat = "stripes", lvl = 3 },
+		{ id = 4, name = "Damier", col = "#26223a", acc = "#f4f1ff", pat = "checker", lvl = 6 },
+		{ id = 5, name = "Néon", col = "#1b1633", acc = "#5ef2ff", pat = "neon", glow = true, lvl = 9 },
+		{ id = 6, name = "Camouflage", col = "#6b8a52", acc = "#3d5230", pat = "camo", lvl = 12 },
+		{ id = 7, name = "Flammes", col = "#ff7a1f", acc = "#ffd23d", pat = "flames", lvl = 16 },
+		{ id = 8, name = "Étoilés", col = "#23306b", acc = "#ffe27a", pat = "stars", lvl = 20 },
+		{ id = 9, name = "Dorés", col = "#ffc94a", acc = "#b07a1a", metal = true, lvl = 28 },
+		{ id = 10, name = "Cristal", col = "#9ff6ff", acc = "#ffffff", glass = true, lvl = 36 },
+	},
+}
