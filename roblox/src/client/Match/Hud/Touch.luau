@@ -52,9 +52,9 @@ function Touch.build(gui: ScreenGui)
 	round(gui, "ads", Lang.t("b_ads"), 66, UDim2.new(1, -220, 1, -250), blue)
 	round(gui, "reload", Lang.t("b_reload"), 56, UDim2.new(1, -60, 1, -300), blue)
 	round(gui, "interact", Lang.t("b_use"), 64, UDim2.new(0.5, 150, 0.62, 0), gold)
-	round(gui, "healBest", Lang.t("b_heal"), 52, UDim2.new(1, -60, 0.32, 0), Color3.fromHex("#1fbe55"))
-	round(gui, "shieldBest", Lang.t("b_shield"), 52, UDim2.new(1, -60, 0.32, 62), blue)
-	round(gui, "grenade", Lang.t("b_nade"), 52, UDim2.new(1, -120, 0.32, 31), gold)
+	round(gui, "healBest", Lang.t("b_heal"), 52, UDim2.new(1, -60, 0.56, 0), Color3.fromHex("#1fbe55"))
+	round(gui, "shieldBest", Lang.t("b_shield"), 52, UDim2.new(1, -60, 0.56, 62), blue)
+	round(gui, "grenade", Lang.t("b_nade"), 52, UDim2.new(1, -120, 0.56, 31), gold)
 end
 
 -- le bouton « ramasser » n'apparaît que s'il y a quelque chose à prendre

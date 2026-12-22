@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local lualib = require(Shared.Gen.lualib_bundle)
 local W = require(Shared.Gen.world)
+local MapInfo = require(script.Parent.World.MapInfo)
 local Config = require(Shared.Gen.config)
 local Scale = require(Shared.World.Scale)
 local WarnFx = require(script.Parent.World.WarnFx)
@@ -241,6 +242,8 @@ function Match.start()
 		table.insert(phases, { warn = p.warn, fall = p.fall })
 	end
 	ReplicatedStorage:SetAttribute("Schedule", HttpService:JSONEncode({ phases = phases, voidStart = m.schedule.voidStart }))
+	-- carte pour la minicarte et la grande carte (secteurs, couleurs, noms, alerte et chute)
+	ReplicatedStorage:SetAttribute("MapInfo", HttpService:JSONEncode(MapInfo.of(world, m.schedule)))
 	Echo.init(world, m.start, if late then late.warn else math.huge)
 	Drop.start(seed, m.start)
 	m.ready = true
