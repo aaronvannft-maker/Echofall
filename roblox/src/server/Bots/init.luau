@@ -95,6 +95,47 @@ local function echoFly(a)
 	f.lv.VectorVelocity = if best then (best.Position - a.root.Position).Unit * math.min(12 * S, bestD * 2) else Vector3.zero
 end
 
+-- pensée des bots (une seule boucle par serveur, lancée au premier bot)
+local running = false
+local function run()
+	if running then
+		return
+	end
+	running = true
+	local acc = 0
+	RunService.Heartbeat:Connect(function(dt)
+		local now = workspace:GetServerTimeNow()
+		for _, a in bots do
+			if a.st == "echo" or a.echoFlight then
+				echoFly(a)
+			end
+			if a.st ~= "alive" then
+				continue
+			end
+			if a.drop == "ship" and now >= a.jumpAt then
+				Drop.jump(a)
+			elseif a.drop == "fall" or a.drop == "glide" then
+				fly(a, dt)
+			end
+		end
+		acc += dt
+		if acc < 0.1 then
+			return
+		end
+		local step = acc
+		acc = 0
+		ctx.t = now - ctx.start
+		for _, a in bots do
+			if a.st == "alive" and a.drop == nil then
+				local ok, err = pcall(Brain.think, a, ctx, step)
+				if not ok then
+					warn("[ECHOFALL] bot", a.name, err)
+				end
+			end
+		end
+	end)
+end
+
 -- crée n bots, embarqués dans le vaisseau
 -- botElo : partie classée, cote de référence des bots (nil : partie rapide, niveaux au hasard)
 function Bots.fill(world, n: number, newTeam: () -> number, start: number, botElo: number?)
@@ -143,38 +184,36 @@ function Bots.fill(world, n: number, newTeam: () -> number, start: number, botEl
 			task.wait()
 		end
 	end
-	local acc = 0
-	RunService.Heartbeat:Connect(function(dt)
-		local now = workspace:GetServerTimeNow()
-		for _, a in bots do
-			if a.st == "echo" or a.echoFlight then
-				echoFly(a)
-			end
-			if a.st ~= "alive" then
-				continue
-			end
-			if a.drop == "ship" and now >= a.jumpAt then
-				Drop.jump(a)
-			elseif a.drop == "fall" or a.drop == "glide" then
-				fly(a, dt)
-			end
-		end
-		acc += dt
-		if acc < 0.1 then
-			return
-		end
-		local step = acc
-		acc = 0
-		ctx.t = now - ctx.start
-		for _, a in bots do
-			if a.st == "alive" and a.drop == nil then
-				local ok, err = pcall(Brain.think, a, ctx, step)
-				if not ok then
-					warn("[ECHOFALL] bot", a.name, err)
-				end
-			end
-		end
-	end)
+	run()
+end
+
+-- Arène : un bot de l'équipe team qui pense tout de suite ; son corps est posé par Bots.place.
+-- center : point d'errance (mètres) ; lvl : niveau du cerveau.
+function Bots.add(world, name: string, team: number, start: number, center: Vector3, lvl: number)
+	ctx = ctx or { world = world, start = start, center = center * S }
+	local a = Actors.new(name, team, true, nil)
+	a.cos = Cosmetic.random(rnd)
+	a.brain = Brain.new(lvl)
+	table.insert(bots, a)
+	run()
+	return a
+end
+
+-- (ré)apparition d'un bot en cf : corps neuf, cerveau remis à zéro (manche suivante de l'arène)
+function Bots.place(a, cf: CFrame)
+	local old = a.model
+	a.model = nil -- l'ancien corps ne doit plus rien signaler (mort à sa destruction)
+	if old then
+		old:Destroy()
+	end
+	local m = Rig.make(a.name, rnd)
+	Cosmetic.dress(m, a.cos.skin)
+	Cosmetic.aura(m, a.cos)
+	m:PivotTo(cf)
+	Actors.attach(a, m)
+	m.Parent = workspace
+	a.drop = nil
+	a.brain = Brain.new(a.brain.lvl)
 end
 
 function Bots.count(): number

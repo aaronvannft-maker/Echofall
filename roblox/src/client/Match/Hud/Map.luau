@@ -28,6 +28,7 @@ local dark = 0
 local bounty = nil
 local relics = {}
 local beaconAt = nil
+local zoneR = nil -- arène : rayon de la zone de prolongation (mètres), nil sans zone
 local EV = (require(ReplicatedStorage.Shared.Gen.config) :: any).SECTOR_EVENTS
 
 local function hexShape(parent: Instance, R: number, color: Color3, alpha: number): Frame
@@ -134,6 +135,19 @@ local function makeView(parent: Instance, size: number, s: number, isBig: boolea
 	lostText.ZIndex = 21
 	lostText.Visible = false
 	v.lost, v.lostText = lost, lostText
+	-- arène : cercle de la zone qui se referme (centre de la carte)
+	local zone = Instance.new("Frame")
+	zone.AnchorPoint = Vector2.new(0.5, 0.5)
+	zone.BackgroundTransparency = 1
+	zone.ZIndex = 6
+	zone.Visible = false
+	zone.Parent = plane
+	Style.corner(zone, 10000)
+	local zs = Instance.new("UIStroke")
+	zs.Color = Color3.fromHex("#c77dff")
+	zs.Thickness = if isBig then 3 else 2
+	zs.Parent = zone
+	v.zone = zone
 	-- joueur : flèche (triangle en texte) qui tourne avec la caméra
 	local me = Style.text(win, "▲", if isBig then 26 else 18, Color3.new(1, 1, 1))
 	me.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -295,6 +309,10 @@ local function update(v, t: number, me: Vector3?, yaw: number, marks)
 			l.TextColor3 = if warn then Color3.new(1, 1, 1) else Color3.fromRGB(235, 235, 245)
 		end
 	end
+	v.zone.Visible = zoneR ~= nil
+	if zoneR then
+		v.zone.Size = UDim2.fromOffset(zoneR * 2 * v.s, zoneR * 2 * v.s)
+	end
 	-- événements de secteur : secteur teinté d'orange et icône qui pulse
 	for _, ic in v.evIcons do
 		ic.Visible = false
@@ -397,6 +415,10 @@ end
 
 function Map.setBeacon(b)
 	beaconAt = b
+end
+
+function Map.setZone(r: number?)
+	zoneR = r
 end
 
 function Map.toggle(on: boolean?)

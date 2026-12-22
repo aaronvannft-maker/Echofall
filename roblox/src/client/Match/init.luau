@@ -28,6 +28,7 @@ local Map = require(script.Hud.Map)
 local Vehicles = require(script.Vehicles)
 local SectorFx = require(script.SectorFx)
 local Anomaly = require(script.Hud.Anomaly)
+local Round = require(script.Hud.Round)
 local Contract = require(script.Hud.Contract)
 local Emotes = require(script.Emotes)
 local EmoteWheel = require(script.Hud.EmoteWheel)
@@ -62,6 +63,7 @@ local function buildHud(): ScreenGui
 	Banner.build(gui)
 	Timer.build(gui)
 	Anomaly.build(gui)
+	Round.build(gui)
 	Promotion.build(gui)
 	Contract.build(gui)
 	Map.build(gui)
@@ -164,7 +166,11 @@ local function wireCombat()
 			Feed.toast(Lang.t("echo_start"), Color3.fromHex("#c06cff"))
 		elseif e.me and not dead then
 			dead = true
-			EndScreen.eliminated((e.left or 0) + 1, ReplicatedStorage:GetAttribute("Total"))
+			if ReplicatedStorage:GetAttribute("Mode") == "arena" then
+				EndScreen.eliminated(nil, nil, Lang.t("ar_back"))
+			else
+				EndScreen.eliminated((e.left or 0) + 1, ReplicatedStorage:GetAttribute("Total"))
+			end
 			-- on suit un coéquipier en vie, sinon celui qui nous a éliminé
 			task.delay(2.5, function()
 				local myTeam = player.Character and player.Character:GetAttribute("Team")
@@ -178,6 +184,14 @@ local function wireCombat()
 				end
 				Camera.spectate(pick)
 			end)
+		end
+	end)
+	-- arène : à la manche suivante, nouveau corps, on reprend la main
+	player.CharacterAdded:Connect(function()
+		if dead then
+			dead = false
+			Camera.spectate(nil)
+			EndScreen.hide()
 		end
 	end)
 	Net.event("Result").OnClientEvent:Connect(function(r)
@@ -254,6 +268,7 @@ function Match.init()
 		Crosshair.update(spread, fighting)
 		Vitals.update()
 		Timer.update()
+		Round.update()
 		Anomaly.update()
 		Contract.update()
 		Map.update()

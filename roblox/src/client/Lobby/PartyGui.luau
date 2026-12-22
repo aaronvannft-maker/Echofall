@@ -9,7 +9,7 @@ local Lang = require(ReplicatedStorage.Shared.Lang)
 local Style = require(script.Parent.Parent.Ui.Style)
 
 type Member = { id: number, name: string }
-type State = { code: string, leader: number, members: { Member }, max: number, search: number?, mode: string? }
+type State = { code: string, leader: number, members: { Member }, max: number, search: number?, mode: string?, aSize: number?, rounds: number? }
 
 local WIDTH = 340
 local me = Players.LocalPlayer
@@ -90,22 +90,48 @@ function PartyGui.init()
 
 	local leaveBtn, leaveHold = Style.button(panel, Lang.t("leave"), "danger", UDim2.new(1, 0, 0, 40), 15)
 	leaveHold.LayoutOrder = 7
-	-- mode de jeu : Partie rapide ou Classé (choisi par le chef, vu par tout le groupe)
+	-- mode de jeu : Partie rapide, Classé ou Arène (choisi par le chef, vu par tout le groupe)
 	local modeRow = Instance.new("Frame")
 	modeRow.BackgroundTransparency = 1
 	modeRow.Size = UDim2.new(1, 0, 0, 44)
 	modeRow.LayoutOrder = 8
 	modeRow.Parent = panel
 	local modeBtns = {}
-	for i, md in { "br", "ranked" } do
-		local b, hold = Style.button(modeRow, Lang.t("mode_" .. md), "base", UDim2.new(0.5, -4, 1, 0), 16)
-		hold.Position = UDim2.new((i - 1) * 0.5, if i == 2 then 4 else 0, 0, 0)
+	for i, md in { "br", "ranked", "arena" } do
+		local b, hold = Style.button(modeRow, Lang.t("mode_" .. md), "base", UDim2.new(1 / 3, -6, 1, 0), 14)
+		hold.Position = UDim2.new((i - 1) / 3, (i - 1) * 3, 0, 0)
 		modeBtns[md] = { b = b, hold = hold }
 	end
+	-- arène : taille des équipes et nombre de manches (rangées visibles seulement en arène)
+	local function optionRow(order: number, values: { number }, text: (number) -> string)
+		local row = Instance.new("Frame")
+		row.BackgroundTransparency = 1
+		row.Size = UDim2.new(1, 0, 0, 36)
+		row.LayoutOrder = order
+		row.Visible = false
+		row.Parent = panel
+		local btns = {}
+		for i, v in values do
+			local b, hold = Style.button(row, text(v), "base", UDim2.new(1 / #values, -4, 1, 0), 14)
+			hold.Position = UDim2.new((i - 1) / #values, 2, 0, 0)
+			btns[v] = b
+		end
+		return row, btns
+	end
+	local sizeRow, sizeBtns = optionRow(9, { 1, 2, 3, 4 }, function(n)
+		return Lang.t("ar_size", n, n)
+	end)
+	local roundRow, roundBtns = optionRow(11, { 1, 3, 5, 7, 9 }, function(n)
+		return tostring(n)
+	end)
+	local roundsLabel = Style.text(panel, "", 14, Style.C.muted)
+	roundsLabel.Size = UDim2.new(1, 0, 0, 16)
+	roundsLabel.LayoutOrder = 10
+	roundsLabel.Visible = false
 	local playBtn, playHold = Style.button(panel, Lang.t("play"), "primary", UDim2.new(1, 0, 0, 64), 34)
-	playHold.LayoutOrder = 9
+	playHold.LayoutOrder = 12
 	local waitLabel = Style.text(panel, Lang.t("wait_leader"), 18, Style.C.muted)
-	waitLabel.LayoutOrder = 10
+	waitLabel.LayoutOrder = 13
 
 	-- ---------- actions ----------
 	local state: State? = nil
@@ -180,6 +206,22 @@ function PartyGui.init()
 			mb.b.BackgroundTransparency = if on then 0 else 0.5
 			mb.b.Active = leader
 		end
+		-- arène : rangées de taille et de manches, choix en doré
+		local arena = s.mode == "arena"
+		sizeRow.Visible, roundRow.Visible, roundsLabel.Visible = arena, arena, arena
+		roundsLabel.Text = Lang.t("ar_rounds", s.rounds or 3)
+		for v, b in sizeBtns do
+			local on = (s.aSize or 1) == v
+			b.TextColor3 = if on then Style.C.gold else Style.C.muted
+			b.BackgroundTransparency = if on then 0 else 0.5
+			b.Active = leader
+		end
+		for v, b in roundBtns do
+			local on = (s.rounds or 3) == v
+			b.TextColor3 = if on then Style.C.gold else Style.C.muted
+			b.BackgroundTransparency = if on then 0 else 0.5
+			b.Active = leader
+		end
 		waitLabel.Visible = not leader
 	end
 
@@ -245,6 +287,20 @@ function PartyGui.init()
 		end)
 	end
 
+	for v, b in sizeBtns do
+		b.MouseButton1Click:Connect(function()
+			if state and state.leader == me.UserId and (state.aSize or 1) ~= v then
+				call("asize", v)
+			end
+		end)
+	end
+	for v, b in roundBtns do
+		b.MouseButton1Click:Connect(function()
+			if state and state.leader == me.UserId and (state.rounds or 3) ~= v then
+				call("rounds", v)
+			end
+		end)
+	end
 	stateEv.OnClientEvent:Connect(render)
 	toastEv.OnClientEvent:Connect(toast)
 	gui.Parent = me:WaitForChild("PlayerGui")

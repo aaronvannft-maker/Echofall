@@ -6,7 +6,6 @@
 local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Debris = game:GetService("Debris")
 local Config = require(ReplicatedStorage.Shared.Gen.config) :: any
 local Lang = require(ReplicatedStorage.Shared.Lang)
 local Net = require(script.Parent.Net)

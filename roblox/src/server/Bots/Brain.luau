@@ -17,6 +17,7 @@ local S = Scale.S
 local Brain = {}
 Brain.visK = 1 -- portée de vue (brume : réduite)
 Brain.bounty = nil :: (() -> any)? -- prime en cours (anomalie « Chasseurs de primes »)
+Brain.arena = nil :: ((any) -> Vector3?)? -- arène : point à rejoindre (pas de butin, on chasse)
 
 export type Mind = {
 	lvl: number,
@@ -292,6 +293,16 @@ function Brain.think(a, ctx, dt: number)
 	if heal(a) then
 		return
 	end
+	if Brain.arena then
+		if not mind.goal or now - mind.goalT > 1.5 or (mind.goal - a.root.Position).Magnitude < 6 then
+			local goal = Brain.arena(a)
+			if goal then
+				mind.goal = nil
+				moveTo(a, mind, goal, now)
+			end
+		end
+		return
+	end
 	local p = a.root.Position / S
 	local kind, id, pos = LootService.best(p.X, p.Z, 45, function(it)
 		return BotLogic.want(a.inv, it)
@@ -316,8 +327,8 @@ function Brain.think(a, ctx, dt: number)
 		-- prime : les bots armés partent souvent la traquer (à moins de 260 m)
 		local bt = Brain.bounty and Brain.bounty()
 		if bt and bt ~= a and bt.team ~= a.team and bt.root and (a.inv.slots[1] or a.inv.slots[2]) then
-			local d = bt.root.Position - a.root.Position
-			if d.Magnitude < 260 * S and math.random() < 0.55 then
+			local gap = bt.root.Position - a.root.Position
+			if gap.Magnitude < 260 * S and math.random() < 0.55 then
 				moveTo(a, mind, bt.root.Position + Vector3.new(math.random(-10, 10), 0, math.random(-10, 10)) * S, now)
 				return
 			end

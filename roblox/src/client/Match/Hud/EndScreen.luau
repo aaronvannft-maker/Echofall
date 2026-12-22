@@ -49,9 +49,10 @@ local function show(t: string, color: Color3, dim: number)
 	TweenService:Create(host, TweenInfo.new(0.5), { BackgroundTransparency = dim }):Play()
 end
 
-function EndScreen.eliminated(placeN: number?, total: number?)
+-- note : ligne sous le titre à la place de la place (arène : « Tu reviens à la prochaine manche »)
+function EndScreen.eliminated(placeN: number?, total: number?, note: string?)
 	show(Lang.t("eliminated"), Style.C.danger, 0.75)
-	place.Text = if placeN then Lang.t("place", placeN, total or placeN) else ""
+	place.Text = note or (if placeN then Lang.t("place", placeN, total or placeN) else "")
 	stats.Text = ""
 	foot.Text = ""
 	task.delay(3, function()
@@ -61,11 +62,17 @@ function EndScreen.eliminated(placeN: number?, total: number?)
 	end)
 end
 
--- r = { place, kills, dmg, win, n }
+function EndScreen.hide()
+	host.Visible = false
+end
+
+-- r = { place, kills, dmg, win, n, arena = { mon score, score adverse } | nil }
 function EndScreen.result(r)
-	show(if r.win then Lang.t("victory") else Lang.t("eliminated"), if r.win then Style.C.gold else Style.C.danger, 0.45)
+	local ar = type(r.arena) == "table" and r.arena
+	local lost = if ar then Lang.t(if ar[1] == ar[2] then "ar_tie" else "ar_defeat") else Lang.t("eliminated")
+	show(if r.win then Lang.t("victory") else lost, if r.win then Style.C.gold else Style.C.danger, 0.45)
 	Sfx.play(if r.win then "win" else "hurt")
-	place.Text = Lang.t("place", r.place or 0, r.n or 0)
+	place.Text = if ar then Lang.t("ar_final", ar[1] or 0, ar[2] or 0) else Lang.t("place", r.place or 0, r.n or 0)
 	stats.Text = Lang.t("stats", r.kills or 0, r.dmg or 0)
 	stats.TextColor3 = Style.C.muted
 	local w = r.reward

@@ -134,7 +134,7 @@ function LockerService.init(onSkin: ((Player) -> ())?)
 			local k = Cases.knifeById(result.id)
 			local text = string.format("%s — %s (1 / %d)", p.DisplayName, Cases.knifeName(k), k.odds)
 			task.delay(12, function()
-				toast:FireAllClients("t_legend", text)
+				toast:FireAllClients("t_legend_drop", text)
 			end)
 		end
 		return { ok = ok, err = err, result = result, profile = ProfileService.snapshot(p) }

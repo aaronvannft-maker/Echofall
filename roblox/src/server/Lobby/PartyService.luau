@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 local Party = require(ReplicatedStorage.Shared.Logic.Party)
+local ArenaKit = require(ReplicatedStorage.Shared.Logic.ArenaKit)
 local Remotes = require(script.Parent.Parent.Remotes)
 local Role = require(script.Parent.Parent.Role)
 local Teleport = require(script.Parent.Parent.Teleport)
@@ -48,7 +49,7 @@ local function snapshot(g: Group)
 	for _, uid in g.members do
 		table.insert(members, { id = uid, name = nameOf(uid) })
 	end
-	return { code = g.code, leader = g.leader, members = members, max = Party.MAX, search = Matchmaker.since(g.code), mode = g.mode or "br" }
+	return { code = g.code, leader = g.leader, members = members, max = Party.MAX, search = Matchmaker.since(g.code), mode = g.mode or "br", aSize = g.aSize or 1, rounds = g.rounds or 3 }
 end
 
 local function push(g: Group?)
@@ -187,6 +188,23 @@ local function play(p: Player): (boolean, string?)
 	if RunService:IsStudio() then
 		return false, "studio"
 	end
+	if g.mode == "arena" then
+		-- arène : le groupe part seul sur un serveur neuf (les bots complètent les équipes)
+		launching[g] = true
+		toastGroup(g, "t_launch")
+		local ok = Teleport.toNewMatch(presentMembers(g), {
+			party = { code = g.code, leader = g.leader, members = table.clone(g.members) },
+			mode = "arena",
+			aSize = g.aSize or 1,
+			rounds = g.rounds or 3,
+		})
+		launching[g] = nil
+		if not ok then
+			toastGroup(g, "err_teleport")
+		end
+		push(g)
+		return true, nil
+	end
 	if not Matchmaker.start(g.code, function()
 		return #g.members
 	end, g.mode) then
@@ -242,7 +260,20 @@ local function act(p: Player, action: any, arg: any): (boolean, any)
 		if Matchmaker.since(g.code) then
 			return false, "recherche"
 		end
-		g.mode = if arg == "ranked" then "ranked" else "br"
+		g.mode = if arg == "ranked" or arg == "arena" then arg else "br"
+		push(g)
+		return true, nil
+	elseif action == "asize" or action == "rounds" then
+		-- arène : taille des équipes (1v1 à 4v4) et nombre de manches, choisis par le chef
+		local g = R.of[p.UserId]
+		if not g or g.leader ~= p.UserId then
+			return false, "pas_chef"
+		end
+		if action == "asize" then
+			g.aSize = ArenaKit.valid(ArenaKit.SIZES, arg, g.aSize or 1)
+		else
+			g.rounds = ArenaKit.valid(ArenaKit.ROUNDS, arg, g.rounds or 3)
+		end
 		push(g)
 		return true, nil
 	elseif action == "kick" then

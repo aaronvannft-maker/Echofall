@@ -38,6 +38,8 @@ local ProfileService = require(script.Parent.ProfileService)
 local Cosmetic = require(script.Parent.Combat.Cosmetic)
 local Ranked = require(ReplicatedStorage.Shared.Logic.Ranked)
 local BattlePass = require(ReplicatedStorage.Shared.Logic.BattlePass)
+local ArenaKit = require(ReplicatedStorage.Shared.Logic.ArenaKit)
+local Arena = require(script.Parent.Arena)
 
 local S = Scale.S
 local VOID_Y = -120 -- en dessous (mètres), on est tombé dans le vide
@@ -48,6 +50,7 @@ local Match = {}
 local current = nil
 local partyOf = {} -- UserId → groupe d'origine (code, chef, membres), reçu avec la téléportation
 local ranked = false -- partie classée (annoncée par les groupes qui arrivent du salon)
+local arenaOpts = nil -- arène : { size, rounds } (annoncée par le groupe qui arrive du salon)
 local teamOf = {} -- code de groupe → numéro d'équipe
 local nextTeam = 1
 
@@ -63,6 +66,10 @@ local function readParty(p: Player)
 	if type(td) == "table" and td.mode == "ranked" and not ranked then
 		ranked = true
 		ReplicatedStorage:SetAttribute("Mode", "ranked")
+	end
+	if type(td) == "table" and td.mode == "arena" and not arenaOpts and not current then
+		arenaOpts = { size = ArenaKit.valid(ArenaKit.SIZES, td.aSize, 1), rounds = ArenaKit.valid(ArenaKit.ROUNDS, td.rounds, 3) }
+		ReplicatedStorage:SetAttribute("Mode", "arena")
 	end
 end
 
@@ -89,6 +96,10 @@ end
 local function enlist(p: Player)
 	local m = current
 	if not m or not m.ready or Actors.ofPlayer(p) or not p.Parent then
+		return
+	end
+	if m.arena then
+		Arena.join(p) -- avant la première manche, Arena.start prend tous les joueurs présents
 		return
 	end
 	if workspace:GetServerTimeNow() > m.start + Drop.duration() - 3 then
@@ -128,7 +139,7 @@ local function award(a, seconds: number): any?
 		end
 	end
 	local ok, r = pcall(prof.award, prof, {
-		mode = if ranked then "ranked" else "br",
+		mode = if current and current.arena then "arena" elseif ranked then "ranked" else "br",
 		ranked = ranked,
 		teamSize = 1,
 		field = field,
@@ -161,7 +172,8 @@ local function award(a, seconds: number): any?
 	}
 end
 
-local function results(winTeam: number)
+-- score : arène, { équipe 1, équipe 2 } (chaque joueur reçoit le sien d'abord)
+local function results(winTeam: number, score: { number }?)
 	local res = Remotes.event("Result")
 	local seconds = if current then workspace:GetServerTimeNow() - current.start else 0
 	for _, a in Actors.all() do
@@ -169,7 +181,8 @@ local function results(winTeam: number)
 			if a.place == 0 or a.place == nil then
 				a.place = 1
 			end
-			res:FireClient(a.player, { place = a.place, kills = a.kills, dmg = math.floor(a.dmg), win = a.team == winTeam, n = current and current.total or 0, reward = award(a, seconds) })
+			local ar = if score then { score[a.team] or 0, score[3 - a.team] or 0 } else nil
+			res:FireClient(a.player, { place = a.place, kills = a.kills, dmg = math.floor(a.dmg), win = a.team == winTeam, n = current and current.total or 0, arena = ar, reward = award(a, seconds) })
 		end
 	end
 end
@@ -221,7 +234,36 @@ local function hazards(m, t: number)
 	end
 end
 
+-- arène : pas de vaisseau ni de chute ; butin et coffres, puis les manches (Arena)
+local function startArena(m, rnd: Random, opts)
+	m.arena = true
+	m.schedule = { final = 0, phases = {}, voidStart = math.huge }
+	CombatService.init(m.world, m.builder, m.seed, false)
+	LootService.populate(false)
+	m.start = workspace:GetServerTimeNow() + COUNTDOWN
+	ReplicatedStorage:SetAttribute("MatchStart", m.start)
+	ReplicatedStorage:SetAttribute("MapInfo", HttpService:JSONEncode(MapInfo.of(m.world, m.schedule)))
+	m.ready = true
+	setPhase("countdown")
+	task.wait(COUNTDOWN)
+	Arena.start({ world = m.world, start = m.start, size = opts.size, rounds = opts.rounds, rnd = rnd, finish = Match.finish })
+	m.total = #Actors.all()
+	ReplicatedStorage:SetAttribute("Total", m.total)
+	setPhase("playing")
+	m.conn = RunService.Heartbeat:Connect(function()
+		Arena.tick()
+		hazards(m, workspace:GetServerTimeNow() - m.start)
+	end)
+end
+
 function Match.start()
+	-- le mode (arène ou battle royale) arrive avec le premier groupe : on l'attend quelques secondes
+	local waitT = os.clock()
+	while #Players:GetPlayers() == 0 and os.clock() - waitT < 6 do
+		task.wait(0.1)
+	end
+	task.wait(0.3) -- laisse passer readParty du premier arrivé
+	local arena = arenaOpts
 	local rnd = Random.new()
 	local mapKey = Config.MAP_KEYS[rnd:NextInteger(1, #Config.MAP_KEYS)]
 	local seed = rnd:NextInteger(1, 2 ^ 31 - 2)
@@ -229,7 +271,7 @@ function Match.start()
 	ReplicatedStorage:SetAttribute("Map", mapKey)
 	ReplicatedStorage:SetAttribute("Seed", seed)
 	local t0 = os.clock()
-	local world = lualib.__TS__New(W.World, seed, { map = mapKey })
+	local world = lualib.__TS__New(W.World, seed, { map = mapKey, arena = arena ~= nil })
 	local tGen = os.clock() - t0
 	local m = { world = world, map = mapKey, seed = seed, ready = false, dropped = {}, warned = {}, stormT = 0, total = 0 }
 	current = m
@@ -240,6 +282,10 @@ function Match.start()
 		end,
 	})
 	print(string.format("[ECHOFALL] carte %s (graine %d) : génération %.2f s, construction %.2f s", mapKey, seed, tGen, os.clock() - t0 - tGen))
+	if arena then
+		startArena(m, rnd, arena)
+		return
+	end
 	m.schedule = W.makeSchedule(world, seed, 1)
 	world:applySchedule(m.schedule)
 	-- anomalie de la partie (battle royale et classé)
@@ -301,7 +347,7 @@ function Match.start()
 end
 
 -- Fin de partie : résultats, puis chaque groupe repart ensemble vers un salon.
-function Match.finish(winTeam: number)
+function Match.finish(winTeam: number, score: { number }?)
 	local m = current
 	if not m or m.ending then
 		return
@@ -313,7 +359,7 @@ function Match.finish(winTeam: number)
 	end
 	ReplicatedStorage:SetAttribute("WinTeam", winTeam)
 	setPhase("ending")
-	results(winTeam)
+	results(winTeam, score)
 	task.wait(12)
 	local groups = {}
 	for _, p in Players:GetPlayers() do

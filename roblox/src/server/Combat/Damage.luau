@@ -18,6 +18,8 @@ local hurtRemote = Remotes.event("Hurt") -- à la victime : d'où viennent les c
 local feedRemote = Remotes.event("Feed") -- à tous : éliminations
 local onWin: ((team: number) -> ())? = nil
 local ended = false
+-- règle de mode (arène) : modifie les dégâts reçus (0 : aucun) ; nil hors arène
+Damage.scale = nil :: ((any, number, any, string) -> number)?
 local armed = false -- la victoire n'est surveillée qu'une fois le combat lancé avec au moins deux équipes
 
 -- équipes encore en vie
@@ -89,6 +91,12 @@ function Damage.apply(v, amt: number, att, w: string, head: boolean?, at: Vector
 	end
 	if att and att ~= v and att.team == v.team then
 		return 0
+	end
+	if Damage.scale then
+		amt = Damage.scale(v, amt, att, w)
+		if amt <= 0 then
+			return 0
+		end
 	end
 	if v.st == "echo" then
 		return Echo.hit(v, amt, att, head, at)

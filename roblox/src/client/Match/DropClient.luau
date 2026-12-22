@@ -195,7 +195,7 @@ local function watch(char: Model)
 end
 
 function DropClient.init(gui: ScreenGui)
-	local shipTpl = ReplicatedStorage:WaitForChild("Ship", 30)
+	local shipTpl = if ReplicatedStorage:GetAttribute("Mode") == "arena" then nil else ReplicatedStorage:WaitForChild("Ship", 30)
 	if shipTpl then
 		ship = shipTpl:Clone()
 		ship.Parent = workspace
