@@ -3,6 +3,7 @@
 --!native
 -- Généré par roblox/tools/js2luau.mjs depuis src/vehicles.js : ne pas modifier à la main.
 local __bit = require("./jsbit")
+local THREE = setmetatable({}, { __index = function(t, k) local c = { prototype = {} } c.prototype.__index = c.prototype c.prototype.____constructor = function() end rawset(t, k, c) return c end })
 local ____lualib = require("./lualib_bundle")
 local __TS__Iterator = ____lualib.__TS__Iterator
 local __TS__Number = ____lualib.__TS__Number

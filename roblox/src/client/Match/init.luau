@@ -25,6 +25,7 @@ local Feed = require(script.Hud.Feed)
 local Banner = require(script.Hud.Banner)
 local Timer = require(script.Hud.Timer)
 local Map = require(script.Hud.Map)
+local Vehicles = require(script.Vehicles)
 local Controls = require(script.Controls)
 local Touch = require(script.Hud.Touch)
 local EndScreen = require(script.Hud.EndScreen)
@@ -176,20 +177,22 @@ function Match.init()
 			ReplicatedStorage:GetAttributeChangedSignal("MatchStart"):Wait()
 		end
 		DropClient.init(player.PlayerGui:WaitForChild("MatchHud"))
+		Vehicles.init()
 		wireCombat()
 	end)
 	local view = ""
 	RunService:BindToRenderStep("EchofallMatch", Enum.RenderPriority.Camera.Value + 1, function(dt)
 		local mode = DropClient.mode()
 		local echo = EchoClient.active()
-		local fighting = ready and alive() and mode == nil and not echo and ReplicatedStorage:GetAttribute("Phase") ~= "ending"
+		local driving = Vehicles.driving()
+		local fighting = ready and alive() and mode == nil and not echo and not driving and ReplicatedStorage:GetAttribute("Phase") ~= "ending"
 		Shooter.enabled = fighting
-		Interact.enabled = fighting
+		Interact.enabled = fighting or driving ~= nil
 		if not fighting then
 			Shooter.ads = false
 		end
 		-- mode de caméra
-		local want = if dead then "spectate" elseif mode == "fall" or mode == "glide" or echo then "third" elseif mode == "ship" then "ship" else "first"
+		local want = if dead then "spectate" elseif driving then "drive" elseif mode == "fall" or mode == "glide" or echo then "third" elseif mode == "ship" then "ship" else "first"
 		if want ~= view then
 			view = want
 			if want ~= "ship" and want ~= "spectate" then
@@ -198,6 +201,7 @@ function Match.init()
 		end
 		if ready then
 			DropClient.update()
+			Vehicles.update(dt, Map.isOpen())
 		end
 		local W = Config.WEAPONS[State.activeKey()]
 		local zoom = if Shooter.ads and W then W.zoom or 1.3 else 1
@@ -220,8 +224,9 @@ function Match.init()
 		Loadout.update()
 		Banner.set(phaseText())
 		Touch.setVisible(fighting)
+		Touch.vehicle(if driving then driving.k else nil)
 		if Interact.current() then
-			Touch.showInteract(fighting)
+			Touch.showInteract(fighting or driving ~= nil)
 		end
 	end)
 end

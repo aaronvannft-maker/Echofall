@@ -13,6 +13,7 @@ local Shared = ReplicatedStorage.Shared
 local lualib = require(Shared.Gen.lualib_bundle)
 local W = require(Shared.Gen.world)
 local MapInfo = require(script.Parent.World.MapInfo)
+local Vehicles = require(script.Parent.Vehicles)
 local Config = require(Shared.Gen.config)
 local Scale = require(Shared.World.Scale)
 local WarnFx = require(script.Parent.World.WarnFx)
@@ -183,6 +184,7 @@ local function updateHexes(m, t: number)
 		elseif (h.state == "fall" or h.state == "gone") and not m.dropped[h.i] then
 			m.dropped[h.i] = true
 			LootService.dropHex(h.i)
+			Vehicles.dropHex(h.i)
 			task.spawn(m.builder.dropHex, m.builder, h.i)
 		end
 	end
@@ -232,6 +234,7 @@ function Match.start()
 	m.schedule = W.makeSchedule(world, seed, 1)
 	world:applySchedule(m.schedule)
 	CombatService.init(world, m.builder, seed, false)
+	Vehicles.start(world, false)
 	local late = m.schedule.phases[4]
 	LootService.populate(false)
 	m.start = workspace:GetServerTimeNow() + COUNTDOWN

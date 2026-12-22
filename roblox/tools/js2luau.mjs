@@ -258,7 +258,10 @@ for (const file of readdirSync(join(tmp, 'out'))) {
   // conversion nombre → texte à la manière de JS (-0 donne "0", 3.0 donne "3"), ex. clés `${q},${r}`
   if (name === 'lualib_bundle') lua = '--!nocheck\n--!nolint\n' + lua;
   if (name !== 'lualib_bundle') lua = lua.replace(/\btostring\(/g, '__bit.str(');
-  if (name !== 'lualib_bundle') lua = head.replace('%s', name) + 'local __bit = require("./jsbit")\n' + lua;
+  // three.js n'existe pas ici : les objets d'affichage créés au chargement (ex. un Euler de vehicles.js)
+  // deviennent des coquilles vides, pour que les modules se chargent ; leurs fonctions d'affichage ne servent pas
+  const stub = /\bTHREE\./.test(lua) ? 'local THREE = setmetatable({}, { __index = function(t, k) local c = { prototype = {} } c.prototype.__index = c.prototype c.prototype.____constructor = function() end rawset(t, k, c) return c end })\n' : '';
+  if (name !== 'lualib_bundle') lua = head.replace('%s', name) + 'local __bit = require("./jsbit")\n' + stub + lua;
   else lua = '-- Bibliothèque d\'exécution de TypeScriptToLua (licence MIT), générée.\n' + lua;
   writeFileSync(join(out, name + '.luau'), lua);
 }

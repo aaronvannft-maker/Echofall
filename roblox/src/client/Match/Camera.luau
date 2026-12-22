@@ -19,6 +19,9 @@ function Camera.set(view: string)
 		player.CameraMaxZoomDistance = 40
 		if view == "third" then
 			player.CameraMinZoomDistance = 16
+		elseif view == "drive" then
+			-- distances posées par la conduite (selon le véhicule)
+			return
 		end
 	end
 end

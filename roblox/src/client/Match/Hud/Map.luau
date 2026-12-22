@@ -353,7 +353,21 @@ function Map.update()
 			table.insert(marks, { x = sh.Position.X / S, z = sh.Position.Z / S, color = Color3.fromHex("#9ff6ff"), r = 5, sym = "✧" })
 		end
 	end
-	update(mini, t, if root then root.Position else nil, yaw, marks)
+	-- véhicules libres (à moins de 260 m sur la minicarte, tous sur la grande carte)
+	local nearMarks = table.clone(marks)
+	for _, vm in CollectionService:GetTagged("Vehicle") do
+		if vm:GetAttribute("Driver") ~= 0 then
+			continue
+		end
+		local p = vm:GetPivot().Position / S
+		local k = vm:GetAttribute("K")
+		local e = { x = p.X, z = p.Z, color = Color3.fromHex("#e9f4ff"), r = 5, sym = if k == "heli" then "✈" elseif k == "boat" then "⛵" else "▰" }
+		table.insert(marks, e)
+		if root and (Vector2.new(p.X, p.Z) - Vector2.new(root.Position.X, root.Position.Z) / S).Magnitude < 260 then
+			table.insert(nearMarks, e)
+		end
+	end
+	update(mini, t, if root then root.Position else nil, yaw, nearMarks)
 	if open then
 		update(big, t, if root then root.Position else nil, yaw, marks)
 		big.sched.Text = scheduleText(t)

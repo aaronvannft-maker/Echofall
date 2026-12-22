@@ -12,6 +12,8 @@ local Net = require(script.Parent.Net)
 local State = require(script.Parent.State)
 local Controls = require(script.Parent.Controls)
 local Sfx = require(script.Parent.Parent.Sfx)
+local Vehicles = require(script.Parent.Vehicles)
+local VEH = require(ReplicatedStorage.Shared.Gen.vehicles).VEH
 
 local S = Scale.S
 local TAKE_RANGE = 5 * S -- un peu sous la limite du serveur (5,5 m)
@@ -69,7 +71,16 @@ local function scan()
 	local char = Players.LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local best: Target? = nil
-	if root and Interact.enabled then
+	local driving = Vehicles.driving()
+	if driving then
+		-- au volant : sortir, avec la vitesse
+		local name = Lang.t("veh_" .. driving.k)
+		local text = Lang.t("veh_exit", name, math.floor(math.abs(driving.spd or 0) * 3.6 + 0.5))
+		if driving.k == "heli" then
+			text ..= "  ·  " .. Lang.t("veh_heli_hint")
+		end
+		best = { kind = "exit", id = driving.id, text = text, at = Vector3.new(driving.x, driving.y, driving.z) * S }
+	elseif root and Interact.enabled then
 		local cam = workspace.CurrentCamera.CFrame
 		local bestScore = math.huge
 		for _, inst in CollectionService:GetTagged("Loot") do
@@ -93,6 +104,22 @@ local function scan()
 			end
 		end
 	end
+	if root and Interact.enabled and not driving then
+		local cam = workspace.CurrentCamera.CFrame
+		local bestScore = if best then -math.huge else math.huge
+		for _, m in CollectionService:GetTagged("Vehicle") do
+			local k = m:GetAttribute("K")
+			if m:GetAttribute("Driver") ~= 0 or not VEH[k] or best then
+				continue
+			end
+			local p = m:GetPivot().Position
+			local sc = score(cam, root.Position, p, (VEH[k].r + 3.5) * S)
+			if sc and sc < bestScore then
+				bestScore = sc
+				best = { kind = "veh", id = m:GetAttribute("Id"), text = Lang.t("veh_go_" .. k), at = p, color = Color3.fromHex("#7fd8ff") }
+			end
+		end
+	end
 	local changed = (best == nil) ~= (target == nil) or (best and target and (best.id ~= target.id or best.kind ~= target.kind or best.text ~= target.text))
 	target = best
 	if changed and onChange then
@@ -104,6 +131,13 @@ function Interact.use(): boolean
 	local t = target
 	if not t or not Interact.enabled then
 		return false
+	end
+	if t.kind == "veh" then
+		Vehicles.enter(t.id)
+		return true
+	elseif t.kind == "exit" then
+		Vehicles.exit()
+		return true
 	end
 	Sfx.play(if t.kind == "open" then "crate" else "pickup")
 	Net.act(t.kind, t.id)
