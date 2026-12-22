@@ -42,13 +42,49 @@ local ok, err = pcall(function()
 		local _, size = m:GetBoundingBox()
 		out.knives[t] = { parts = #m:GetChildren(), len = math.floor(size.Magnitude * 100) / 100, handle = m.PrimaryPart ~= nil }
 	end
+	-- héros habillé (R15) et planeur en 3D
+	local HeroLook = require(RS.Shared.Visual.HeroLook)
+	local Gear = require(RS.Shared.Visual.Gear)
+	local SkinsData = require(RS.Shared.Data.Skins)
+	local rig = game:GetService("Players"):CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	rig.Parent = workspace
+	local shop
+	for _, k in SkinsData.SKINS do
+		if k.shop then
+			shop = k
+			break
+		end
+	end
+	HeroLook.apply(rig, shop.id)
+	HeroLook.apply(rig, shop.id)
+	local outfits = 0
+	for _, c in rig:GetChildren() do
+		outfits += if c.Name == "HeroOutfit" then 1 else 0
+	end
+	out.hero = { outfits = outfits, parts = #rig:GetDescendants() }
+	rig:Destroy()
+	local g = Gear.gliderModel(0, Color3.new(1, 0, 0))
+	local _, gs = g:GetBoundingBox()
+	out.glider = { parts = #g:GetDescendants(), size = math.floor(gs.Magnitude) }
 	-- modules d'interface
 	local Client = game:GetService("StarterPlayer").StarterPlayerScripts:FindFirstChild("Client", true)
 	out.clientFound = Client ~= nil
 	if Client then
 		local Lk = Client:FindFirstChild("Locker", true)
 		local Catalog = require(Lk.Catalog)
-		out.catalog = { heroes = #Catalog.heroes(prof), weapons = #Catalog.weapons(prof), knives = #Catalog.knives(prof), cases = #Catalog.cases(prof) }
+		out.catalog = {
+			skins = #Catalog.items(prof, "skin", ""), weapons = #Catalog.weapons(prof), knives = #Catalog.items(prof, "knife", "melee"),
+			ws = #Catalog.items(prof, "ws", "aiguille"), gloves = #Catalog.items(prof, "gloves", ""), gliders = #Catalog.items(prof, "glider", ""),
+		}
+		-- boutique : chaque onglet a des articles, le skin gratuit vient en premier
+		local ShopCatalog = require(Lk.ShopCatalog)
+		out.shop = {}
+		for _, tab in { "skins", "ws", "knives", "cases", "robux" } do
+			local items = ShopCatalog.items(prof, tab)
+			out.shop[tab] = #items
+		end
+		local first = ShopCatalog.items(prof, "skins")[1]
+		out.shopFirst = first and first.price.kind
 		local Reveal = require(Lk.Reveal)
 		out.odds = Reveal.oddsText(1 / 2000)
 		out.tierUltra = Reveal.tier({ kind = "knife", grade = "ultra" })

@@ -3,6 +3,7 @@
 -- Port fidèle de src/cosmetics.js (les chances affichées et les tirages sont identiques au web).
 local Cosmetics = require("../Data/Cosmetics") :: any
 local SkinsData = require("../Data/Skins") :: any
+local Config = require("../Data/Config") :: any
 
 local Cases = {}
 
@@ -36,8 +37,10 @@ function Cases.knifeName(k: any): string
 	local t = Cosmetics.KNIFE_TYPES[k.type].name
 	return "★ " .. t .. (if k.f == "acier" then "" else " | " .. Cosmetics.FINISHES[k.f].name)
 end
-function Cases.wskinName(s: any, weapons: any?): string
-	local w = if weapons and weapons[s.w] then weapons[s.w].name else s.w
+-- « Fusil d'assaut | Carbone » : nom affiché de l'arme, puis la finition
+function Cases.wskinName(s: any): string
+	local W = Config.WEAPONS[s.w]
+	local w = if W then W.name else s.w
 	return w .. " | " .. Cosmetics.FINISHES[s.f].name
 end
 
