@@ -9,6 +9,7 @@ local Controls = require(script.Parent.Parent.Controls)
 
 local Touch = {}
 local buttons: { [string]: GuiObject } = {}
+local all: { { action: string, b: TextButton } } = {} -- tous les boutons (une action peut en avoir deux)
 
 local function round(gui: ScreenGui, action: string, label: string, size: number, pos: UDim2, color: Color3)
 	local b = Instance.new("TextButton")
@@ -39,6 +40,7 @@ local function round(gui: ScreenGui, action: string, label: string, size: number
 		end
 	end)
 	buttons[action] = b
+	table.insert(all, { action = action, b = b })
 	return b
 end
 
@@ -56,12 +58,17 @@ function Touch.build(gui: ScreenGui)
 	round(gui, "shieldBest", Lang.t("b_shield"), 52, UDim2.new(1, -60, 0.56, 62), blue)
 	round(gui, "grenade", Lang.t("b_nade"), 52, UDim2.new(1, -120, 0.56, 31), gold)
 	round(gui, "emote", "☺", 46, UDim2.new(1, -120, 0.56, -31), Color3.fromHex("#8f7ade"))
+	-- actions du web : ancre, pulsation, marquage, accroupi (glissade en courant)
+	round(gui, "grapple", "⚓", 52, UDim2.new(1, -180, 0.56, 0), Color3.fromHex("#2bb7c9"))
+	round(gui, "pulse", "◉", 48, UDim2.new(1, -180, 0.56, 62), Color3.fromHex("#d94fbf"))
+	round(gui, "ping", "◆", 42, UDim2.new(1, -180, 0.56, -58), Color3.fromHex("#5b6bd6"))
 	-- hélicoptère : boutons « monter » et « descendre » (mêmes actions que saut et accroupi)
 	local up = round(gui, "jump", "▲", 70, UDim2.new(1, -110, 1, -200), blue)
 	local down = round(gui, "crouch", "▼", 60, UDim2.new(1, -200, 1, -130), blue)
 	buttons.jump, buttons.crouch = nil, nil
 	buttons.heliUp, buttons.heliDown = up, down
 	up.Visible, down.Visible = false, false
+	round(gui, "crouch", "⤓", 56, UDim2.new(1, -200, 1, -130), blue) -- à pied (même place que « descendre »)
 end
 
 -- en hélicoptère : monter et descendre
@@ -85,9 +92,10 @@ function Touch.showInteract(on: boolean)
 end
 
 function Touch.setVisible(on: boolean)
-	for action, b in buttons do
-		if action ~= "heliUp" and action ~= "heliDown" then
-			b.Visible = on and action ~= "interact"
+	for _, e in all do
+		local b = e.b
+		if b ~= buttons.heliUp and b ~= buttons.heliDown then
+			b.Visible = on and b ~= buttons.interact -- « ramasser » : montré par showInteract
 		end
 	end
 end

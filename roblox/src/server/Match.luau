@@ -40,6 +40,9 @@ local Ranked = require(ReplicatedStorage.Shared.Logic.Ranked)
 local BattlePass = require(ReplicatedStorage.Shared.Logic.BattlePass)
 local ArenaKit = require(ReplicatedStorage.Shared.Logic.ArenaKit)
 local Arena = require(script.Parent.Arena)
+local Resonance = require(script.Parent.Resonance)
+local GrappleRelay = require(script.Parent.Grapple)
+local Ping = require(script.Parent.Ping)
 
 local S = Scale.S
 local VOID_Y = -120 -- en dessous (mètres), on est tombé dans le vide
@@ -153,6 +156,8 @@ local function award(a, seconds: number): any?
 		relics = a.relics or 0,
 		ctr = a.ctrDone or 0,
 		bty = a.bty or 0,
+		grapple = a.grapples or 0,
+		pulse = a.pulses or 0,
 		deaths = if a.st == "dead" then 1 else 0,
 	})
 	if not ok then
@@ -376,6 +381,9 @@ end
 function Match.init()
 	Remotes.event("Result")
 	EmoteRelay.init()
+	Resonance.init()
+	GrappleRelay.init()
+	Ping.init()
 	-- cérémonie de promotion : équiper tout de suite le skin exclusif du rang (règles du casier)
 	Remotes.event("PromoEquip").OnServerEvent:Connect(function(p, id)
 		local prof = ProfileService.get(p)

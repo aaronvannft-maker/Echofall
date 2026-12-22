@@ -29,6 +29,11 @@ local Vehicles = require(script.Vehicles)
 local SectorFx = require(script.SectorFx)
 local Anomaly = require(script.Hud.Anomaly)
 local Round = require(script.Hud.Round)
+local Abilities = require(script.Hud.Abilities)
+local Movement = require(script.Movement)
+local Grapple = require(script.Grapple)
+local Resonance = require(script.Resonance)
+local Ping = require(script.Ping)
 local Contract = require(script.Hud.Contract)
 local Emotes = require(script.Emotes)
 local EmoteWheel = require(script.Hud.EmoteWheel)
@@ -42,6 +47,7 @@ local Match = {}
 local player = Players.LocalPlayer
 local ready = false
 local dead = false
+local acting = false -- à pied, en vie, aux commandes (mis à jour à chaque image)
 
 local function alive(): boolean
 	local char = player.Character
@@ -64,6 +70,7 @@ local function buildHud(): ScreenGui
 	Timer.build(gui)
 	Anomaly.build(gui)
 	Round.build(gui)
+	Abilities.build(gui)
 	Promotion.build(gui)
 	Contract.build(gui)
 	Map.build(gui)
@@ -223,6 +230,16 @@ function Match.init()
 		Vehicles.init()
 		SectorFx.init()
 		Emotes.init()
+		local function canAct(): boolean
+			return acting
+		end
+		Grapple.init(canAct, function(t)
+			Feed.toast(t)
+		end)
+		Resonance.init(canAct, Feed.toast)
+		Ping.init(function()
+			return acting or Vehicles.driving() ~= nil
+		end, Feed.toast)
 		wireCombat()
 	end)
 	local view = ""
@@ -232,6 +249,7 @@ function Match.init()
 		local driving = Vehicles.driving()
 		local emoting = Emotes.active()
 		local fighting = ready and alive() and mode == nil and not echo and not driving and not emoting and ReplicatedStorage:GetAttribute("Phase") ~= "ending"
+		acting = fighting
 		Shooter.enabled = fighting
 		Interact.enabled = fighting or driving ~= nil
 		if not fighting then
@@ -269,6 +287,12 @@ function Match.init()
 		Vitals.update()
 		Timer.update()
 		Round.update()
+		Movement.update(dt, { on = fighting and not Grapple.active(), ads = Shooter.ads, using = State.inv.useEnd > os.clock(), move = if W then W.move else 1 })
+		Grapple.update(dt)
+		Resonance.update()
+		Ping.update()
+		local charges, rech, unlimited = Grapple.status()
+		Abilities.update(fighting, charges, rech, unlimited, Resonance.level())
 		Anomaly.update()
 		Contract.update()
 		Map.update()

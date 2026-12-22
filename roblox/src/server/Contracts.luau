@@ -12,6 +12,7 @@ local Damage = require(script.Parent.Combat.Damage)
 local LootService = require(script.Parent.Combat.LootService)
 local Vehicles = require(script.Parent.Vehicles)
 local Remotes = require(script.Parent.Remotes)
+local Resonance = require(script.Parent.Resonance)
 
 local Contracts = {}
 local S = 3
@@ -64,6 +65,7 @@ local function complete(a)
 	a.ctrDone = (a.ctrDone or 0) + 1
 	a.ctrNext = st.t + C.gap
 	local tier = reward(a)
+	Resonance.add(a, 50)
 	send(a, "ctrok", { k = c.k, n = a.ctrDone, tier = tier })
 end
 

@@ -26,10 +26,14 @@ local KEYS: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.LeftControl] = "crouch",
 	[Enum.KeyCode.M] = "map",
 	[Enum.KeyCode.V] = "emote",
+	[Enum.KeyCode.LeftShift] = "sprint",
+	[Enum.KeyCode.F] = "grapple",
+	[Enum.KeyCode.Q] = "pulse",
 }
 local MOUSE: { [Enum.UserInputType]: string } = {
 	[Enum.UserInputType.MouseButton1] = "fire",
 	[Enum.UserInputType.MouseButton2] = "ads",
+	[Enum.UserInputType.MouseButton3] = "ping",
 }
 -- manette (disposition standard du web : DEFAULT_PAD)
 local PAD: { [Enum.KeyCode]: string } = {
@@ -43,7 +47,11 @@ local PAD: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.DPadUp] = "healBest",
 	[Enum.KeyCode.DPadDown] = "shieldBest",
 	[Enum.KeyCode.ButtonSelect] = "map",
-	[Enum.KeyCode.DPadLeft] = "emote",
+	[Enum.KeyCode.ButtonL1] = "grapple",
+	[Enum.KeyCode.ButtonL3] = "sprint",
+	[Enum.KeyCode.ButtonR3] = "pulse",
+	[Enum.KeyCode.DPadLeft] = "ping",
+	[Enum.KeyCode.DPadRight] = "emote",
 }
 
 function Controls.on(action: string, fn: (boolean) -> ())

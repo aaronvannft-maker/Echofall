@@ -13,6 +13,7 @@ local Actors = require(script.Parent.Combat.Actors)
 local LootService = require(script.Parent.Combat.LootService)
 local Remotes = require(script.Parent.Remotes)
 local Brain = require(script.Parent.Bots.Brain)
+local Resonance = require(script.Parent.Resonance)
 
 local Anomalies = {}
 local S = 3
@@ -91,6 +92,7 @@ function Anomalies.start(key: string?, world, schedule, start: number)
 			end
 			if k then
 				k.bty = (k.bty or 0) + 1
+				Resonance.add(k, 100) -- prime abattue : Résonance pleine
 			end
 			remote:FireAllClients("bountyk", { k = k and k.name, v = a.name })
 		end
@@ -158,9 +160,14 @@ local function adrenaline(dt: number)
 		if not hum then
 			continue
 		end
-		local want = (if a.bot then 16.2 else 16) * ANOM.speedK
-		if math.abs(hum.WalkSpeed - want) > 0.01 then
-			hum.WalkSpeed = want
+		-- bots : vitesse directe ; joueurs : leur client multiplie sa vitesse par SpeedK (Movement)
+		if a.bot then
+			local want = 16.2 * ANOM.speedK
+			if math.abs(hum.WalkSpeed - want) > 0.01 then
+				hum.WalkSpeed = want
+			end
+		elseif a.model and a.model:GetAttribute("SpeedK") ~= ANOM.speedK then
+			a.model:SetAttribute("SpeedK", ANOM.speedK)
 		end
 		local last = st.hp[a.id]
 		if last and hum.Health < last - 0.01 then
